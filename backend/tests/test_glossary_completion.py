@@ -59,7 +59,6 @@ class FakeLLM:
                     translit=self.answers.get(item["hebrew"], ""),
                     aliases=["alias", self.answers.get(item["hebrew"], "")],
                     type="term",
-                    case_flag="lower",
                     translation="traduction",
                     sefaria_title=None,
                     sefaria_ref=None,

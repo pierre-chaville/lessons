@@ -5,13 +5,13 @@ import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } fro
 import { CheckIcon } from '@heroicons/vue/24/outline'
 
 import {
-  GLOSSARY_CASE_FLAGS,
+  GLOSSARY_DISPLAY_MODES,
   GLOSSARY_SOURCES,
   GLOSSARY_STATUSES,
   GLOSSARY_TYPES,
 } from '@/api/types'
 import type {
-  GlossaryCaseFlag,
+  GlossaryDisplayMode,
   GlossaryEntry,
   GlossaryEntryCreate,
   GlossarySource,
@@ -38,7 +38,7 @@ interface FormState {
   translit: string
   aliasesInput: string
   type: GlossaryType
-  case_flag: GlossaryCaseFlag
+  display_mode: GlossaryDisplayMode
   status: GlossaryStatus
   source: GlossarySource
   translation: string
@@ -57,7 +57,7 @@ function emptyForm(): FormState {
     translit: '',
     aliasesInput: '',
     type: 'term',
-    case_flag: 'lower',
+    display_mode: 'auto',
     status: 'validated',
     source: 'manual',
     translation: '',
@@ -74,7 +74,7 @@ function formFromEntry(entry: GlossaryEntry): FormState {
     translit: entry.translit ?? '',
     aliasesInput: entry.aliases.join(', '),
     type: entry.type,
-    case_flag: entry.case_flag,
+    display_mode: entry.display_mode,
     status: entry.status,
     source: entry.source,
     translation: entry.translation ?? '',
@@ -105,7 +105,7 @@ function submit() {
     translit: optionalText(form.value.translit),
     aliases: parseAliases(form.value.aliasesInput),
     type: form.value.type,
-    case_flag: form.value.case_flag,
+    display_mode: form.value.display_mode,
     status: form.value.status,
     source: form.value.source,
     translation: optionalText(form.value.translation),
@@ -202,12 +202,20 @@ const labelClass = 'mb-1 block text-sm font-medium text-gray-700 dark:text-gray-
                   </select>
                 </div>
                 <div>
-                  <label :class="labelClass" for="glossary-case">{{ t('glossary.fields.caseFlag') }}</label>
-                  <select id="glossary-case" v-model="form.case_flag" :class="inputClass">
-                    <option v-for="value in GLOSSARY_CASE_FLAGS" :key="value" :value="value">
-                      {{ t(`glossary.caseFlags.${value}`) }}
+                  <label :class="labelClass" for="glossary-display-mode">{{ t('glossary.fields.displayMode') }}</label>
+                  <select
+                    id="glossary-display-mode"
+                    v-model="form.display_mode"
+                    :class="inputClass"
+                    aria-describedby="glossary-display-mode-hint"
+                  >
+                    <option v-for="value in GLOSSARY_DISPLAY_MODES" :key="value" :value="value">
+                      {{ t(`glossary.displayModes.${value}`) }}
                     </option>
                   </select>
+                  <p id="glossary-display-mode-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t(`glossary.displayModeHints.${form.display_mode}`) }}
+                  </p>
                 </div>
                 <div>
                   <label :class="labelClass" for="glossary-status">{{ t('glossary.fields.status') }}</label>

@@ -531,6 +531,28 @@ def _run_migrations():
                     "Migration: added 'flex_cost_ratio' column to model_preset table"
                 )
 
+    try:
+        _ensure_glossary_display_mode()
+    except SQLAlchemyError as exc:
+        logger.warning("Glossary display_mode migration step failed/skipped: %s", exc)
+
+
+def _ensure_glossary_display_mode() -> None:
+    """Replace glossary_entry.case_flag by display_mode (auto | translit) on existing databases."""
+    inspector = inspect(engine)
+    if "glossary_entry" not in inspector.get_table_names():
+        return
+    columns = {col["name"] for col in inspector.get_columns("glossary_entry")}
+    with engine.begin() as conn:
+        if "display_mode" not in columns:
+            conn.execute(text(
+                "ALTER TABLE glossary_entry ADD COLUMN display_mode VARCHAR NOT NULL DEFAULT 'auto'"
+            ))
+            logger.info("Migration: added 'display_mode' column to glossary_entry table")
+        if "case_flag" in columns:
+            conn.execute(text("ALTER TABLE glossary_entry DROP COLUMN case_flag"))
+            logger.info("Migration: dropped 'case_flag' column from glossary_entry table")
+
 
 def create_db_and_tables():
     """Create database tables"""

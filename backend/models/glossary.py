@@ -34,7 +34,10 @@ class GlossaryEntry(SQLModel, table=True):
     translit: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True, index=True))
     aliases: List[str] = Field(default_factory=list, sa_column=_json_list_column())
     type: str = Field(default="term", sa_column=Column(String, nullable=False, index=True))
-    case_flag: str = Field(default="lower", sa_column=Column(String, nullable=False))
+    # auto (follows the reader's Hebrew display settings) or translit (always transliterated).
+    display_mode: str = Field(
+        default="auto", sa_column=Column(String, nullable=False, server_default="auto")
+    )
     status: str = Field(default="auto", sa_column=Column(String, nullable=False, index=True))
     source: str = Field(default="manual", sa_column=Column(String, nullable=False))
     context_lesson: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))

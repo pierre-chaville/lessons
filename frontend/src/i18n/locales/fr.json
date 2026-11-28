@@ -424,7 +424,7 @@
       "translit": "Translittération",
       "aliases": "Autres translittérations",
       "type": "Type",
-      "caseFlag": "Majuscules",
+      "displayMode": "Affichage dans les cours",
       "status": "Statut",
       "source": "Origine",
       "contextLesson": "Cours où le terme a été trouvé",
@@ -443,10 +443,13 @@
       "holiday": "Fête",
       "place": "Lieu"
     },
-    "caseFlags": {
-      "lower": "Minuscules",
-      "capitalize": "Majuscule initiale",
-      "keep": "Conserver tel quel"
+    "displayModes": {
+      "auto": "Auto",
+      "translit": "Toujours translittéré"
+    },
+    "displayModeHints": {
+      "auto": "Affiché selon les réglages d'affichage de l'hébreu de chaque lecteur.",
+      "translit": "Toujours affiché sous sa forme translittérée, quels que soient les réglages du lecteur (ex. Torah, HaShem)."
     },
     "statuses": {
       "validated": "Validé",
@@ -1051,7 +1054,7 @@
     "glossary": "Glossaire",
     "glossarySettings": "Paramètres de complétion du glossaire",
     "glossaryMaxTokensDesc": "Nombre maximal de tokens en sortie par appel au LLM (chaque appel complète un lot de 25 entrées).",
-    "glossaryPromptDesc": "Instructions pour compléter les entrées du glossaire sans translittération (translittération, variantes, type, casse, traduction, Sefaria). Les entrées et leur contexte sont ajoutés automatiquement ; le format de réponse est imposé par la sortie structurée."
+    "glossaryPromptDesc": "Instructions pour compléter les entrées du glossaire sans translittération (translittération, variantes, type, traduction, Sefaria). Les entrées et leur contexte sont ajoutés automatiquement ; le format de réponse est imposé par la sortie structurée."
   },
   "modelPresets": {
     "title": "Presets de Modèle",

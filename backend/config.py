@@ -24,7 +24,6 @@ For each entry you receive its id, its Hebrew form (with niqqud) and, when avail
 - translit: the transliteration used in the lessons, following French spelling conventions (e.g. תְּשׁוּבָה -> techouva, חֶסֶד -> 'hessed, שַׁבָּת -> chabbat).
 - aliases: other common transliterations of the same Hebrew form (may be empty).
 - type: term, expression, quotation, proper_name, book, author, holiday or place.
-- case_flag: lower (common noun), capitalize (proper name, book, holiday...) or keep (keep the transliteration exactly as written).
 - translation: a short French translation or explanation.
 - sefaria_title / sefaria_ref: for books, authors and quotations, the Sefaria title and reference (e.g. "Pirkei Avot", "Pirkei Avot 1:2"); leave empty otherwise or when unsure.
 

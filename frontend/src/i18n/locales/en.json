@@ -424,7 +424,7 @@
       "translit": "Transliteration",
       "aliases": "Other transliterations",
       "type": "Type",
-      "caseFlag": "Capitalization",
+      "displayMode": "Display in lessons",
       "status": "Status",
       "source": "Source",
       "contextLesson": "Lesson where first found",
@@ -443,10 +443,13 @@
       "holiday": "Holiday",
       "place": "Place"
     },
-    "caseFlags": {
-      "lower": "Lowercase",
-      "capitalize": "Capitalize",
-      "keep": "Keep as written"
+    "displayModes": {
+      "auto": "Auto",
+      "translit": "Always transliterated"
+    },
+    "displayModeHints": {
+      "auto": "Displayed according to each reader's Hebrew display settings.",
+      "translit": "Always displayed as the transliteration, whatever the reader's settings (e.g. Torah, HaShem)."
     },
     "statuses": {
       "validated": "Validated",
@@ -1051,7 +1054,7 @@
     "glossary": "Glossary",
     "glossarySettings": "Glossary Completion Settings",
     "glossaryMaxTokensDesc": "Maximum output tokens per LLM call (each call completes a batch of 25 entries).",
-    "glossaryPromptDesc": "Instructions for completing glossary entries without transliteration (transliteration, aliases, type, capitalization, translation, Sefaria). The entries and their context are appended automatically; the answer format is enforced by structured output."
+    "glossaryPromptDesc": "Instructions for completing glossary entries without transliteration (transliteration, aliases, type, translation, Sefaria). The entries and their context are appended automatically; the answer format is enforced by structured output."
   },
   "modelPresets": {
     "title": "Model Presets",

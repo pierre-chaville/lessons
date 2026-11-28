@@ -423,7 +423,7 @@ def get_lesson_hebrew_terms(
             hebrew_cons=entry.hebrew_cons,
             translit=entry.translit or None,
             type=entry.type,
-            case_flag=entry.case_flag,
+            display_mode=entry.display_mode,
             translation=entry.translation or None,
             sefaria_title=entry.sefaria_title or None,
             sefaria_ref=entry.sefaria_ref or None,

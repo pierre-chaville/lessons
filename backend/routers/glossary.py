@@ -33,7 +33,7 @@ READ_ROLES = ["editor", "publisher", "admin"]
 WRITE_ROLES = ["publisher", "admin"]
 
 # Fields that cannot be cleared with an explicit null in a PATCH.
-_NON_NULLABLE_FIELDS = {"hebrew", "aliases", "type", "case_flag", "status", "source"}
+_NON_NULLABLE_FIELDS = {"hebrew", "aliases", "type", "display_mode", "status", "source"}
 # Field order of an exported entry (hebrew_norm / hebrew_cons are derived on import).
 _EXPORT_FIELDS = (
     "hebrew",
@@ -42,7 +42,7 @@ _EXPORT_FIELDS = (
     "translit",
     "aliases",
     "type",
-    "case_flag",
+    "display_mode",
     "status",
     "source",
     "context_lesson",
@@ -63,7 +63,7 @@ def _build_glossary_response(entry: GlossaryEntry) -> GlossaryEntryResponse:
         translit=entry.translit,
         aliases=entry.aliases or [],
         type=entry.type,
-        case_flag=entry.case_flag,
+        display_mode=entry.display_mode,
         status=entry.status,
         source=entry.source,
         context_lesson=entry.context_lesson,

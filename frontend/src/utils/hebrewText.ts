@@ -165,16 +165,6 @@ const escapeHtml = (value: string): string => value.replace(/[&<>"'*_`[\]\\~]/g,
 
 const capitalize = (value: string): string => (value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value)
 
-/** Lowercase particles inside proper names ("Rabbi Chimon bar Yo'haï"). */
-const NAME_PARTICLES = new Set(['bar', 'ben', 'bat', 'bne', 'ibn', 'de', 'ha', 'ou', 've'])
-
-/** Proper-name capitalization: every word, except particles after the first word. */
-const capitalizeName = (value: string): string =>
-  value
-    .split(' ')
-    .map((word, position) => (position > 0 && NAME_PARTICLES.has(word.toLowerCase()) ? word : capitalize(word)))
-    .join(' ')
-
 /** True when the term starts a sentence, a line or the text. */
 function isSentenceStart(text: string, position: number): boolean {
   for (let k = position - 1; k >= 0; k -= 1) {
@@ -192,16 +182,21 @@ const TERM_CLASS =
   'he-term cursor-help rounded-sm underline decoration-dotted decoration-indigo-400 underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:decoration-indigo-500'
 const SUPPLEMENT_CLASS = 'he-supp text-gray-500 dark:text-gray-400'
 
+const termHtml = (term: LessonHebrewTerm, content: string): string =>
+  `<span class="${TERM_CLASS}" data-he-term="${term.id}" tabindex="0">${content}</span>`
+
 /** HTML of one glossary term in the user's display mode. */
 function renderTerm(term: LessonHebrewTerm, settings: HebrewDisplaySettings, sentenceStart: boolean): string {
   const vocalized = term.hebrew
   const unvocalized = stripHebrewPoints(term.hebrew)
   const hebrewForm = settings.primary === 'unvocalized' ? unvocalized : vocalized
-  const quotationInHebrew = term.type === 'quotation' && settings.quotations_in_hebrew
-  let translit = term.translit
-  if (translit && term.case_flag === 'capitalize') translit = capitalizeName(translit)
-  else if (translit && sentenceStart) translit = capitalize(translit)
+  // The transliteration is displayed as written in the glossary (only a sentence start is capitalized).
+  const translit = term.translit && sentenceStart ? capitalize(term.translit) : term.translit
 
+  // Entries such as Torah or HaShem: always the transliteration alone, whatever the settings.
+  if (term.display_mode === 'translit' && translit) return termHtml(term, escapeHtml(translit))
+
+  const quotationInHebrew = term.type === 'quotation' && settings.quotations_in_hebrew
   // Primary form: a transliteration falls back to Hebrew while the entry has none.
   const primaryIsLatin = settings.primary === 'translit' && !quotationInHebrew && !!translit
   const primary = primaryIsLatin ? escapeHtml(translit as string) : hebrewHtml(hebrewForm)
@@ -216,7 +211,7 @@ function renderTerm(term: LessonHebrewTerm, settings: HebrewDisplaySettings, sen
   }
 
   const supplementHtml = supplement ? `<span class="${SUPPLEMENT_CLASS}"> (${supplement})</span>` : ''
-  return `<span class="${TERM_CLASS}" data-he-term="${term.id}" tabindex="0">${primary}${supplementHtml}</span>`
+  return termHtml(term, `${primary}${supplementHtml}`)
 }
 
 /**

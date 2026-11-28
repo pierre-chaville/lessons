@@ -48,10 +48,31 @@ async def test_create_computes_keys_and_defaults(session: Session) -> None:
     assert body["hebrew_cons"] == "תשובה"
     assert body["aliases"] == ["techuva"]
     assert body["type"] == "term"
-    assert body["case_flag"] == "lower"
+    assert body["display_mode"] == "auto"
+    assert "case_flag" not in body
     assert body["status"] == "validated"
     assert body["source"] == "manual"
     assert body["hashid"]
+
+
+@pytest.mark.anyio
+async def test_display_mode_can_be_set_and_validated(session: Session) -> None:
+    async with _client(session) as client:
+        created = await client.post(
+            "/glossary", json={"hebrew": "תּוֹרָה", "translit": "Torah", "display_mode": "translit"}
+        )
+        assert created.status_code == 201
+        assert created.json()["display_mode"] == "translit"
+        hashid = created.json()["hashid"]
+
+        patched = await client.patch(f"/glossary/{hashid}", json={"display_mode": "auto"})
+        assert patched.json()["display_mode"] == "auto"
+        assert (await client.patch(f"/glossary/{hashid}", json={"display_mode": None})).status_code == 422
+        assert (await client.patch(f"/glossary/{hashid}", json={"display_mode": "bogus"})).status_code == 422
+
+        exported = yaml.safe_load((await client.get("/glossary/export/yaml")).text)
+    assert exported[0]["display_mode"] == "auto"
+    assert "case_flag" not in exported[0]
 
 
 @pytest.mark.anyio

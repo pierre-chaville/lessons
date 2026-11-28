@@ -165,14 +165,15 @@ export type GlossaryType =
   | 'author'
   | 'holiday'
   | 'place'
-export type GlossaryCaseFlag = 'lower' | 'capitalize' | 'keep'
+/** auto: follows the reader's Hebrew display settings; translit: always transliterated (Torah, HaShem...). */
+export type GlossaryDisplayMode = 'auto' | 'translit'
 export type GlossaryStatus = 'validated' | 'auto' | 'rejected'
 export type GlossarySource = 'migration' | 'llm' | 'manual'
 
 export const GLOSSARY_TYPES: readonly GlossaryType[] = [
   'term', 'expression', 'quotation', 'proper_name', 'book', 'author', 'holiday', 'place',
 ]
-export const GLOSSARY_CASE_FLAGS: readonly GlossaryCaseFlag[] = ['lower', 'capitalize', 'keep']
+export const GLOSSARY_DISPLAY_MODES: readonly GlossaryDisplayMode[] = ['auto', 'translit']
 export const GLOSSARY_STATUSES: readonly GlossaryStatus[] = ['validated', 'auto', 'rejected']
 export const GLOSSARY_SOURCES: readonly GlossarySource[] = ['migration', 'llm', 'manual']
 
@@ -186,7 +187,7 @@ export interface GlossaryEntry {
   translit: string | null
   aliases: string[]
   type: GlossaryType
-  case_flag: GlossaryCaseFlag
+  display_mode: GlossaryDisplayMode
   status: GlossaryStatus
   source: GlossarySource
   context_lesson: string | null
@@ -203,7 +204,7 @@ export interface GlossaryEntryCreate {
   translit?: string | null
   aliases?: string[]
   type?: GlossaryType
-  case_flag?: GlossaryCaseFlag
+  display_mode?: GlossaryDisplayMode
   status?: GlossaryStatus
   source?: GlossarySource
   context_lesson?: string | null
@@ -261,7 +262,7 @@ export interface LessonHebrewTerm {
   hebrew_cons: string
   translit: string | null
   type: GlossaryType
-  case_flag: GlossaryCaseFlag
+  display_mode: GlossaryDisplayMode
   translation: string | null
   sefaria_title: string | null
   sefaria_ref: string | null

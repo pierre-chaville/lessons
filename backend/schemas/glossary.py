@@ -20,12 +20,15 @@ class GlossaryType(str, Enum):
     PLACE = "place"
 
 
-class GlossaryCaseFlag(str, Enum):
-    """Capitalization rule applied when the transliteration is displayed."""
+class GlossaryDisplayMode(str, Enum):
+    """How an entry is displayed in lessons.
 
-    LOWER = "lower"
-    CAPITALIZE = "capitalize"
-    KEEP = "keep"
+    auto: follows the reader's Hebrew display settings.
+    translit: always shown transliterated (e.g. Torah, HaShem), whatever the settings.
+    """
+
+    AUTO = "auto"
+    TRANSLIT = "translit"
 
 
 class GlossaryStatus(str, Enum):
@@ -82,7 +85,7 @@ class GlossaryEntryCreate(BaseModel):
     translit: str | None = None
     aliases: List[str] = Field(default_factory=list)
     type: GlossaryType = GlossaryType.TERM
-    case_flag: GlossaryCaseFlag = GlossaryCaseFlag.LOWER
+    display_mode: GlossaryDisplayMode = GlossaryDisplayMode.AUTO
     status: GlossaryStatus = GlossaryStatus.VALIDATED
     source: GlossarySource = GlossarySource.MANUAL
     context_lesson: str | None = None
@@ -114,7 +117,7 @@ class GlossaryEntryUpdate(BaseModel):
     translit: str | None = None
     aliases: List[str] | None = None
     type: GlossaryType | None = None
-    case_flag: GlossaryCaseFlag | None = None
+    display_mode: GlossaryDisplayMode | None = None
     status: GlossaryStatus | None = None
     source: GlossarySource | None = None
     context_lesson: str | None = None
@@ -150,7 +153,7 @@ class GlossaryEntryResponse(BaseModel):
     translit: str | None
     aliases: List[str]
     type: GlossaryType
-    case_flag: GlossaryCaseFlag
+    display_mode: GlossaryDisplayMode
     status: GlossaryStatus
     source: GlossarySource
     context_lesson: str | None
@@ -182,9 +185,6 @@ class GlossaryCompletion(BaseModel):
     translit: str = Field(description="Transliteration used in the lessons.")
     aliases: List[str] = Field(description="Other common transliterations (may be empty).")
     type: GlossaryType = Field(description="Kind of entry.")
-    case_flag: GlossaryCaseFlag = Field(
-        description="lower: common noun; capitalize: proper name, book, holiday...; keep: keep as written."
-    )
     translation: str | None = Field(description="Short translation or explanation.")
     sefaria_title: str | None = Field(
         description="Sefaria title for books, authors and quotations; null otherwise or when unsure."
@@ -216,7 +216,7 @@ class LessonHebrewTerm(BaseModel):
     hebrew_cons: str
     translit: str | None
     type: GlossaryType
-    case_flag: GlossaryCaseFlag
+    display_mode: GlossaryDisplayMode
     translation: str | None
     sefaria_title: str | None
     sefaria_ref: str | None

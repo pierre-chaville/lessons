@@ -310,7 +310,7 @@ GLOSSARY_EDITABLE_FIELDS = (
     "translit",
     "aliases",
     "type",
-    "case_flag",
+    "display_mode",
     "status",
     "source",
     "context_lesson",

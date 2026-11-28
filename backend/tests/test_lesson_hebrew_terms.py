@@ -63,7 +63,13 @@ def test_lookup_keys_cover_sub_expressions_and_ignore_tags() -> None:
 async def test_hebrew_terms_endpoint_returns_matching_entries_to_readers(session) -> None:
     teshuva = crud.create_glossary_entry(
         session,
-        {"hebrew": TESHUVA, "translit": "techouva", "translation": "repentir", "status": "validated"},
+        {
+            "hebrew": TESHUVA,
+            "translit": "techouva",
+            "translation": "repentir",
+            "status": "validated",
+            "display_mode": "translit",
+        },
     )
     ein_od = crud.create_glossary_entry(session, {"hebrew": EIN_OD, "status": "auto", "type": "quotation"})
     crud.create_glossary_entry(session, {"hebrew": SHABBAT, "translit": "chabbat"})  # not in the lesson
@@ -84,7 +90,9 @@ async def test_hebrew_terms_endpoint_returns_matching_entries_to_readers(session
     assert set(terms) == {teshuva.id, ein_od.id}
     assert terms[teshuva.id]["translit"] == "techouva"
     assert terms[teshuva.id]["validated"] is True
+    assert terms[teshuva.id]["display_mode"] == "translit"
     assert terms[ein_od.id]["type"] == "quotation" and terms[ein_od.id]["validated"] is False
+    assert terms[ein_od.id]["display_mode"] == "auto"
 
 
 @pytest.mark.anyio

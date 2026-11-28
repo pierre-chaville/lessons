@@ -147,7 +147,6 @@ def _completion_fields(entry: GlossaryEntry, completion: GlossaryCompletion) -> 
         "translit": translit,
         "aliases": aliases,
         "type": completion.type.value,
-        "case_flag": completion.case_flag.value,
         "translation": clean(completion.translation) or entry.translation,
         "sefaria_title": clean(completion.sefaria_title) or entry.sefaria_title,
         "sefaria_ref": clean(completion.sefaria_ref) or entry.sefaria_ref,
