@@ -530,6 +530,15 @@ def _run_migrations():
                 logger.info(
                     "Migration: added 'flex_cost_ratio' column to model_preset table"
                 )
+            if "supports_audio_input" not in columns:
+                conn.execute(
+                    text(
+                        "ALTER TABLE model_preset ADD COLUMN supports_audio_input BOOLEAN NOT NULL DEFAULT FALSE"
+                    )
+                )
+                logger.info(
+                    "Migration: added 'supports_audio_input' column to model_preset table"
+                )
 
     try:
         _ensure_glossary_display_mode()

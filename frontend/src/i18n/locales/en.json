@@ -1084,6 +1084,7 @@
       "costInputPerMTokens": "Input Cost / 1M Tokens",
       "costOutputPerMTokens": "Output Cost / 1M Tokens",
       "flexCostRatio": "Flex Cost Ratio",
+      "supportsAudioInput": "Audio input (multimodal)",
       "thinkingMode": "Thinking Mode"
     },
     "placeholders": {
@@ -1109,7 +1110,10 @@
     "importExtraIds": "Presets present here but not in the file (left unchanged): ids {ids}",
     "importFailed": "Failed to import presets",
     "importInvalidJson": "Invalid JSON file: it must contain a list of presets or a \"presets\" object",
-    "importHint": "Imports by id: existing presets with the same id are overwritten, others are created with their id. Nothing is deleted."
+    "importHint": "Imports by id: existing presets with the same id are overwritten, others are created with their id. Nothing is deleted.",
+    "supportsAudioInputHint": "The model accepts audio input in multimodal mode",
+    "yes": "Yes",
+    "no": "No"
   },
   "users": {
     "title": "Users",

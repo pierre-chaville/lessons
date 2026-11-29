@@ -882,6 +882,7 @@ export interface ModelPreset {
   cost_output_per_m_tokens: number
   flex_cost_ratio: number
   thinking_mode: Record<string, unknown>
+  supports_audio_input: boolean
   created_at: string
   updated_at: string
 }
@@ -895,6 +896,7 @@ export interface ModelPresetCreate {
   cost_output_per_m_tokens: number
   flex_cost_ratio: number
   thinking_mode: Record<string, unknown>
+  supports_audio_input: boolean
 }
 
 /** Preset as exported / imported in JSON: keeps its id (referenced by configuration). */
@@ -926,4 +928,5 @@ export interface ModelPresetUpdate {
   cost_output_per_m_tokens?: number
   flex_cost_ratio?: number
   thinking_mode?: Record<string, unknown>
+  supports_audio_input?: boolean
 }

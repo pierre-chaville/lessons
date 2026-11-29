@@ -23,6 +23,7 @@ _TRANSFER_FIELDS = (
     "cost_output_per_m_tokens",
     "flex_cost_ratio",
     "thinking_mode",
+    "supports_audio_input",
 )
 
 

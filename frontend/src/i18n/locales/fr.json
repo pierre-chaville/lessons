@@ -1084,6 +1084,7 @@
       "costInputPerMTokens": "Coût Entrée / 1M Tokens",
       "costOutputPerMTokens": "Coût Sortie / 1M Tokens",
       "flexCostRatio": "Ratio de Coût Flex",
+      "supportsAudioInput": "Entrée audio (multimodal)",
       "thinkingMode": "Mode de Réflexion"
     },
     "placeholders": {
@@ -1109,7 +1110,10 @@
     "importExtraIds": "Presets présents ici mais absents du fichier (non modifiés) : ids {ids}",
     "importFailed": "Échec de l'import des presets",
     "importInvalidJson": "Fichier JSON invalide : il doit contenir une liste de presets ou un objet « presets »",
-    "importHint": "Importe par id : les presets existants avec le même id sont écrasés, les autres sont créés avec leur id. Rien n'est supprimé."
+    "importHint": "Importe par id : les presets existants avec le même id sont écrasés, les autres sont créés avec leur id. Rien n'est supprimé.",
+    "supportsAudioInputHint": "Le modèle accepte l'audio en entrée en mode multimodal",
+    "yes": "Oui",
+    "no": "Non"
   },
   "users": {
     "title": "Utilisateurs",

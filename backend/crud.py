@@ -219,6 +219,7 @@ def create_model_preset(
     cost_output_per_m_tokens: float = 0.0,
     flex_cost_ratio: float = 0.5,
     thinking_mode: Optional[dict] = None,
+    supports_audio_input: bool = False,
 ) -> ModelPreset:
     """Create a new model preset."""
     preset = ModelPreset(
@@ -230,6 +231,7 @@ def create_model_preset(
         cost_output_per_m_tokens=cost_output_per_m_tokens,
         flex_cost_ratio=flex_cost_ratio,
         thinking_mode=thinking_mode or {},
+        supports_audio_input=supports_audio_input,
     )
     session.add(preset)
     session.commit()
@@ -259,6 +261,7 @@ def update_model_preset(
     cost_output_per_m_tokens: Optional[float] = None,
     flex_cost_ratio: Optional[float] = None,
     thinking_mode: Optional[dict] = None,
+    supports_audio_input: Optional[bool] = None,
 ) -> Optional[ModelPreset]:
     """Update an existing model preset."""
     preset = session.get(ModelPreset, preset_id)
@@ -281,6 +284,8 @@ def update_model_preset(
         preset.flex_cost_ratio = flex_cost_ratio
     if thinking_mode is not None:
         preset.thinking_mode = thinking_mode
+    if supports_audio_input is not None:
+        preset.supports_audio_input = supports_audio_input
     preset.updated_at = datetime.utcnow()
 
     session.add(preset)

@@ -84,6 +84,7 @@ def create_model_preset(
         cost_output_per_m_tokens=payload.cost_output_per_m_tokens,
         flex_cost_ratio=payload.flex_cost_ratio,
         thinking_mode=payload.thinking_mode,
+        supports_audio_input=payload.supports_audio_input,
     )
 
 
@@ -106,6 +107,7 @@ def update_model_preset(
         cost_output_per_m_tokens=payload.cost_output_per_m_tokens,
         flex_cost_ratio=payload.flex_cost_ratio,
         thinking_mode=payload.thinking_mode,
+        supports_audio_input=payload.supports_audio_input,
     )
     if not preset:
         raise HTTPException(status_code=404, detail="Model preset not found")

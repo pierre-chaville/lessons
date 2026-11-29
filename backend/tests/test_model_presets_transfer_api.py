@@ -59,6 +59,7 @@ async def test_export_keeps_ids_and_omits_timestamps(session: Session) -> None:
     [preset] = body["presets"]
     assert preset["id"] == 1
     assert preset["thinking_mode"] == {"effort": "high"}
+    assert preset["supports_audio_input"] is False
     assert "created_at" not in preset
 
 
@@ -69,7 +70,11 @@ async def test_import_upserts_by_id(session: Session) -> None:
     crud.create_model_preset(session, name="Old", provider="openai", model_id="gpt")
     crud.create_model_preset(session, name="Untouched", provider="openai", model_id="gpt")
 
-    payload = {"presets": [_preset(1, "Same"), _preset(2, "New name"), _preset(7, "Created")]}
+    payload = {"presets": [
+        _preset(1, "Same"),
+        _preset(2, "New name"),
+        _preset(7, "Created", supports_audio_input=True),
+    ]}
     async with _client(session) as client:
         response = await client.post("/model-presets/import", json=payload)
 
@@ -79,7 +84,7 @@ async def test_import_upserts_by_id(session: Session) -> None:
     }
     by_id = {p.id: p for p in session.exec(select(ModelPreset)).all()}
     assert by_id[2].name == "New name" and by_id[2].provider == "anthropic"
-    assert by_id[7].name == "Created"
+    assert by_id[7].name == "Created" and by_id[7].supports_audio_input is True
     assert by_id[3].name == "Untouched"
 
     # Later manual creation does not collide with the imported id.
@@ -119,3 +124,21 @@ async def test_import_requires_admin(session: Session, role: str) -> None:
 async def test_export_requires_publisher_or_admin(session: Session, role: str) -> None:
     async with _client(session, role=role) as client:
         assert (await client.get("/model-presets/export")).status_code == 403
+
+
+@pytest.mark.anyio
+async def test_supports_audio_input_defaults_false_and_is_updatable(session: Session) -> None:
+    async with _client(session) as client:
+        created = await client.post(
+            "/model-presets", json={"name": "A", "provider": "openai", "model_id": "gpt"}
+        )
+        assert created.status_code == 201
+        assert created.json()["supports_audio_input"] is False
+
+        preset_id = created.json()["id"]
+        updated = await client.patch(f"/model-presets/{preset_id}", json={"supports_audio_input": True})
+        assert updated.json()["supports_audio_input"] is True
+
+        # Omitting the field on a later update leaves it unchanged.
+        renamed = await client.patch(f"/model-presets/{preset_id}", json={"name": "B"})
+        assert renamed.json()["supports_audio_input"] is True

@@ -21,6 +21,8 @@ class ModelPreset(SQLModel, table=True):
     cost_input_per_m_tokens: float = Field(default=0.0)
     cost_output_per_m_tokens: float = Field(default=0.0)
     flex_cost_ratio: float = Field(default=0.5)
+    # Whether the model accepts audio input in multimodal mode.
+    supports_audio_input: bool = Field(default=False)
     thinking_mode: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(
         default_factory=datetime.utcnow,

@@ -1147,9 +1147,18 @@ const availableViews = computed(() => {
 const unifiedTranscript = computed(() => {
   const initialTranscript = props.lesson.transcript || [];
   const correctedTranscript = props.lesson.corrected_transcript || [];
-  
-  // If no initial transcript, return corrected or empty
-  if (!initialTranscript.length) {
+
+  // The raw transcript is only a valid diff base when the corrected segments
+  // share its segmentation (e.g. after an LLM correction). An imported transcript
+  // with different segments/timestamps must be shown on its own.
+  const SEGMENT_TIME_TOLERANCE = 0.5
+  const segmentsAligned = correctedTranscript.length === initialTranscript.length
+    && correctedTranscript.every((seg, i) =>
+      Math.abs((seg.start ?? 0) - (initialTranscript[i].start ?? 0)) <= SEGMENT_TIME_TOLERANCE
+      && Math.abs((seg.end ?? 0) - (initialTranscript[i].end ?? 0)) <= SEGMENT_TIME_TOLERANCE)
+
+  // If no initial transcript, or the corrected one has its own segmentation, show it alone
+  if (!initialTranscript.length || (correctedTranscript.length && !segmentsAligned)) {
     return correctedTranscript.map((seg, index) => ({
       index,
       start: seg.start,

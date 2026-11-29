@@ -14,6 +14,7 @@ class ModelPresetCreate(BaseModel):
     cost_input_per_m_tokens: float = Field(default=0.0, ge=0)
     cost_output_per_m_tokens: float = Field(default=0.0, ge=0)
     flex_cost_ratio: float = Field(default=0.5, ge=0)
+    supports_audio_input: bool = False
     thinking_mode: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -25,6 +26,7 @@ class ModelPresetUpdate(BaseModel):
     cost_input_per_m_tokens: Optional[float] = Field(default=None, ge=0)
     cost_output_per_m_tokens: Optional[float] = Field(default=None, ge=0)
     flex_cost_ratio: Optional[float] = Field(default=None, ge=0)
+    supports_audio_input: Optional[bool] = None
     thinking_mode: Optional[Dict[str, Any]] = None
 
 
@@ -37,6 +39,7 @@ class ModelPresetResponse(BaseModel):
     cost_input_per_m_tokens: float
     cost_output_per_m_tokens: float
     flex_cost_ratio: float
+    supports_audio_input: bool = False
     thinking_mode: Dict[str, Any]
     created_at: datetime
     updated_at: datetime

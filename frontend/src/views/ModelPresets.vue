@@ -38,6 +38,7 @@ const formData = ref({
   cost_input_per_m_tokens: 0,
   cost_output_per_m_tokens: 0,
   flex_cost_ratio: 0.5,
+  supports_audio_input: false,
   thinking_mode_text: '{}',
 })
 
@@ -72,6 +73,7 @@ const openCreateModal = () => {
     cost_input_per_m_tokens: 0,
     cost_output_per_m_tokens: 0,
     flex_cost_ratio: 0.5,
+    supports_audio_input: false,
     thinking_mode_text: '{}',
   }
   showEditModal.value = true
@@ -87,6 +89,7 @@ const openEditModal = (preset: ModelPreset) => {
     cost_input_per_m_tokens: preset.cost_input_per_m_tokens ?? 0,
     cost_output_per_m_tokens: preset.cost_output_per_m_tokens ?? 0,
     flex_cost_ratio: preset.flex_cost_ratio ?? 0.5,
+    supports_audio_input: preset.supports_audio_input ?? false,
     thinking_mode_text: JSON.stringify(preset.thinking_mode ?? {}, null, 2),
   }
   showEditModal.value = true
@@ -122,6 +125,7 @@ const submitForm = async () => {
         cost_input_per_m_tokens: formData.value.cost_input_per_m_tokens,
         cost_output_per_m_tokens: formData.value.cost_output_per_m_tokens,
         flex_cost_ratio: formData.value.flex_cost_ratio,
+        supports_audio_input: formData.value.supports_audio_input,
         thinking_mode: thinkingMode,
       })
       toast.success(t('modelPresets.updateSuccess'))
@@ -134,6 +138,7 @@ const submitForm = async () => {
         cost_input_per_m_tokens: formData.value.cost_input_per_m_tokens,
         cost_output_per_m_tokens: formData.value.cost_output_per_m_tokens,
         flex_cost_ratio: formData.value.flex_cost_ratio,
+        supports_audio_input: formData.value.supports_audio_input,
         thinking_mode: thinkingMode,
       })
       toast.success(t('modelPresets.createSuccess'))
@@ -339,6 +344,19 @@ defineExpose({ openCreateModal, exportJson, openImportDialog })
               />
             </div>
             <div>
+              <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <input
+                  v-model="formData.supports_audio_input"
+                  type="checkbox"
+                  class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                {{ t('modelPresets.fields.supportsAudioInput') }}
+              </label>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {{ t('modelPresets.supportsAudioInputHint') }}
+              </p>
+            </div>
+            <div>
               <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 {{ t('modelPresets.fields.thinkingMode') }}
               </label>
@@ -455,6 +473,7 @@ defineExpose({ openCreateModal, exportJson, openImportDialog })
             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.fields.costInputPerMTokens') }}</th>
             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.fields.costOutputPerMTokens') }}</th>
             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.fields.flexCostRatio') }}</th>
+            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.fields.supportsAudioInput') }}</th>
             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.fields.thinkingMode') }}</th>
             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('modelPresets.actions.label') }}</th>
           </tr>
@@ -468,6 +487,9 @@ defineExpose({ openCreateModal, exportJson, openImportDialog })
             <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{{ preset.cost_input_per_m_tokens }}</td>
             <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{{ preset.cost_output_per_m_tokens }}</td>
             <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{{ preset.flex_cost_ratio ?? 0.5 }}</td>
+            <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">
+              {{ preset.supports_audio_input ? t('modelPresets.yes') : t('modelPresets.no') }}
+            </td>
             <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">
               <pre class="text-xs whitespace-pre-wrap break-words max-w-md">{{ JSON.stringify(preset.thinking_mode ?? {}, null, 2) }}</pre>
             </td>
