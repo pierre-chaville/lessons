@@ -1054,7 +1054,24 @@
     "glossary": "Glossary",
     "glossarySettings": "Glossary Completion Settings",
     "glossaryMaxTokensDesc": "Maximum output tokens per LLM call (each call completes a batch of 25 entries).",
-    "glossaryPromptDesc": "Instructions for completing glossary entries without transliteration (transliteration, aliases, type, translation, Sefaria). The entries and their context are appended automatically; the answer format is enforced by structured output."
+    "glossaryPromptDesc": "Instructions for completing glossary entries without transliteration (transliteration, aliases, type, translation, Sefaria). The entries and their context are appended automatically; the answer format is enforced by structured output.",
+    "transcriptionMode": "Transcription type",
+    "transcriptionModes": {
+      "asr": "ASR (speech recognition)",
+      "multimodal": "Multimodal model"
+    },
+    "transcriptionModesDesc": {
+      "asr": "Transcription by a speech recognition engine (Deepgram).",
+      "multimodal": "Transcription by a multimodal LLM that receives the audio directly."
+    },
+    "multimodalModelPresetDesc": "Only model presets that accept audio are listed.",
+    "multimodalNoAudioPresets": "No model preset accepts audio: enable \"Audio input\" on a preset.",
+    "multimodalPresetNoAudio": "This preset no longer accepts audio: choose another preset.",
+    "multimodalPromptDesc": "Instructions sent to the model along with the lesson audio.",
+    "multimodalSkipCorrection": "No correction",
+    "multimodalSkipCorrectionDesc": "The correction step is not needed after a multimodal transcription.",
+    "multimodalAddGlossaryTerms": "Add to glossary",
+    "multimodalAddGlossaryTermsDesc": "New Hebrew terms are added to the glossary at the end of the transcription."
   },
   "modelPresets": {
     "title": "Model Presets",

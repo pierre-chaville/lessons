@@ -1054,7 +1054,24 @@
     "glossary": "Glossaire",
     "glossarySettings": "Paramètres de complétion du glossaire",
     "glossaryMaxTokensDesc": "Nombre maximal de tokens en sortie par appel au LLM (chaque appel complète un lot de 25 entrées).",
-    "glossaryPromptDesc": "Instructions pour compléter les entrées du glossaire sans translittération (translittération, variantes, type, traduction, Sefaria). Les entrées et leur contexte sont ajoutés automatiquement ; le format de réponse est imposé par la sortie structurée."
+    "glossaryPromptDesc": "Instructions pour compléter les entrées du glossaire sans translittération (translittération, variantes, type, traduction, Sefaria). Les entrées et leur contexte sont ajoutés automatiquement ; le format de réponse est imposé par la sortie structurée.",
+    "transcriptionMode": "Type de transcription",
+    "transcriptionModes": {
+      "asr": "ASR (reconnaissance vocale)",
+      "multimodal": "Modèle multimodal"
+    },
+    "transcriptionModesDesc": {
+      "asr": "Transcription par un moteur de reconnaissance vocale (Deepgram).",
+      "multimodal": "Transcription par un modèle LLM multimodal qui reçoit directement l'audio."
+    },
+    "multimodalModelPresetDesc": "Seuls les presets de modèle acceptant l'audio sont proposés.",
+    "multimodalNoAudioPresets": "Aucun preset de modèle n'accepte l'audio : activez « Entrée audio » sur un preset.",
+    "multimodalPresetNoAudio": "Ce preset n'accepte plus l'audio : choisissez un autre preset.",
+    "multimodalPromptDesc": "Instructions envoyées au modèle avec l'audio de la leçon.",
+    "multimodalSkipCorrection": "Pas de correction",
+    "multimodalSkipCorrectionDesc": "L'étape de correction n'est pas nécessaire après la transcription multimodale.",
+    "multimodalAddGlossaryTerms": "Ajouter au glossaire",
+    "multimodalAddGlossaryTermsDesc": "Les nouveaux termes hébreux sont ajoutés au glossaire à la fin de la transcription."
   },
   "modelPresets": {
     "title": "Presets de Modèle",

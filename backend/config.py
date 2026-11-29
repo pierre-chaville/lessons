@@ -29,6 +29,8 @@ For each entry you receive its id, its Hebrew form (with niqqud) and, when avail
 
 Use the context passage to choose the meaning that fits the lesson. Do not invent Sefaria references.
 """
+TRANSCRIBE_MODES = ("asr", "multimodal")
+DEFAULT_TRANSCRIBE_MODE = "asr"
 DEFAULT_EDITION_PROMPT_MAX_TOKENS = 16000
 MIN_EDITION_PROMPT_MAX_TOKENS = 256
 DEFAULT_CORRECTION_PROMPT_MAX_TOKENS = 16000
@@ -126,9 +128,16 @@ DEFAULT_CONFIG = {
         ],
     },
     "transcribe": {
+        "mode": DEFAULT_TRANSCRIBE_MODE,
         "model": "nova-3",
         "language": "fr",
         "audience_segment_prefix": "[audience]",
+        "multimodal": {
+            "model_preset_id": None,
+            "prompt": "",
+            "skip_correction": True,
+            "add_glossary_terms": True,
+        },
     },
     "alignment": {
         "edited_min_score": DEFAULT_EDITED_MIN_ALIGNMENT_SCORE,
@@ -672,6 +681,45 @@ def _normalize_alignment_config(config: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
+def _normalize_transcribe_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize transcription mode (asr | multimodal) and multimodal settings."""
+    if not config:
+        return {}
+
+    normalized = dict(config)
+    transcribe = normalized.get("transcribe")
+    if not isinstance(transcribe, dict):
+        normalized["transcribe"] = copy.deepcopy(DEFAULT_CONFIG["transcribe"])
+        return normalized
+
+    transcribe_copy = dict(transcribe)
+    if transcribe_copy.get("mode") not in TRANSCRIBE_MODES:
+        transcribe_copy["mode"] = DEFAULT_TRANSCRIBE_MODE
+
+    defaults = DEFAULT_CONFIG["transcribe"]["multimodal"]
+    multimodal = transcribe_copy.get("multimodal")
+    multimodal_copy = dict(multimodal) if isinstance(multimodal, dict) else {}
+
+    raw_model_preset_id = multimodal_copy.get("model_preset_id")
+    if raw_model_preset_id in (None, ""):
+        multimodal_copy["model_preset_id"] = None
+    else:
+        try:
+            multimodal_copy["model_preset_id"] = int(raw_model_preset_id)
+        except (TypeError, ValueError):
+            multimodal_copy["model_preset_id"] = None
+
+    if not isinstance(multimodal_copy.get("prompt"), str):
+        multimodal_copy["prompt"] = defaults["prompt"]
+    for flag in ("skip_correction", "add_glossary_terms"):
+        if not isinstance(multimodal_copy.get(flag), bool):
+            multimodal_copy[flag] = defaults[flag]
+
+    transcribe_copy["multimodal"] = multimodal_copy
+    normalized["transcribe"] = transcribe_copy
+    return normalized
+
+
 def _normalize_rag_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """Normalize RAG search tuning settings."""
     if not config:
@@ -826,6 +874,7 @@ def normalize_config(config: Dict[str, Any]) -> Dict[str, Any]:
     normalized = _normalize_sources_prompt_limits(normalized)
     normalized = _normalize_brief_config(normalized)
     normalized = _normalize_glossary_config(normalized)
+    normalized = _normalize_transcribe_config(normalized)
     normalized = _normalize_alignment_config(normalized)
     normalized = _normalize_rag_config(normalized)
     return _sanitize_config(normalized)
@@ -883,6 +932,7 @@ def load_config() -> Dict[str, Any]:
                 merged = _normalize_sources_prompt_limits(merged)
                 merged = _normalize_brief_config(merged)
                 merged = _normalize_glossary_config(merged)
+                merged = _normalize_transcribe_config(merged)
                 merged = _normalize_alignment_config(merged)
                 merged = _normalize_rag_config(merged)
                 merged = _sanitize_config(merged)
@@ -903,6 +953,7 @@ def load_config() -> Dict[str, Any]:
             merged = _normalize_sources_prompt_limits(merged)
             merged = _normalize_brief_config(merged)
             merged = _normalize_glossary_config(merged)
+            merged = _normalize_transcribe_config(merged)
             merged = _normalize_alignment_config(merged)
             merged = _normalize_rag_config(merged)
             cleaned = _sanitize_config(merged)
@@ -926,6 +977,7 @@ def save_config(config: Dict[str, Any]) -> bool:
             normalized = _normalize_sources_prompt_limits(normalized)
             normalized = _normalize_brief_config(normalized)
             normalized = _normalize_glossary_config(normalized)
+            normalized = _normalize_transcribe_config(normalized)
             normalized = _normalize_alignment_config(normalized)
             normalized = _normalize_rag_config(normalized)
             cleaned = _sanitize_config(normalized)
@@ -959,6 +1011,7 @@ def update_config(updates: Dict[str, Any]) -> Dict[str, Any]:
     config = _normalize_sources_prompt_limits(config)
     config = _normalize_brief_config(config)
     config = _normalize_glossary_config(config)
+    config = _normalize_transcribe_config(config)
     config = _normalize_alignment_config(config)
     config = _normalize_rag_config(config)
     save_config(config)

@@ -836,11 +836,26 @@ export interface SummaryPromptConfig {
   hebrew_mode: HebrewMode
 }
 
+export const TRANSCRIBE_MODES = ['asr', 'multimodal'] as const
+export type TranscribeMode = (typeof TRANSCRIBE_MODES)[number]
+
+export interface MultimodalTranscribeConfig {
+  model_preset_id: number | null
+  prompt: string
+  /** No correction step is needed after a multimodal transcription. */
+  skip_correction: boolean
+  /** Extract new Hebrew terms into the glossary at the end of the transcription. */
+  add_glossary_terms: boolean
+}
+
 export interface TranscribeConfig {
+  mode: TranscribeMode
+  /** ASR (Deepgram) settings */
   model: string
   language: string
   audience_segment_prefix?: string
   removed_audience_segment_text?: string
+  multimodal: MultimodalTranscribeConfig
 }
 
 export interface RagConfig {
