@@ -10,6 +10,7 @@ from dotenv import load_dotenv, find_dotenv
 
 from database import engine, create_db_and_tables
 from models import AppConfig
+from schemas.common import HebrewMode
 
 CONFIG_FILE = Path(__file__).parent / "data/config.yaml"
 CONFIG_RECORD_ID = 1
@@ -135,6 +136,7 @@ DEFAULT_CONFIG = {
         "multimodal": {
             "model_preset_id": None,
             "prompt": "",
+            "hebrew_mode": HebrewMode.NATIVE.value,
             "skip_correction": True,
             "add_glossary_terms": True,
         },
@@ -711,6 +713,8 @@ def _normalize_transcribe_config(config: Dict[str, Any]) -> Dict[str, Any]:
 
     if not isinstance(multimodal_copy.get("prompt"), str):
         multimodal_copy["prompt"] = defaults["prompt"]
+    if multimodal_copy.get("hebrew_mode") not in {mode.value for mode in HebrewMode}:
+        multimodal_copy["hebrew_mode"] = defaults["hebrew_mode"]
     for flag in ("skip_correction", "add_glossary_terms"):
         if not isinstance(multimodal_copy.get(flag), bool):
             multimodal_copy[flag] = defaults[flag]

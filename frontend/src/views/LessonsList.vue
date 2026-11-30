@@ -23,6 +23,7 @@ import CourseTreeItem from '@/components/CourseTreeItem.vue'
 import { lessonsApi } from '@/api/lessons'
 import { coursesApi } from '@/api/courses'
 import { useAuth } from '@/composables/useAuth'
+import { useLessonDetailLayout } from '@/composables/useLessonDetailLayout'
 import { hierarchyLabel } from '@/utils/hierarchyLabel'
 import type {
   ContentType,
@@ -34,6 +35,7 @@ import type {
 
 const { t } = useI18n()
 const { user } = useAuth()
+const { expandDetails: expandLessonDetails } = useLessonDetailLayout()
 
 type SortMode = 'date_desc' | 'date_asc' | 'name' | 'status'
 
@@ -721,6 +723,8 @@ const startHomeTour = async () => {
 }
 
 const startLessonDetailTour = async () => {
+  // The tour points at the lesson cards: show them if they are collapsed.
+  expandLessonDetails()
   await nextTick()
   homeTourInstance?.destroy()
   homeTourInstance = driver({

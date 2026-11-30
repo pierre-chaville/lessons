@@ -104,3 +104,25 @@ async def test_translit_texts_are_skipped_and_missing_lesson_is_404(session) -> 
         missing = await client.get(f"/lessons/{encode_id(9999)}/hebrew-terms")
     assert skipped.json() == []
     assert missing.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_hebrew_terms_include_native_transcript_segments(session) -> None:
+    shabbat = crud.create_glossary_entry(session, {"hebrew": SHABBAT, "translit": "chabbat"})
+    teshuva = crud.create_glossary_entry(session, {"hebrew": TESHUVA, "translit": "techouva"})
+    native = _lesson(
+        session,
+        corrected_transcript=[{"start": 0.0, "end": 60.0, "text": f"Le {SHABBAT} arrive."}],
+        transcript=[{"start": 0.0, "end": 60.0, "text": f"Le {TESHUVA} arrive."}],
+        corrected_transcript_hebrew_mode="native",
+    )
+    translit = _lesson(
+        session,
+        corrected_transcript=[{"start": 0.0, "end": 60.0, "text": f"Le {SHABBAT} arrive."}],
+        corrected_transcript_hebrew_mode="translit",
+    )
+    async with _client(session, "reader") as client:
+        native_terms = await client.get(f"/lessons/{encode_id(native.id)}/hebrew-terms")
+        translit_terms = await client.get(f"/lessons/{encode_id(translit.id)}/hebrew-terms")
+    assert {term["id"] for term in native_terms.json()} == {shabbat.id, teshuva.id}
+    assert translit_terms.json() == []

@@ -41,6 +41,7 @@ Lesson excerpts:
 const defaultMultimodalTranscribe = (): MultimodalTranscribeConfig => ({
   model_preset_id: null,
   prompt: '',
+  hebrew_mode: 'native',
   skip_correction: true,
   add_glossary_terms: true,
 })
@@ -160,6 +161,7 @@ const normalizeConfigShape = () => {
   const multimodal = { ...defaultMultimodalTranscribe(), ...(config.value.transcribe.multimodal ?? {}) }
   if (typeof multimodal.model_preset_id !== 'number') multimodal.model_preset_id = null
   if (typeof multimodal.prompt !== 'string') multimodal.prompt = ''
+  if (!HEBREW_MODES.includes(multimodal.hebrew_mode)) multimodal.hebrew_mode = 'native'
   if (typeof multimodal.skip_correction !== 'boolean') multimodal.skip_correction = true
   if (typeof multimodal.add_glossary_terms !== 'boolean') multimodal.add_glossary_terms = true
   config.value.transcribe.multimodal = multimodal
@@ -1101,6 +1103,25 @@ watch(
                     </div>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                       {{ t('preferences.multimodalPromptDesc') }}
+                    </p>
+                  </div>
+
+                  <!-- Hebrew mode -->
+                  <div>
+                    <label for="transcribe-hebrew-mode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      {{ t('preferences.hebrewMode') }}
+                    </label>
+                    <select
+                      id="transcribe-hebrew-mode"
+                      v-model="config.transcribe.multimodal.hebrew_mode"
+                      class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option v-for="mode in HEBREW_MODES" :key="mode" :value="mode">
+                        {{ t(`preferences.hebrewModes.${mode}`) }}
+                      </option>
+                    </select>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t('preferences.multimodalHebrewModeDesc') }}
                     </p>
                   </div>
 

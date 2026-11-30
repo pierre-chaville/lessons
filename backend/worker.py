@@ -12,11 +12,14 @@ from models import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, ModelPreset, Task
 from models.lesson import Lesson
 from services import (
     correct_transcript,
+    correction_skip_reason,
     edit_transcript,
     extract_sources,
     generate_brief,
     generate_summary,
+    is_multimodal_transcription_enabled,
     transcribe_lesson,
+    transcribe_lesson_multimodal,
     verify_lesson_sources,
 )
 from services import lessons as lesson_service
@@ -269,6 +272,10 @@ def process_transcription_task(session: Session, task: Task):
         if not lesson_id:
             raise ValueError("lesson_id is required in task parameters")
 
+        if is_multimodal_transcription_enabled():
+            process_multimodal_transcription_task(session, task, lesson_id)
+            return
+
         # Run transcription
         success = transcribe_lesson(lesson_id=lesson_id, session=session)
 
@@ -290,6 +297,48 @@ def process_transcription_task(session: Session, task: Task):
         raise
 
 
+def process_multimodal_transcription_task(session: Session, task: Task, lesson_id: int):
+    """Transcribe with the multimodal model configured in Preferences > Transcription."""
+    params = task.parameters or {}
+    max_concurrency = int(params.get("max_concurrency") or 10)
+    use_flex = bool(params.get("use_flex", False))
+    reset_token_usage_tracker()
+    try:
+        report = transcribe_lesson_multimodal(
+            lesson_id=lesson_id,
+            session=session,
+            max_concurrency=max_concurrency,
+            use_flex=use_flex,
+        )
+    except Exception as e:
+        logger.error(f"Multimodal transcription failed for lesson {lesson_id}: {e}", exc_info=True)
+        session.rollback()
+        update_task_status(
+            session,
+            task,
+            "failed",
+            error=f"Multimodal transcription failed: {e}",
+            result=_build_llm_result(session, {"mode": "multimodal"}, get_token_usage_tracker()),
+        )
+        return
+    update_task_status(
+        session,
+        task,
+        "completed",
+        result=_build_llm_result(
+            session,
+            {
+                "message": "Multimodal transcription completed successfully",
+                "lesson_id": lesson_id,
+                "max_concurrency": max_concurrency,
+                "use_flex": use_flex,
+                **report,
+            },
+            get_token_usage_tracker(),
+        ),
+    )
+
+
 def process_correction_task(session: Session, task: Task):
     """Process a correction task"""
     logger.info(f"Processing correction task {task.id}")
@@ -305,6 +354,21 @@ def process_correction_task(session: Session, task: Task):
 
         if not lesson_id:
             raise ValueError("lesson_id is required in task parameters")
+
+        # A multimodal transcript configured "without correction" needs none,
+        # unless the task explicitly forces it.
+        skip_reason = (
+            None if params.get("force") else correction_skip_reason(session.get(Lesson, lesson_id))
+        )
+        if skip_reason:
+            logger.info("Lesson %s: %s", lesson_id, skip_reason)
+            update_task_status(
+                session,
+                task,
+                "completed",
+                result={"message": skip_reason, "lesson_id": lesson_id, "skipped": True},
+            )
+            return
 
         reset_token_usage_tracker()
         # Run correction

@@ -842,6 +842,8 @@ export type TranscribeMode = (typeof TRANSCRIBE_MODES)[number]
 export interface MultimodalTranscribeConfig {
   model_preset_id: number | null
   prompt: string
+  /** How Hebrew terms are written in the transcript (default: native). */
+  hebrew_mode: HebrewMode
   /** No correction step is needed after a multimodal transcription. */
   skip_correction: boolean
   /** Extract new Hebrew terms into the glossary at the end of the transcription. */

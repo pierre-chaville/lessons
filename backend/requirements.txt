@@ -3,8 +3,11 @@ uvicorn[standard]==0.27.0
 sqlmodel==0.0.14
 python-multipart==0.0.6
 pyyaml==6.0.1
-langchain-openai==0.2.14
-langchain-anthropic==0.3.8
+# Keep the three LangChain packages in step: a core newer than the provider
+# packages silently broke audio input (multimodal transcription).
+langchain-core==1.8.5
+langchain-openai==1.8.5
+langchain-anthropic==1.7.13
 deepgram-sdk>=3.0.0
 python-bidi==0.4.2
 python-dotenv==1.0.1

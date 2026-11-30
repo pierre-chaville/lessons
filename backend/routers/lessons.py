@@ -398,7 +398,7 @@ def get_lesson_hebrew_terms(
     session: Session = Depends(get_session),
     _: Dict[str, Any] = Depends(require_roles(LESSON_READ_ROLES)),
 ):
-    """Glossary entries found in the lesson's Hebrew-mode texts (edited + summary).
+    """Glossary entries found in the lesson's Hebrew-mode texts (edited, summary, transcript).
 
     Part of reading a lesson (AGENTS.md › Access Control › Glossary): only the
     display fields of the matching entries, so readers can display the lesson
@@ -412,6 +412,10 @@ def get_lesson_hebrew_terms(
         texts.append(edited_transcript_markdown(lesson.edited_transcript))
     if parse_hebrew_mode(lesson.summary_hebrew_mode) != HebrewMode.TRANSLIT:
         texts.append(lesson.summary or "")
+    if parse_hebrew_mode(lesson.corrected_transcript_hebrew_mode) != HebrewMode.TRANSLIT:
+        # Corrected segments, plus the original ones shown next to corrected segments.
+        for segments in (lesson.corrected_transcript, lesson.transcript):
+            texts.extend(str(segment.get("text") or "") for segment in segments or [] if isinstance(segment, dict))
     norms, consonants = hebrew_lookup_keys("\n\n".join(texts))
     if not norms and not consonants:
         return []

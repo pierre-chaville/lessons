@@ -39,15 +39,23 @@ def _import_worker_with_stubs(monkeypatch):
         "generate_brief",
         "generate_summary",
         "transcribe_lesson",
+        "transcribe_lesson_multimodal",
         "verify_lesson_sources",
     ):
         setattr(fake_services, name, lambda **_kwargs: True)
+    fake_services.is_multimodal_transcription_enabled = lambda *_args: False
+    fake_services.correction_skip_reason = lambda _lesson: None
     monkeypatch.setitem(sys.modules, "services", fake_services)
 
     fake_lessons_service = types.ModuleType("services.lessons")
     fake_lessons_service.set_lesson_step_status = lambda **_kwargs: None
     fake_services.lessons = fake_lessons_service
     monkeypatch.setitem(sys.modules, "services.lessons", fake_lessons_service)
+
+    fake_glossary_completion = types.ModuleType("services.glossary_completion")
+    fake_glossary_completion.GLOSSARY_TASK_TYPE = "glossary_completion"
+    fake_glossary_completion.complete_glossary_entries = lambda **_kwargs: {}
+    monkeypatch.setitem(sys.modules, "services.glossary_completion", fake_glossary_completion)
 
     fake_llm_utils = types.ModuleType("services.llm_utils")
     fake_llm_utils.get_token_usage_tracker = lambda: {}
@@ -261,3 +269,96 @@ def test_calculate_estimated_cost_applies_flex_ratio_only_when_confirmed(monkeyp
     assert flex_row["estimated_cost_usd"] == 15.0
     assert default_row["flex_used"] is False
     assert default_row["estimated_cost_usd"] == 10.0
+
+
+def _status_recorder(worker, monkeypatch):
+    updates = []
+
+    def fake_update_task_status(_session, task, status, **kwargs):
+        task.status = status
+        updates.append((status, kwargs))
+
+    monkeypatch.setattr(worker, "update_task_status", fake_update_task_status)
+    monkeypatch.setattr(worker, "_build_llm_result", lambda _session, payload, _usage: payload)
+    return updates
+
+
+class _FakeSession:
+    def __init__(self, lesson=None):
+        self.lesson = lesson
+        self.rolled_back = False
+
+    def get(self, _model, _id):
+        return self.lesson
+
+    def rollback(self):
+        self.rolled_back = True
+
+
+def test_transcription_dispatches_to_multimodal_when_configured(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    calls = {}
+
+    def fake_multimodal(**kwargs):
+        calls.update(kwargs)
+        return {"chunks": 3}
+
+    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda: True)
+    monkeypatch.setattr(worker, "transcribe_lesson_multimodal", fake_multimodal)
+    monkeypatch.setattr(worker, "transcribe_lesson", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ASR used")))
+
+    task = SimpleNamespace(id=1, parameters={"lesson_id": 7, "max_concurrency": 4}, status="running")
+    worker.process_transcription_task(_FakeSession(), task)
+
+    assert calls["lesson_id"] == 7 and calls["max_concurrency"] == 4
+    status, kwargs = updates[-1]
+    assert status == "completed"
+    assert kwargs["result"]["chunks"] == 3
+
+
+def test_multimodal_transcription_failure_fails_task_with_reason(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+
+    def boom(**_kwargs):
+        raise RuntimeError("no preset")
+
+    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda: True)
+    monkeypatch.setattr(worker, "transcribe_lesson_multimodal", boom)
+
+    session = _FakeSession()
+    worker.process_transcription_task(session, SimpleNamespace(id=1, parameters={"lesson_id": 7}, status="running"))
+
+    status, kwargs = updates[-1]
+    assert status == "failed"
+    assert "no preset" in kwargs["error"]
+    assert session.rolled_back
+
+
+def test_correction_is_skipped_after_multimodal_transcription_without_correction(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    monkeypatch.setattr(worker, "correction_skip_reason", lambda lesson: "skipped" if lesson else None)
+    monkeypatch.setattr(worker, "correct_transcript", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ran")))
+
+    task = SimpleNamespace(id=2, parameters={"lesson_id": 7}, status="running")
+    worker.process_correction_task(_FakeSession(lesson=object()), task)
+
+    status, kwargs = updates[-1]
+    assert status == "completed"
+    assert kwargs["result"]["skipped"] is True
+
+
+def test_forced_correction_runs_even_after_multimodal_transcription(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    ran = []
+    monkeypatch.setattr(worker, "correction_skip_reason", lambda _lesson: "skipped")
+    monkeypatch.setattr(worker, "correct_transcript", lambda **kwargs: ran.append(kwargs) or True)
+
+    task = SimpleNamespace(id=3, parameters={"lesson_id": 7, "force": True}, status="running")
+    worker.process_correction_task(_FakeSession(lesson=object()), task)
+
+    assert ran and updates[-1][0] == "completed"
+    assert "skipped" not in updates[-1][1]["result"]

@@ -42,6 +42,7 @@ import { useToast } from '@/composables/useToast'
 import { usePermissions } from '@/composables/usePermissions'
 import { useAuth } from '@/composables/useAuth'
 import { useLessonHebrewTerms } from '@/composables/useLessonHebrewTerms'
+import { useLessonDetailLayout } from '@/composables/useLessonDetailLayout'
 import { formatApiDateTime } from '@/utils/dateTime'
 import { hierarchyLabel } from '@/utils/hierarchyLabel'
 import VersionHistoryPanel from '@/components/VersionHistoryPanel.vue'
@@ -519,13 +520,19 @@ onBeforeUnmount(() => {
 })
 
 // Hebrew terms of Hebrew-mode texts, displayed per the user's Hebrew display settings
-const { renderHebrew, termsById: hebrewTermsById } = useLessonHebrewTerms(() => ({
+const { renderHebrew, renderHebrewText, termsById: hebrewTermsById } = useLessonHebrewTerms(() => ({
   hashid: props.lesson.hashid,
   editedMarkdown: props.lesson.edited_transcript?.markdown,
   summary: props.lesson.summary,
   editedMode: props.lesson.edited_transcript_hebrew_mode,
   summaryMode: props.lesson.summary_hebrew_mode,
+  transcript: props.lesson.corrected_transcript,
+  transcriptMode: props.lesson.corrected_transcript_hebrew_mode,
 }))
+
+/** Transcript segment text as HTML in the user's Hebrew display mode, or null to show it as is. */
+const renderTranscriptHebrew = (text: string | null | undefined): string | null =>
+  renderHebrewText(text, props.lesson.corrected_transcript_hebrew_mode)
 
 // Render markdown to HTML
 const renderMarkdown =(markdown: string | null | undefined): string => {
@@ -765,6 +772,19 @@ const stopAudio = () => {
   isPlaying.value = false
   currentTime.value = 0
 };
+
+// Compact header: the lesson detail and workflow cards collapsed into one bar
+const { detailsCollapsed, expandDetails } = useLessonDetailLayout()
+const cardAudioPlayer = ref<HTMLAudioElement | null>(null)
+
+/** Collapse the cards; audio playing in the card player goes on in the page player. */
+const collapseDetails = () => {
+  const cardAudio = cardAudioPlayer.value
+  const resumeAt = cardAudio && !cardAudio.paused ? cardAudio.currentTime : null
+  cardAudio?.pause()
+  detailsCollapsed.value = true
+  if (resumeAt !== null) nextTick(() => playFromTimestamp(resumeAt))
+}
 
 // Update current time
 const updateTime = () => {
@@ -3100,8 +3120,61 @@ const saveParagraph = async () => {
         </div>
       </div>
 
+      <!-- Lesson details and workflow, collapsed: compact bar -->
+      <div v-if="detailsCollapsed" class="mb-6">
+      <div class="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2 shadow-sm transition-colors dark:border-gray-700 dark:bg-gray-800">
+        <DocumentTextIcon class="h-5 w-5 flex-shrink-0 text-indigo-600 dark:text-indigo-400" />
+        <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-gray-900 dark:text-white" :title="lesson.title">
+          {{ lesson.title }}
+        </h1>
+        <div v-if="audioUrl" class="flex flex-shrink-0 items-center gap-2 print:hidden">
+          <button
+            @click="togglePlayPause"
+            :title="isPlaying ? t('lessons.pause') : t('lessons.play')"
+            :aria-label="isPlaying ? t('lessons.pause') : t('lessons.play')"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white transition-colors hover:bg-indigo-700"
+          >
+            <PauseIcon v-if="isPlaying" class="h-4 w-4" />
+            <PlayIcon v-else class="h-4 w-4" />
+          </button>
+          <span class="font-mono text-xs tabular-nums text-gray-600 dark:text-gray-300">
+            {{ formatTimestamp(currentTime) }} / {{ formatTimestamp(lesson.duration) }}
+          </span>
+        </div>
+        <button
+          v-if="!isEditingLesson && canEditLesson"
+          @click="openProcessModal"
+          :disabled="isCheckingActiveTasks"
+          :title="t('lessons.processLesson')"
+          :aria-label="t('lessons.processLesson')"
+          class="inline-flex flex-shrink-0 items-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:opacity-50 print:hidden"
+        >
+          <CogIcon class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline">{{ t('lessons.processLesson') }}</span>
+        </button>
+        <button
+          @click="expandDetails"
+          :title="t('lessons.expandDetails')"
+          :aria-label="t('lessons.expandDetails')"
+          aria-expanded="false"
+          class="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2.5 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 print:hidden"
+        >
+          <ChevronDownIcon class="h-4 w-4" />
+          <span class="hidden sm:inline">{{ t('lessons.expandDetails') }}</span>
+        </button>
+      </div>
+      <!-- Launch refused (tasks running...): the workflow card showing it is collapsed -->
+      <p
+        v-if="launchBlockedMessage"
+        role="alert"
+        class="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200"
+      >
+        {{ launchBlockedMessage }}
+      </p>
+      </div>
+
       <!-- Lesson details and workflow -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+      <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
       <div data-tour="detail-header" class="lg:col-span-2 bg-white dark:bg-gray-800 shadow-sm rounded-lg border border-gray-200 dark:border-gray-700 p-6 transition-colors">
         <div class="mb-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -3141,6 +3214,15 @@ const saveParagraph = async () => {
                 ]"
               >
                 <TrashIcon class="h-4 w-4" />
+              </button>
+              <button
+                @click="collapseDetails"
+                :title="t('lessons.collapseDetails')"
+                :aria-label="t('lessons.collapseDetails')"
+                aria-expanded="true"
+                class="inline-flex items-center justify-center rounded-md p-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors print:hidden"
+              >
+                <ChevronUpIcon class="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -3219,6 +3301,7 @@ const saveParagraph = async () => {
 
               <div v-if="audioUrl" class="sm:col-span-2">
                 <audio
+                  ref="cardAudioPlayer"
                   :src="audioUrl"
                   controls
                   preload="metadata"
@@ -3916,7 +3999,8 @@ const saveParagraph = async () => {
                           <span v-if="segment.hasDiff" class="inline-block px-1.5 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-900/30 rounded mr-2 print:hidden">
                             {{ t('lessons.corrected') }}
                           </span>
-                          {{ segment.correctedText }}
+                          <span v-if="renderTranscriptHebrew(segment.correctedText) !== null" v-html="renderTranscriptHebrew(segment.correctedText)"></span>
+                          <template v-else>{{ segment.correctedText }}</template>
                         </div>
                         
                         <!-- Original Text (if different) -->
@@ -3924,7 +4008,8 @@ const saveParagraph = async () => {
                           <span class="inline-block px-1.5 py-0.5 text-xs font-semibold text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 rounded mr-2">
                             {{ t('lessons.original') }}
                           </span>
-                          {{ segment.originalText }}
+                          <span v-if="renderTranscriptHebrew(segment.originalText) !== null" v-html="renderTranscriptHebrew(segment.originalText)"></span>
+                          <template v-else>{{ segment.originalText }}</template>
                         </div>
                       </div>
                       
@@ -4369,7 +4454,7 @@ const saveParagraph = async () => {
                             : 'text-gray-700 dark:text-gray-300',
                         ]"
                       >
-                        <span class="text-xs font-mono text-indigo-500 dark:text-indigo-400 mr-2">{{ formatTimestamp(segment.start) }}</span>{{ segment.text }}
+                        <span class="text-xs font-mono text-indigo-500 dark:text-indigo-400 mr-2">{{ formatTimestamp(segment.start) }}</span><span v-if="renderTranscriptHebrew(segment.text) !== null" v-html="renderTranscriptHebrew(segment.text)"></span><template v-else>{{ segment.text }}</template>
                       </div>
                       <div v-if="row.transcriptSegments.length === 0" class="text-sm text-gray-400 dark:text-gray-500 italic py-2">
                         {{ t('lessons.noTranscripts') }}

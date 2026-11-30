@@ -74,7 +74,7 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 
 **My preferences**: personal display settings of the signed-in user (e.g. how Hebrew is displayed in lessons). A user only ever reads and updates **their own** preferences, identified by the token's user id — no endpoint takes a user id, so nobody (admin included) reads or changes another user's preferences.
 
-**Glossary**: covers the Hebrew-keyed glossary and the read-only legacy glossary. YAML export (glossary and legacy) is a *read*; YAML import is a *create/update*. Exception: reading a **lesson** includes the display data (Hebrew, transliteration, translation, type, Sefaria title/ref) of the glossary entries that appear in that lesson's edited text and summary (`GET /lessons/{id}/hebrew-terms`), so every role that can read the lesson can display it in their chosen Hebrew mode. This does not grant access to the glossary itself.
+**Glossary**: covers the Hebrew-keyed glossary and the read-only legacy glossary. YAML export (glossary and legacy) is a *read*; YAML import is a *create/update*. Exception: reading a **lesson** includes the display data (Hebrew, transliteration, translation, type, Sefaria title/ref) of the glossary entries that appear in that lesson's edited text, summary and transcript (`GET /lessons/{id}/hebrew-terms`), so every role that can read the lesson can display it in their chosen Hebrew mode. This does not grant access to the glossary itself.
 
 ### Backend Enforcement
 

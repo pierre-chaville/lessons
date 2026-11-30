@@ -14,6 +14,7 @@ def test_defaults_to_asr_with_multimodal_defaults() -> None:
     assert transcribe["multimodal"] == {
         "model_preset_id": None,
         "prompt": "",
+        "hebrew_mode": "native",
         "skip_correction": True,
         "add_glossary_terms": True,
     }
@@ -35,6 +36,7 @@ def test_multimodal_settings_are_normalized() -> None:
                 "multimodal": {
                     "model_preset_id": "4",
                     "prompt": "Transcris",
+                    "hebrew_mode": "translit",
                     "skip_correction": False,
                     "add_glossary_terms": "yes",
                 },
@@ -45,9 +47,15 @@ def test_multimodal_settings_are_normalized() -> None:
     assert transcribe["multimodal"] == {
         "model_preset_id": 4,
         "prompt": "Transcris",
+        "hebrew_mode": "translit",
         "skip_correction": False,
         "add_glossary_terms": True,  # invalid value falls back to the default
     }
+
+
+def test_invalid_multimodal_hebrew_mode_falls_back_to_native() -> None:
+    config = normalize_config({"transcribe": {"multimodal": {"hebrew_mode": "klingon"}}})
+    assert config["transcribe"]["multimodal"]["hebrew_mode"] == "native"
 
 
 def test_unknown_mode_falls_back_to_asr() -> None:

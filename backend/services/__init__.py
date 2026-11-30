@@ -11,6 +11,11 @@ from .summary import (
     generate_summary_async,
 )
 from .transcribe import transcribe_lesson, transcribe_audio
+from .multimodal_transcribe import (
+    correction_skip_reason,
+    is_multimodal_transcription_enabled,
+    transcribe_lesson_multimodal,
+)
 from .sources import verify_lesson_sources, verify_lesson_sources_async
 from .audit import log_event, get_lesson_audit_log, query_audit_log, AuditLogFilters
 from .versioning import (
@@ -37,6 +42,9 @@ __all__ = [
     "generate_summary_async",
     "transcribe_lesson",
     "transcribe_audio",
+    "transcribe_lesson_multimodal",
+    "is_multimodal_transcription_enabled",
+    "correction_skip_reason",
     "verify_lesson_sources",
     "verify_lesson_sources_async",
     "log_event",
