@@ -45,6 +45,7 @@ def _import_worker_with_stubs(monkeypatch):
         setattr(fake_services, name, lambda **_kwargs: True)
     fake_services.is_multimodal_transcription_enabled = lambda *_args: False
     fake_services.correction_skip_reason = lambda _lesson: None
+    fake_services.SourceExtractionTruncatedError = type("SourceExtractionTruncatedError", (Exception,), {})
     monkeypatch.setitem(sys.modules, "services", fake_services)
 
     fake_lessons_service = types.ModuleType("services.lessons")
@@ -362,3 +363,18 @@ def test_forced_correction_runs_even_after_multimodal_transcription(monkeypatch)
 
     assert ran and updates[-1][0] == "completed"
     assert "skipped" not in updates[-1][1]["result"]
+
+
+def test_truncated_source_extraction_fails_task_with_reason(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+
+    def truncated(**_kwargs):
+        raise worker.SourceExtractionTruncatedError("output truncated at the max_tokens limit")
+
+    monkeypatch.setattr(worker, "extract_sources", truncated)
+    worker.process_extraction_task(_FakeSession(), SimpleNamespace(id=3, parameters={"lesson_id": 7}, status="running"))
+
+    status, kwargs = updates[-1]
+    assert status == "failed"
+    assert "max_tokens" in kwargs["error"]

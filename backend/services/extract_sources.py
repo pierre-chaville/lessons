@@ -38,6 +38,10 @@ COMPACT_EXTRACTION_OUTPUT_INSTRUCTIONS = (
 )
 
 
+class SourceExtractionTruncatedError(Exception):
+    """The model stopped at max_tokens: its JSON is cut off and retrying gives the same."""
+
+
 # Input/Output models for structured output
 class EditedParagraphInput(BaseModel):
     """Input: Edited paragraph text for source extraction"""
@@ -221,6 +225,8 @@ async def extract_sources_from_paragraphs_with_retry(
                 paragraphs, llm, extraction_prompt, source_output_model
             )
 
+        except SourceExtractionTruncatedError:
+            raise
         except Exception as e:
             last_error = e
             error_message = str(e).lower()
@@ -295,10 +301,26 @@ async def extract_sources_from_paragraphs(
         )
 
         response = await llm.ainvoke(full_prompt)
+        metadata = getattr(response, "response_metadata", None) or {}
+        finish_reason = str(metadata.get("finish_reason") or metadata.get("stop_reason") or "").lower()
+        if finish_reason in {"length", "max_tokens"}:
+            # Reasoning tokens count in the limit: a reasoning model can use most of it.
+            usage = getattr(response, "usage_metadata", None) or {}
+            reasoning = (usage.get("output_token_details") or {}).get("reasoning")
+            numbers = [p.paragraph_number for p in paragraphs]
+            raise SourceExtractionTruncatedError(
+                f"Source extraction output truncated at the max_tokens limit "
+                f"({usage.get('output_tokens', '?')} output tokens"
+                + (f", {reasoning} of them reasoning" if reasoning else "")
+                + f") for paragraphs {min(numbers)}-{max(numbers)}: raise max_tokens of the "
+                "extraction prompt (Preferences) or lower the reasoning effort of its model preset"
+            )
         output = response.content if hasattr(response, "content") else str(response)
 
         return _parse_source_extraction_output(output, source_output_model)
 
+    except SourceExtractionTruncatedError:
+        raise
     except Exception as e:
         logger.error(f"Error extracting sources from edited part: {e}", exc_info=True)
         # Return empty list on error
@@ -528,6 +550,12 @@ async def extract_sources_async(
         )
         return True
 
+    except SourceExtractionTruncatedError as e:
+        # Existing sources are kept (deleted only once every group succeeded).
+        logger.error(f"Source extraction of lesson {lesson_id} truncated: {e}")
+        if session:
+            session.rollback()
+        raise
     except Exception as e:
         logger.error(f"Error extracting sources from lesson {lesson_id}: {e}", exc_info=True)
         if session:

@@ -68,7 +68,7 @@ Create two services from the same repository:
 
 Both services should use the same environment variables and connect to the same database.
 
-Multimodal transcription (Preferences › Transcription › Multimodal model) needs `ffmpeg` on the worker, to detect silences and cut the audio into chunks. The worker uses `$FFMPEG_BINARY`, else `ffmpeg` on the `PATH`, else the binary bundled by the `imageio-ffmpeg` package if it is installed.
+Multimodal transcription (Preferences › Transcription › Multimodal model) needs `ffmpeg` on the worker, to detect silences and cut the audio into chunks. The worker uses `$FFMPEG_BINARY`, else `ffmpeg` on the `PATH`, else the static binary bundled by the `imageio-ffmpeg` package (in `requirements.txt`, so nothing extra is needed on Render's native Python runtime).
 
 ### Build
 

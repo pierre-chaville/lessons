@@ -3,7 +3,7 @@
 from .llm_utils import get_llm_model
 from .correction import correct_transcript, correct_transcript_async
 from .edition import edit_transcript, edit_transcript_async
-from .extract_sources import extract_sources, extract_sources_async
+from .extract_sources import SourceExtractionTruncatedError, extract_sources, extract_sources_async
 from .summary import (
     generate_brief,
     generate_brief_async,
@@ -36,6 +36,7 @@ __all__ = [
     "edit_transcript_async",
     "extract_sources",
     "extract_sources_async",
+    "SourceExtractionTruncatedError",
     "generate_brief",
     "generate_brief_async",
     "generate_summary",

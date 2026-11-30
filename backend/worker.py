@@ -11,6 +11,7 @@ from database import engine
 from models import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, ModelPreset, Task
 from models.lesson import Lesson
 from services import (
+    SourceExtractionTruncatedError,
     correct_transcript,
     correction_skip_reason,
     edit_transcript,
@@ -591,13 +592,23 @@ def process_extraction_task(session: Session, task: Task):
             raise ValueError("lesson_id is required in task parameters")
 
         reset_token_usage_tracker()
-        success = extract_sources(
-            lesson_id=lesson_id,
-            max_concurrency=max_concurrency,
-            prompt_type=prompt_type,
-            use_flex=use_flex,
-            session=session,
-        )
+        try:
+            success = extract_sources(
+                lesson_id=lesson_id,
+                max_concurrency=max_concurrency,
+                prompt_type=prompt_type,
+                use_flex=use_flex,
+                session=session,
+            )
+        except SourceExtractionTruncatedError as e:
+            update_task_status(
+                session,
+                task,
+                "failed",
+                error=str(e),
+                result=_build_llm_result(session, {"lesson_id": lesson_id}, get_token_usage_tracker()),
+            )
+            return
 
         if success:
             update_task_status(
