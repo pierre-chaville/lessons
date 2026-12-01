@@ -43,7 +43,7 @@ def _import_worker_with_stubs(monkeypatch):
         "verify_lesson_sources",
     ):
         setattr(fake_services, name, lambda **_kwargs: True)
-    fake_services.is_multimodal_transcription_enabled = lambda *_args: False
+    fake_services.is_multimodal_transcription_enabled = lambda *_args, **_kwargs: False
     fake_services.correction_skip_reason = lambda _lesson: None
     fake_services.SourceExtractionTruncatedError = type("SourceExtractionTruncatedError", (Exception,), {})
     monkeypatch.setitem(sys.modules, "services", fake_services)
@@ -305,17 +305,45 @@ def test_transcription_dispatches_to_multimodal_when_configured(monkeypatch):
         calls.update(kwargs)
         return {"chunks": 3}
 
-    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda: True)
+    checked = {}
+    monkeypatch.setattr(
+        worker, "is_multimodal_transcription_enabled", lambda **kwargs: checked.update(kwargs) or True
+    )
     monkeypatch.setattr(worker, "transcribe_lesson_multimodal", fake_multimodal)
     monkeypatch.setattr(worker, "transcribe_lesson", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ASR used")))
 
-    task = SimpleNamespace(id=1, parameters={"lesson_id": 7, "max_concurrency": 4}, status="running")
+    task = SimpleNamespace(
+        id=1, parameters={"lesson_id": 7, "max_concurrency": 4, "prompt_type": "Gemini"}, status="running"
+    )
     worker.process_transcription_task(_FakeSession(), task)
 
+    assert checked == {"prompt_type": "Gemini"}
     assert calls["lesson_id"] == 7 and calls["max_concurrency"] == 4
+    assert calls["prompt_type"] == "Gemini"
     status, kwargs = updates[-1]
     assert status == "completed"
     assert kwargs["result"]["chunks"] == 3
+
+
+def test_asr_transcription_receives_selected_configuration(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    calls = {}
+
+    def fake_asr(**kwargs):
+        calls.update(kwargs)
+        return True
+
+    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda **_kwargs: False)
+    monkeypatch.setattr(worker, "transcribe_lesson", fake_asr)
+
+    task = SimpleNamespace(id=1, parameters={"lesson_id": 7, "prompt_type": "Nova 2"}, status="running")
+    worker.process_transcription_task(_FakeSession(), task)
+
+    assert calls["prompt_type"] == "Nova 2"
+    status, kwargs = updates[-1]
+    assert status == "completed"
+    assert kwargs["result"]["prompt_type"] == "Nova 2"
 
 
 def test_multimodal_transcription_failure_fails_task_with_reason(monkeypatch):
@@ -325,7 +353,7 @@ def test_multimodal_transcription_failure_fails_task_with_reason(monkeypatch):
     def boom(**_kwargs):
         raise RuntimeError("no preset")
 
-    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda: True)
+    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda **_kwargs: True)
     monkeypatch.setattr(worker, "transcribe_lesson_multimodal", boom)
 
     session = _FakeSession()

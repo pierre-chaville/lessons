@@ -253,6 +253,7 @@
     "processSources": "Vérifier les Sources",
     "processSourcesDesc": "Vérifier les sources en utilisant l'API Sefaria et l'IA",
     "replaceCorrectionWarning": "La correction sera remplacée par cette tâche.",
+    "replaceTranscriptWarning": "La transcription et sa correction seront remplacées par cette tâche. Relancez aussi les étapes suivantes pour les mettre à jour.",
     "replaceEditionWarning": "La version rédigée sera remplacée par cette tâche.",
     "replaceExtractionWarning": "Les sources extraites seront remplacées par cette tâche.",
     "replaceSourcesWarning": "La vérification des sources sera remplacée par cette tâche.",
@@ -303,7 +304,8 @@
     "processStatusSourcesChecking": "Vérification des sources",
     "processStatusSummary": "Résumé",
     "processingMessage": "Cette session est en cours de traitement. La modification est désactivée.",
-    "workflowHistory": "Journal d'audit"
+    "workflowHistory": "Journal d'audit",
+    "transcriptionPromptType": "Configuration de transcription"
   },
   "courses": {
     "title": "Parcours",
@@ -499,6 +501,7 @@
     "completionRunningMessage": "la liste sera actualisée à la fin."
   },
   "booklets": {
+    "replaceTranscriptsWarning": "Les transcriptions existantes des sessions du livret, et leurs corrections, seront remplacées. Relancez aussi les étapes suivantes pour les mettre à jour.",
     "title": "Livrets",
     "addNew": "Nouveau Livret",
     "loading": "Chargement des livrets...",
@@ -1074,7 +1077,12 @@
     "multimodalSkipCorrection": "Pas de correction",
     "multimodalSkipCorrectionDesc": "L'étape de correction n'est pas nécessaire après la transcription multimodale.",
     "multimodalAddGlossaryTerms": "Ajouter au glossaire",
-    "multimodalAddGlossaryTermsDesc": "Les nouveaux termes hébreux sont ajoutés au glossaire à la fin de la transcription."
+    "multimodalAddGlossaryTermsDesc": "Les nouveaux termes hébreux sont ajoutés au glossaire à la fin de la transcription.",
+    "transcriptionConfigs": "Configurations de transcription",
+    "addTranscriptionConfig": "Ajouter une configuration",
+    "transcriptionConfigName": "Nom de la configuration (ex: Deepgram, Gemini hébreu natif)",
+    "transcriptionConfigsDesc": "Chaque configuration peut être choisie au lancement de la tâche de transcription ; la première est utilisée par défaut.",
+    "transcriptionLanguageDesc": "Code de langue des sessions, commun à toutes les configurations (ex: fr, en)"
   },
   "modelPresets": {
     "title": "Presets de Modèle",

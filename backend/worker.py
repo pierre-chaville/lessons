@@ -273,12 +273,13 @@ def process_transcription_task(session: Session, task: Task):
         if not lesson_id:
             raise ValueError("lesson_id is required in task parameters")
 
-        if is_multimodal_transcription_enabled():
+        prompt_type = params.get("prompt_type")
+        if is_multimodal_transcription_enabled(prompt_type=prompt_type):
             process_multimodal_transcription_task(session, task, lesson_id)
             return
 
         # Run transcription
-        success = transcribe_lesson(lesson_id=lesson_id, session=session)
+        success = transcribe_lesson(lesson_id=lesson_id, session=session, prompt_type=prompt_type)
 
         if success:
             update_task_status(
@@ -288,6 +289,7 @@ def process_transcription_task(session: Session, task: Task):
                 result={
                     "message": "Transcription completed successfully",
                     "lesson_id": lesson_id,
+                    "prompt_type": prompt_type,
                 },
             )
         else:
@@ -299,7 +301,7 @@ def process_transcription_task(session: Session, task: Task):
 
 
 def process_multimodal_transcription_task(session: Session, task: Task, lesson_id: int):
-    """Transcribe with the multimodal model configured in Preferences > Transcription."""
+    """Transcribe with the multimodal configuration selected for the task (Preferences > Transcription)."""
     params = task.parameters or {}
     max_concurrency = int(params.get("max_concurrency") or 10)
     use_flex = bool(params.get("use_flex", False))
@@ -310,6 +312,7 @@ def process_multimodal_transcription_task(session: Session, task: Task, lesson_i
             session=session,
             max_concurrency=max_concurrency,
             use_flex=use_flex,
+            prompt_type=params.get("prompt_type"),
         )
     except Exception as e:
         logger.error(f"Multimodal transcription failed for lesson {lesson_id}: {e}", exc_info=True)

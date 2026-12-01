@@ -273,7 +273,7 @@ def _patch_pipeline(monkeypatch, tmp_path: Path, preset_id: int, llm, **multimod
     audio = tmp_path / "source.mp3"
     _make_test_audio(audio, duration=130)
     config = normalize_config(
-        {"transcribe": {"mode": "multimodal", "multimodal": {"model_preset_id": preset_id, **multimodal}}}
+        {"transcribe": {"prompts": [{"name": "Default", "mode": "multimodal", "model_preset_id": preset_id, **multimodal}]}}
     )
     monkeypatch.setattr(mt, "load_config", lambda: config)
     monkeypatch.setattr(mt, "s3_enabled", lambda: True)
@@ -321,7 +321,7 @@ def test_glossary_terms_not_added_when_disabled(session: Session, tmp_path: Path
 
 def test_rejects_preset_without_audio_support(session: Session, tmp_path: Path, monkeypatch) -> None:
     lesson, preset = _setup_lesson(session, supports_audio=False)
-    config = normalize_config({"transcribe": {"mode": "multimodal", "multimodal": {"model_preset_id": preset.id}}})
+    config = normalize_config({"transcribe": {"prompts": [{"mode": "multimodal", "model_preset_id": preset.id}]}})
     monkeypatch.setattr(mt, "load_config", lambda: config)
     monkeypatch.setattr(mt, "s3_enabled", lambda: True)
     with pytest.raises(mt.MultimodalTranscriptionError, match="does not accept audio"):
@@ -330,7 +330,7 @@ def test_rejects_preset_without_audio_support(session: Session, tmp_path: Path, 
 
 def test_rejects_missing_preset(session: Session, monkeypatch) -> None:
     lesson, _ = _setup_lesson(session)
-    config = normalize_config({"transcribe": {"mode": "multimodal"}})
+    config = normalize_config({"transcribe": {"prompts": [{"mode": "multimodal"}]}})
     monkeypatch.setattr(mt, "load_config", lambda: config)
     monkeypatch.setattr(mt, "s3_enabled", lambda: True)
     with pytest.raises(mt.MultimodalTranscriptionError, match="No model preset"):

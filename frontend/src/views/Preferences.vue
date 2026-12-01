@@ -17,7 +17,7 @@ import { configApi } from '@/api/config'
 import { modelPresetsApi } from '@/api/modelPresets'
 import { usePermissions } from '@/composables/usePermissions'
 import { DEFAULT_HEBREW_MODE, HEBREW_MODES, TRANSCRIBE_MODES } from '@/api/types'
-import type { AppConfig, HebrewMode, ModelPreset, MultimodalTranscribeConfig } from '@/api/types'
+import type { AppConfig, HebrewMode, ModelPreset, TranscribePrompt } from '@/api/types'
 import MilkdownEditor from '@/components/MilkdownEditor.vue'
 import PreferenceVersionHistoryPanel from '@/components/PreferenceVersionHistoryPanel.vue'
 import { marked } from 'marked'
@@ -38,9 +38,13 @@ Lesson excerpts:
 {context}
 `
 
-const defaultMultimodalTranscribe = (): MultimodalTranscribeConfig => ({
+const defaultTranscribePrompt = (name = ''): TranscribePrompt => ({
+  name,
+  mode: 'asr',
+  model: 'nova-3',
+  audience_segment_prefix: '[audience]',
   model_preset_id: null,
-  prompt: '',
+  text: '',
   hebrew_mode: 'native',
   skip_correction: true,
   add_glossary_terms: true,
@@ -66,11 +70,8 @@ const config = ref<AppConfig>({
   brief: { model_preset_id: null, max_tokens: 1000, prompt: '' },
   glossary: { model_preset_id: null, max_tokens: 8000, prompt: '' },
   transcribe: {
-    mode: 'asr',
-    model: 'nova-3',
     language: 'fr',
-    audience_segment_prefix: '[audience]',
-    multimodal: defaultMultimodalTranscribe(),
+    prompts: [defaultTranscribePrompt('Default')],
   },
   alignment: {
     edited_min_score: 0.2,
@@ -101,8 +102,8 @@ const isHydratingConfig = ref(false)
 const hasPendingAutoSave = ref(false)
 const importInputRef = ref<HTMLInputElement | null>(null)
 const modelPresets = ref<ModelPreset[]>([])
-type PromptGroupKey = 'correction' | 'edition' | 'extraction' | 'sources' | 'summary'
-type SinglePromptKey = 'brief' | 'glossary' | 'rag' | 'transcribe'
+type PromptGroupKey = 'correction' | 'edition' | 'extraction' | 'sources' | 'summary' | 'transcribe'
+type SinglePromptKey = 'brief' | 'glossary' | 'rag'
 type PromptEditorTarget = { kind: SinglePromptKey } | { kind: 'group'; group: PromptGroupKey; index: number }
 
 const isPromptEditorOpen = ref(false)
@@ -126,7 +127,7 @@ const renderMarkdown = (markdown: string | null | undefined): string => {
 }
 
 const promptPreviewKey = (group: PromptGroupKey | SinglePromptKey, index?: number): string => {
-  if (group === 'brief' || group === 'glossary' || group === 'rag' || group === 'transcribe') return group
+  if (group === 'brief' || group === 'glossary' || group === 'rag') return group
   return `${group}-${index ?? 0}`
 }
 
@@ -148,31 +149,24 @@ const normalizeHebrewMode = (value: unknown): HebrewMode =>
   HEBREW_MODES.includes(value as HebrewMode) ? (value as HebrewMode) : DEFAULT_HEBREW_MODE
 
 const normalizeConfigShape = () => {
-  if (!config.value.transcribe) {
-    config.value.transcribe = {
-      mode: 'asr',
-      model: 'nova-3',
-      language: 'fr',
-      audience_segment_prefix: '[audience]',
-      multimodal: defaultMultimodalTranscribe(),
-    }
-  }
-  if (!TRANSCRIBE_MODES.includes(config.value.transcribe.mode)) config.value.transcribe.mode = 'asr'
-  const multimodal = { ...defaultMultimodalTranscribe(), ...(config.value.transcribe.multimodal ?? {}) }
-  if (typeof multimodal.model_preset_id !== 'number') multimodal.model_preset_id = null
-  if (typeof multimodal.prompt !== 'string') multimodal.prompt = ''
-  if (!HEBREW_MODES.includes(multimodal.hebrew_mode)) multimodal.hebrew_mode = 'native'
-  if (typeof multimodal.skip_correction !== 'boolean') multimodal.skip_correction = true
-  if (typeof multimodal.add_glossary_terms !== 'boolean') multimodal.add_glossary_terms = true
-  config.value.transcribe.multimodal = multimodal
-  if (!config.value.transcribe.model) config.value.transcribe.model = 'nova-3'
+  if (!config.value.transcribe) config.value.transcribe = { language: 'fr', prompts: [] }
   if (!config.value.transcribe.language) config.value.transcribe.language = 'fr'
-  if (!config.value.transcribe.audience_segment_prefix) {
-    if (config.value.transcribe.removed_audience_segment_text) {
-      config.value.transcribe.audience_segment_prefix = config.value.transcribe.removed_audience_segment_text
-    } else {
-      config.value.transcribe.audience_segment_prefix = '[audience]'
-    }
+  const transcribePrompts = Array.isArray(config.value.transcribe.prompts) ? config.value.transcribe.prompts : []
+  config.value.transcribe.prompts = transcribePrompts.map((prompt) => {
+    const entry = { ...defaultTranscribePrompt(), ...prompt }
+    if (typeof entry.name !== 'string') entry.name = ''
+    if (!TRANSCRIBE_MODES.includes(entry.mode)) entry.mode = 'asr'
+    if (!entry.model) entry.model = 'nova-3'
+    if (!entry.audience_segment_prefix) entry.audience_segment_prefix = '[audience]'
+    if (typeof entry.model_preset_id !== 'number') entry.model_preset_id = null
+    if (typeof entry.text !== 'string') entry.text = ''
+    if (!HEBREW_MODES.includes(entry.hebrew_mode)) entry.hebrew_mode = 'native'
+    if (typeof entry.skip_correction !== 'boolean') entry.skip_correction = true
+    if (typeof entry.add_glossary_terms !== 'boolean') entry.add_glossary_terms = true
+    return entry
+  })
+  if (config.value.transcribe.prompts.length === 0) {
+    config.value.transcribe.prompts = [defaultTranscribePrompt('Default')]
   }
   if (!config.value.alignment) {
     config.value.alignment = { edited_min_score: 0.2, summary_min_score: 0.2 }
@@ -605,6 +599,16 @@ const removeCorrectionPrompt = (index: number) => {
   }
 }
 
+const addTranscribePrompt = () => {
+  config.value.transcribe.prompts.push(defaultTranscribePrompt())
+}
+
+const removeTranscribePrompt = (index: number) => {
+  if (config.value.transcribe.prompts.length > 1) {
+    config.value.transcribe.prompts.splice(index, 1)
+  }
+}
+
 const addSummaryPrompt = () => {
   config.value.summary.prompts.push({ name: '', text: '', model_preset_id: null, max_tokens: 1200, hebrew_mode: DEFAULT_HEBREW_MODE })
 }
@@ -653,7 +657,7 @@ const updateSourceType = (oldType: string, newType: string, description: string)
   config.value.source_types = updated
 }
 
-const getPromptList = (group: PromptGroupKey) => config.value[group].prompts
+const getPromptList = (group: PromptGroupKey): Array<{ name: string; text: string }> => config.value[group].prompts
 
 const movePrompt = (group: PromptGroupKey, index: number, direction: 'up' | 'down') => {
   const prompts = getPromptList(group)
@@ -691,14 +695,6 @@ const openGlossaryPromptEditor = () => {
   isPromptEditorOpen.value = true
 }
 
-const openTranscribePromptEditor = () => {
-  promptEditorDraft.value = config.value.transcribe.multimodal.prompt || ''
-  promptEditorMode.value = 'visual'
-  promptEditorTarget.value = { kind: 'transcribe' }
-  promptEditorTitle.value = t('preferences.editPromptWysiwyg')
-  isPromptEditorOpen.value = true
-}
-
 const openRagPromptEditor = () => {
   promptEditorDraft.value = config.value.rag.llm_prompt || ''
   promptEditorMode.value = 'visual'
@@ -722,8 +718,6 @@ const savePromptEditor = () => {
     config.value.glossary.prompt = promptEditorDraft.value
   } else if (target.kind === 'rag') {
     config.value.rag.llm_prompt = promptEditorDraft.value
-  } else if (target.kind === 'transcribe') {
-    config.value.transcribe.multimodal.prompt = promptEditorDraft.value
   } else if (target.kind === 'group') {
     const prompt = getPromptList(target.group)[target.index]
     if (prompt) prompt.text = promptEditorDraft.value
@@ -732,18 +726,17 @@ const savePromptEditor = () => {
   closePromptEditor()
 }
 
-/** Presets usable for multimodal transcription: audio-capable ones, plus the current
- *  selection so a preset that lost audio support stays visible (and flagged). */
-const audioModelPresets = computed(() => {
-  const selectedId = config.value.transcribe.multimodal.model_preset_id
-  return modelPresets.value.filter((preset) => preset.supports_audio_input || preset.id === selectedId)
-})
+const audioCapablePresets = computed(() => modelPresets.value.filter((preset) => preset.supports_audio_input))
 
-const selectedTranscribePresetLacksAudio = computed(() => {
-  const selectedId = config.value.transcribe.multimodal.model_preset_id
-  const preset = modelPresets.value.find((item) => item.id === selectedId)
+/** Presets usable by a multimodal transcription configuration: audio-capable ones, plus
+ *  its current selection so a preset that lost audio support stays visible (and flagged). */
+const audioModelPresetsFor = (prompt: TranscribePrompt): ModelPreset[] =>
+  modelPresets.value.filter((preset) => preset.supports_audio_input || preset.id === prompt.model_preset_id)
+
+const transcribePresetLacksAudio = (prompt: TranscribePrompt): boolean => {
+  const preset = modelPresets.value.find((item) => item.id === prompt.model_preset_id)
   return !!preset && !preset.supports_audio_input
-})
+}
 
 watch(
   config,
@@ -954,207 +947,276 @@ watch(
               <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
                 {{ t('preferences.transcriptionSettings') }}
               </h2>
-              
+
               <div class="space-y-6">
-                <!-- Transcription mode -->
-                <fieldset>
-                  <legend class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    {{ t('preferences.transcriptionMode') }}
-                  </legend>
-                  <div class="flex flex-wrap gap-3">
-                    <label
-                      v-for="mode in TRANSCRIBE_MODES"
-                      :key="mode"
-                      :class="[
-                        'inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm cursor-pointer transition-colors',
-                        config.transcribe.mode === mode
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
-                          : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700',
-                      ]"
-                    >
-                      <input
-                        v-model="config.transcribe.mode"
-                        type="radio"
-                        name="transcribe-mode"
-                        :value="mode"
-                        class="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      {{ t(`preferences.transcriptionModes.${mode}`) }}
-                    </label>
-                  </div>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t(`preferences.transcriptionModesDesc.${config.transcribe.mode}`) }}
-                  </p>
-                </fieldset>
-
-                <template v-if="config.transcribe.mode === 'asr'">
-                <!-- Deepgram Model -->
+                <!-- Language (shared by all configurations) -->
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    {{ t('preferences.model') }}
-                  </label>
-                  <input
-                    v-model="config.transcribe.model"
-                    type="text"
-                    class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                    placeholder="nova-3"
-                  />
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('preferences.modelDesc') }}
-                  </p>
-                </div>
-
-                <!-- Language -->
-                <div>
-                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <label for="transcribe-language" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     {{ t('preferences.language') }}
                   </label>
                   <input
+                    id="transcribe-language"
                     v-model="config.transcribe.language"
                     type="text"
                     class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   />
                   <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('preferences.languageDesc') }}
+                    {{ t('preferences.transcriptionLanguageDesc') }}
                   </p>
                 </div>
 
+                <!-- Configurations -->
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    {{ t('preferences.audienceSegmentPrefix') }}
-                  </label>
-                  <input
-                    v-model="config.transcribe.audience_segment_prefix"
-                    type="text"
-                    class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('preferences.audienceSegmentPrefixDesc') }}
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t('preferences.transcriptionConfigs') }}
+                    </span>
+                    <button
+                      @click="addTranscribePrompt"
+                      type="button"
+                      class="px-3 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 border border-indigo-300 dark:border-indigo-600 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
+                    >
+                      + {{ t('preferences.addTranscriptionConfig') }}
+                    </button>
+                  </div>
+
+                  <div class="space-y-4">
+                    <div
+                      v-for="(prompt, index) in config.transcribe.prompts"
+                      :key="index"
+                      class="border border-gray-300 dark:border-gray-600 rounded-md p-4 bg-gray-50 dark:bg-gray-900/30 space-y-4"
+                    >
+                      <div class="flex items-center gap-3">
+                        <input
+                          v-model="prompt.name"
+                          type="text"
+                          :placeholder="t('preferences.transcriptionConfigName')"
+                          :aria-label="t('preferences.transcriptionConfigName')"
+                          class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 text-sm font-medium"
+                        />
+                        <button
+                          type="button"
+                          @click="movePrompt('transcribe', index, 'up')"
+                          :disabled="index === 0"
+                          :title="t('preferences.moveUp')"
+                          :aria-label="t('preferences.moveUp')"
+                          class="px-2 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          @click="movePrompt('transcribe', index, 'down')"
+                          :disabled="index === config.transcribe.prompts.length - 1"
+                          :title="t('preferences.moveDown')"
+                          :aria-label="t('preferences.moveDown')"
+                          class="px-2 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          v-if="config.transcribe.prompts.length > 1"
+                          @click="removeTranscribePrompt(index)"
+                          type="button"
+                          class="px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                        >
+                          {{ t('preferences.remove') }}
+                        </button>
+                      </div>
+
+                      <!-- Transcription mode -->
+                      <fieldset>
+                        <legend class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          {{ t('preferences.transcriptionMode') }}
+                        </legend>
+                        <div class="flex flex-wrap gap-3">
+                          <label
+                            v-for="mode in TRANSCRIBE_MODES"
+                            :key="mode"
+                            :class="[
+                              'inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm cursor-pointer transition-colors',
+                              prompt.mode === mode
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+                                : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700',
+                            ]"
+                          >
+                            <input
+                              v-model="prompt.mode"
+                              type="radio"
+                              :name="`transcribe-mode-${index}`"
+                              :value="mode"
+                              class="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            {{ t(`preferences.transcriptionModes.${mode}`) }}
+                          </label>
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {{ t(`preferences.transcriptionModesDesc.${prompt.mode}`) }}
+                        </p>
+                      </fieldset>
+
+                      <template v-if="prompt.mode === 'asr'">
+                        <!-- Deepgram Model -->
+                        <div>
+                          <label :for="`transcribe-model-${index}`" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            {{ t('preferences.model') }}
+                          </label>
+                          <input
+                            :id="`transcribe-model-${index}`"
+                            v-model="prompt.model"
+                            type="text"
+                            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                            placeholder="nova-3"
+                          />
+                          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.modelDesc') }}
+                          </p>
+                        </div>
+
+                        <div>
+                          <label :for="`transcribe-audience-${index}`" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            {{ t('preferences.audienceSegmentPrefix') }}
+                          </label>
+                          <input
+                            :id="`transcribe-audience-${index}`"
+                            v-model="prompt.audience_segment_prefix"
+                            type="text"
+                            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                          />
+                          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.audienceSegmentPrefixDesc') }}
+                          </p>
+                        </div>
+                      </template>
+
+                      <template v-else>
+                        <!-- Multimodal model preset (audio-capable presets only) -->
+                        <div>
+                          <label :for="`transcribe-model-preset-${index}`" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            {{ t('preferences.modelPresets') }}
+                          </label>
+                          <select
+                            :id="`transcribe-model-preset-${index}`"
+                            v-model="prompt.model_preset_id"
+                            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option :value="null">{{ t('preferences.selectModelPreset') }}</option>
+                            <option v-for="preset in audioModelPresetsFor(prompt)" :key="preset.id" :value="preset.id">
+                              {{ preset.name }}
+                            </option>
+                          </select>
+                          <p v-if="transcribePresetLacksAudio(prompt)" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                            {{ t('preferences.multimodalPresetNoAudio') }}
+                          </p>
+                          <p v-else-if="audioCapablePresets.length === 0" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                            {{ t('preferences.multimodalNoAudioPresets') }}
+                          </p>
+                          <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.multimodalModelPresetDesc') }}
+                          </p>
+                        </div>
+
+                        <!-- Prompt -->
+                        <div>
+                          <div class="flex items-center justify-between mb-2">
+                            <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              {{ t('preferences.prompt') }}
+                            </span>
+                            <button
+                              type="button"
+                              @click="openPromptEditor('transcribe', index)"
+                              class="px-3 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 border border-indigo-300 dark:border-indigo-600 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
+                            >
+                              {{ t('preferences.editPromptWysiwyg') }}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            @click="openPromptEditor('transcribe', index)"
+                            class="w-full text-left px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600/60 transition-colors"
+                          >
+                            <div
+                              v-if="prompt.text"
+                              :class="[
+                                'prose prose-sm max-w-none dark:prose-invert text-gray-900 dark:text-gray-100',
+                                { 'prompt-preview-content--collapsed': !isPromptPreviewExpanded('transcribe', index) }
+                              ]"
+                              v-html="renderMarkdown(prompt.text)"
+                            />
+                            <p v-else class="text-sm text-gray-500 dark:text-gray-400 italic">
+                              {{ t('preferences.emptyPromptClickToEdit') }}
+                            </p>
+                          </button>
+                          <div v-if="isPromptPreviewLong(prompt.text)" class="mt-2 flex justify-end">
+                            <button
+                              type="button"
+                              @click="togglePromptPreview('transcribe', index)"
+                              class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                            >
+                              {{ isPromptPreviewExpanded('transcribe', index) ? t('preferences.showLess') : t('preferences.showMore') }}
+                            </button>
+                          </div>
+                          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.multimodalPromptDesc') }}
+                          </p>
+                        </div>
+
+                        <!-- Hebrew mode -->
+                        <div>
+                          <label :for="`transcribe-hebrew-mode-${index}`" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            {{ t('preferences.hebrewMode') }}
+                          </label>
+                          <select
+                            :id="`transcribe-hebrew-mode-${index}`"
+                            v-model="prompt.hebrew_mode"
+                            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option v-for="mode in HEBREW_MODES" :key="mode" :value="mode">
+                              {{ t(`preferences.hebrewModes.${mode}`) }}
+                            </option>
+                          </select>
+                          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.multimodalHebrewModeDesc') }}
+                          </p>
+                        </div>
+
+                        <!-- Flags -->
+                        <div class="space-y-3">
+                          <div>
+                            <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                              <input
+                                v-model="prompt.skip_correction"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              {{ t('preferences.multimodalSkipCorrection') }}
+                            </label>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              {{ t('preferences.multimodalSkipCorrectionDesc') }}
+                            </p>
+                          </div>
+                          <div>
+                            <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                              <input
+                                v-model="prompt.add_glossary_terms"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              {{ t('preferences.multimodalAddGlossaryTerms') }}
+                            </label>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              {{ t('preferences.multimodalAddGlossaryTermsDesc') }}
+                            </p>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+
+                  <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('preferences.transcriptionConfigsDesc') }}
                   </p>
                 </div>
-                </template>
-
-                <template v-else>
-                  <!-- Multimodal model preset (audio-capable presets only) -->
-                  <div>
-                    <label for="transcribe-model-preset" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      {{ t('preferences.modelPresets') }}
-                    </label>
-                    <select
-                      id="transcribe-model-preset"
-                      v-model="config.transcribe.multimodal.model_preset_id"
-                      class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option :value="null">{{ t('preferences.selectModelPreset') }}</option>
-                      <option v-for="preset in audioModelPresets" :key="preset.id" :value="preset.id">
-                        {{ preset.name }}
-                      </option>
-                    </select>
-                    <p v-if="selectedTranscribePresetLacksAudio" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                      {{ t('preferences.multimodalPresetNoAudio') }}
-                    </p>
-                    <p v-else-if="audioModelPresets.length === 0" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                      {{ t('preferences.multimodalNoAudioPresets') }}
-                    </p>
-                    <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('preferences.multimodalModelPresetDesc') }}
-                    </p>
-                  </div>
-
-                  <!-- Prompt -->
-                  <div>
-                    <div class="flex items-center justify-between mb-2">
-                      <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t('preferences.prompt') }}
-                      </span>
-                      <button
-                        type="button"
-                        @click="openTranscribePromptEditor"
-                        class="px-3 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 border border-indigo-300 dark:border-indigo-600 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
-                      >
-                        {{ t('preferences.editPromptWysiwyg') }}
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      @click="openTranscribePromptEditor"
-                      class="w-full text-left px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600/60 transition-colors"
-                    >
-                      <div
-                        v-if="config.transcribe.multimodal.prompt"
-                        :class="[
-                          'prose prose-sm max-w-none dark:prose-invert text-gray-900 dark:text-gray-100',
-                          { 'prompt-preview-content--collapsed': !isPromptPreviewExpanded('transcribe') }
-                        ]"
-                        v-html="renderMarkdown(config.transcribe.multimodal.prompt)"
-                      />
-                      <p v-else class="text-sm text-gray-500 dark:text-gray-400 italic">
-                        {{ t('preferences.emptyPromptClickToEdit') }}
-                      </p>
-                    </button>
-                    <div v-if="isPromptPreviewLong(config.transcribe.multimodal.prompt)" class="mt-2 flex justify-end">
-                      <button
-                        type="button"
-                        @click="togglePromptPreview('transcribe')"
-                        class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                      >
-                        {{ isPromptPreviewExpanded('transcribe') ? t('preferences.showLess') : t('preferences.showMore') }}
-                      </button>
-                    </div>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('preferences.multimodalPromptDesc') }}
-                    </p>
-                  </div>
-
-                  <!-- Hebrew mode -->
-                  <div>
-                    <label for="transcribe-hebrew-mode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      {{ t('preferences.hebrewMode') }}
-                    </label>
-                    <select
-                      id="transcribe-hebrew-mode"
-                      v-model="config.transcribe.multimodal.hebrew_mode"
-                      class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option v-for="mode in HEBREW_MODES" :key="mode" :value="mode">
-                        {{ t(`preferences.hebrewModes.${mode}`) }}
-                      </option>
-                    </select>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('preferences.multimodalHebrewModeDesc') }}
-                    </p>
-                  </div>
-
-                  <!-- Flags -->
-                  <div class="space-y-3">
-                    <div>
-                      <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                        <input
-                          v-model="config.transcribe.multimodal.skip_correction"
-                          type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        {{ t('preferences.multimodalSkipCorrection') }}
-                      </label>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t('preferences.multimodalSkipCorrectionDesc') }}
-                      </p>
-                    </div>
-                    <div>
-                      <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                        <input
-                          v-model="config.transcribe.multimodal.add_glossary_terms"
-                          type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        {{ t('preferences.multimodalAddGlossaryTerms') }}
-                      </label>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t('preferences.multimodalAddGlossaryTermsDesc') }}
-                      </p>
-                    </div>
-                  </div>
-                </template>
               </div>
             </TabPanel>
 

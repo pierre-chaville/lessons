@@ -32,6 +32,22 @@ Use the context passage to choose the meaning that fits the lesson. Do not inven
 """
 TRANSCRIBE_MODES = ("asr", "multimodal")
 DEFAULT_TRANSCRIBE_MODE = "asr"
+# One transcription configuration of the Preferences › Transcription list. A task
+# picks one by name (``prompt_type``), like the summary/edition prompts. ``text``
+# is the multimodal prompt (empty: built-in default prompt).
+DEFAULT_TRANSCRIBE_PROMPT: Dict[str, Any] = {
+    "name": "Default",
+    "mode": DEFAULT_TRANSCRIBE_MODE,
+    "model": "nova-3",
+    "audience_segment_prefix": "[audience]",
+    "model_preset_id": None,
+    "text": "",
+    "hebrew_mode": HebrewMode.NATIVE.value,
+    "skip_correction": True,
+    "add_glossary_terms": True,
+}
+# Keys of the former single transcription configuration, moved into the list.
+LEGACY_TRANSCRIBE_KEYS = ("mode", "model", "audience_segment_prefix", "removed_audience_segment_text", "multimodal")
 DEFAULT_EDITION_PROMPT_MAX_TOKENS = 16000
 MIN_EDITION_PROMPT_MAX_TOKENS = 256
 DEFAULT_CORRECTION_PROMPT_MAX_TOKENS = 16000
@@ -129,17 +145,8 @@ DEFAULT_CONFIG = {
         ],
     },
     "transcribe": {
-        "mode": DEFAULT_TRANSCRIBE_MODE,
-        "model": "nova-3",
         "language": "fr",
-        "audience_segment_prefix": "[audience]",
-        "multimodal": {
-            "model_preset_id": None,
-            "prompt": "",
-            "hebrew_mode": HebrewMode.NATIVE.value,
-            "skip_correction": True,
-            "add_glossary_terms": True,
-        },
+        "prompts": [dict(DEFAULT_TRANSCRIBE_PROMPT)],
     },
     "alignment": {
         "edited_min_score": DEFAULT_EDITED_MIN_ALIGNMENT_SCORE,
@@ -683,45 +690,102 @@ def _normalize_alignment_config(config: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
+def _migrate_transcribe_prompts(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Turn the former single transcription configuration into a one-entry list."""
+    if not config:
+        return {}
+    transcribe = config.get("transcribe")
+    if not isinstance(transcribe, dict):
+        return config
+    transcribe_copy = dict(transcribe)
+    has_legacy = any(key in transcribe_copy for key in LEGACY_TRANSCRIBE_KEYS)
+    if not isinstance(transcribe_copy.get("prompts"), list) and has_legacy:
+        multimodal = transcribe_copy.get("multimodal")
+        multimodal = multimodal if isinstance(multimodal, dict) else {}
+        entry = dict(DEFAULT_TRANSCRIBE_PROMPT)
+        entry.update(
+            {
+                "mode": transcribe_copy.get("mode", entry["mode"]),
+                "model": transcribe_copy.get("model", entry["model"]),
+                "audience_segment_prefix": transcribe_copy.get("audience_segment_prefix")
+                or transcribe_copy.get("removed_audience_segment_text")
+                or entry["audience_segment_prefix"],
+                "model_preset_id": multimodal.get("model_preset_id"),
+                "text": multimodal.get("prompt", ""),
+                "hebrew_mode": multimodal.get("hebrew_mode", entry["hebrew_mode"]),
+                "skip_correction": multimodal.get("skip_correction", entry["skip_correction"]),
+                "add_glossary_terms": multimodal.get("add_glossary_terms", entry["add_glossary_terms"]),
+            }
+        )
+        transcribe_copy["prompts"] = [entry]
+    for key in LEGACY_TRANSCRIBE_KEYS:
+        transcribe_copy.pop(key, None)
+    migrated = dict(config)
+    migrated["transcribe"] = transcribe_copy
+    return migrated
+
+
+def _normalize_transcribe_prompt(prompt: Dict[str, Any]) -> Dict[str, Any]:
+    entry = dict(prompt)
+    defaults = DEFAULT_TRANSCRIBE_PROMPT
+    if not isinstance(entry.get("name"), str):
+        entry["name"] = ""
+    if entry.get("mode") not in TRANSCRIBE_MODES:
+        entry["mode"] = defaults["mode"]
+    for key in ("model", "audience_segment_prefix"):
+        if not isinstance(entry.get(key), str) or not entry[key].strip():
+            entry[key] = defaults[key]
+    if not isinstance(entry.get("text"), str):
+        entry["text"] = defaults["text"]
+    raw_model_preset_id = entry.get("model_preset_id")
+    if raw_model_preset_id in (None, ""):
+        entry["model_preset_id"] = None
+    else:
+        try:
+            entry["model_preset_id"] = int(raw_model_preset_id)
+        except (TypeError, ValueError):
+            entry["model_preset_id"] = None
+    if entry.get("hebrew_mode") not in {mode.value for mode in HebrewMode}:
+        entry["hebrew_mode"] = defaults["hebrew_mode"]
+    for flag in ("skip_correction", "add_glossary_terms"):
+        if not isinstance(entry.get(flag), bool):
+            entry[flag] = defaults[flag]
+    return entry
+
+
 def _normalize_transcribe_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Normalize transcription mode (asr | multimodal) and multimodal settings."""
+    """Normalize the global transcription language and the list of transcription configurations."""
     if not config:
         return {}
 
-    normalized = dict(config)
+    normalized = _migrate_transcribe_prompts(config)
     transcribe = normalized.get("transcribe")
     if not isinstance(transcribe, dict):
         normalized["transcribe"] = copy.deepcopy(DEFAULT_CONFIG["transcribe"])
         return normalized
 
     transcribe_copy = dict(transcribe)
-    if transcribe_copy.get("mode") not in TRANSCRIBE_MODES:
-        transcribe_copy["mode"] = DEFAULT_TRANSCRIBE_MODE
-
-    defaults = DEFAULT_CONFIG["transcribe"]["multimodal"]
-    multimodal = transcribe_copy.get("multimodal")
-    multimodal_copy = dict(multimodal) if isinstance(multimodal, dict) else {}
-
-    raw_model_preset_id = multimodal_copy.get("model_preset_id")
-    if raw_model_preset_id in (None, ""):
-        multimodal_copy["model_preset_id"] = None
-    else:
-        try:
-            multimodal_copy["model_preset_id"] = int(raw_model_preset_id)
-        except (TypeError, ValueError):
-            multimodal_copy["model_preset_id"] = None
-
-    if not isinstance(multimodal_copy.get("prompt"), str):
-        multimodal_copy["prompt"] = defaults["prompt"]
-    if multimodal_copy.get("hebrew_mode") not in {mode.value for mode in HebrewMode}:
-        multimodal_copy["hebrew_mode"] = defaults["hebrew_mode"]
-    for flag in ("skip_correction", "add_glossary_terms"):
-        if not isinstance(multimodal_copy.get(flag), bool):
-            multimodal_copy[flag] = defaults[flag]
-
-    transcribe_copy["multimodal"] = multimodal_copy
+    language = transcribe_copy.get("language")
+    transcribe_copy["language"] = language.strip() if isinstance(language, str) and language.strip() else "fr"
+    prompts = transcribe_copy.get("prompts")
+    entries = [
+        _normalize_transcribe_prompt(prompt)
+        for prompt in (prompts if isinstance(prompts, list) else [])
+        if isinstance(prompt, dict)
+    ]
+    transcribe_copy["prompts"] = entries or [dict(DEFAULT_TRANSCRIBE_PROMPT)]
     normalized["transcribe"] = transcribe_copy
     return normalized
+
+
+def select_transcribe_prompt(config: Dict[str, Any], prompt_type: str | None = None) -> Dict[str, Any]:
+    """The transcription configuration named ``prompt_type``, else the first one."""
+    prompts = (_normalize_transcribe_config(config or {"transcribe": {}}).get("transcribe") or {}).get("prompts") or []
+    if prompt_type:
+        for prompt in prompts:
+            if prompt.get("name") == prompt_type:
+                return prompt
+    return prompts[0] if prompts else dict(DEFAULT_TRANSCRIBE_PROMPT)
 
 
 def _normalize_rag_config(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -870,6 +934,7 @@ def normalize_config(config: Dict[str, Any]) -> Dict[str, Any]:
     config = _migrate_edition_prompt_model_presets(config)
     config = _migrate_extraction_prompt_model_presets(config)
     config = _migrate_sources_prompt_model_presets(config)
+    config = _migrate_transcribe_prompts(config)
     normalized = merge_dicts(copy.deepcopy(DEFAULT_CONFIG), config)
     normalized = _normalize_summary_prompt_limits(normalized)
     normalized = _normalize_correction_prompt_limits(normalized)
@@ -928,6 +993,7 @@ def load_config() -> Dict[str, Any]:
                 file_config = _migrate_edition_prompt_model_presets(file_config)
                 file_config = _migrate_extraction_prompt_model_presets(file_config)
                 file_config = _migrate_sources_prompt_model_presets(file_config)
+                file_config = _migrate_transcribe_prompts(file_config)
                 merged = merge_dicts(DEFAULT_CONFIG.copy(), file_config)
                 merged = _normalize_summary_prompt_limits(merged)
                 merged = _normalize_correction_prompt_limits(merged)
@@ -949,6 +1015,7 @@ def load_config() -> Dict[str, Any]:
             db_config = _migrate_edition_prompt_model_presets(db_config)
             db_config = _migrate_extraction_prompt_model_presets(db_config)
             db_config = _migrate_sources_prompt_model_presets(db_config)
+            db_config = _migrate_transcribe_prompts(db_config)
             merged = merge_dicts(DEFAULT_CONFIG.copy(), db_config)
             merged = _normalize_summary_prompt_limits(merged)
             merged = _normalize_correction_prompt_limits(merged)

@@ -253,6 +253,7 @@
     "processSources": "Verify Sources",
     "processSourcesDesc": "Verify sources using Sefaria API and LLM",
     "replaceCorrectionWarning": "The correction will be replaced by this task.",
+    "replaceTranscriptWarning": "The transcript and its correction will be replaced by this task. Also re-run the following steps to update them.",
     "replaceEditionWarning": "The edited transcript will be replaced by this task.",
     "replaceExtractionWarning": "The extracted sources will be replaced by this task.",
     "replaceSourcesWarning": "The source verification will be replaced by this task.",
@@ -303,7 +304,8 @@
     "processStatusSourcesChecking": "Sources checking",
     "processStatusSummary": "Summary",
     "processingMessage": "This lesson is currently being processed. Editing is disabled.",
-    "workflowHistory": "Audit Log"
+    "workflowHistory": "Audit Log",
+    "transcriptionPromptType": "Transcription configuration"
   },
   "courses": {
     "title": "Course Organization",
@@ -499,6 +501,7 @@
     "completionRunningMessage": "the list will refresh when it finishes."
   },
   "booklets": {
+    "replaceTranscriptsWarning": "The booklet sessions' existing transcripts, and their corrections, will be replaced. Also re-run the following steps to update them.",
     "title": "Booklets",
     "addNew": "New Booklet",
     "loading": "Loading booklets...",
@@ -1074,7 +1077,12 @@
     "multimodalSkipCorrection": "No correction",
     "multimodalSkipCorrectionDesc": "The correction step is not needed after a multimodal transcription.",
     "multimodalAddGlossaryTerms": "Add to glossary",
-    "multimodalAddGlossaryTermsDesc": "New Hebrew terms are added to the glossary at the end of the transcription."
+    "multimodalAddGlossaryTermsDesc": "New Hebrew terms are added to the glossary at the end of the transcription.",
+    "transcriptionConfigs": "Transcription configurations",
+    "addTranscriptionConfig": "Add configuration",
+    "transcriptionConfigName": "Configuration name (e.g., Deepgram, Gemini native Hebrew)",
+    "transcriptionConfigsDesc": "Each configuration can be chosen when launching the transcription task; the first one is the default.",
+    "transcriptionLanguageDesc": "Language code of the sessions, shared by all configurations (e.g., fr, en)"
   },
   "modelPresets": {
     "title": "Model Presets",

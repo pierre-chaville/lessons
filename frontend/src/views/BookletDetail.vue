@@ -6,6 +6,7 @@ import {
   ArrowUpTrayIcon,
   ArrowTopRightOnSquareIcon,
   CheckCircleIcon,
+  ExclamationTriangleIcon,
   ClockIcon,
   CogIcon,
   DocumentTextIcon,
@@ -65,6 +66,7 @@ const isLaunchingTasks = ref(false)
 const itemsCsvInput = ref<HTMLInputElement | null>(null)
 
 const selectedProcesses = ref({
+  transcribe: false,
   correct: false,
   edition: false,
   extraction: false,
@@ -73,12 +75,14 @@ const selectedProcesses = ref({
   brief: false,
 })
 
+const availableTranscribePrompts = ref<NamedPrompt[]>([])
 const availableSummaryPrompts = ref<NamedPrompt[]>([])
 const availableCorrectionPrompts = ref<NamedPrompt[]>([])
 const availableEditionPrompts = ref<NamedPrompt[]>([])
 const availableExtractionPrompts = ref<NamedPrompt[]>([])
 const availableSourcesPrompts = ref<NamedPrompt[]>([])
 
+const selectedTranscribePrompt = ref('')
 const selectedSummaryPrompt = ref('')
 const selectedCorrectionPrompt = ref('')
 const selectedEditionPrompt = ref('')
@@ -587,6 +591,7 @@ const loadPrompts = (
 
 const openProcessModal = async () => {
   selectedProcesses.value = {
+    transcribe: false,
     correct: false,
     edition: false,
     extraction: false,
@@ -598,6 +603,7 @@ const openProcessModal = async () => {
   showProcessModal.value = true
   try {
     const config = await configApi.get()
+    loadPrompts((config as AppConfig).transcribe, availableTranscribePrompts, selectedTranscribePrompt)
     loadPrompts((config as AppConfig).summary, availableSummaryPrompts, selectedSummaryPrompt)
     loadPrompts((config as AppConfig).correction, availableCorrectionPrompts, selectedCorrectionPrompt)
     loadPrompts((config as AppConfig).edition, availableEditionPrompts, selectedEditionPrompt)
@@ -615,6 +621,7 @@ const closeProcessModal = () => {
 
 const selectAllProcesses = () => {
   selectedProcesses.value = {
+    transcribe: false,
     correct: true,
     edition: true,
     extraction: true,
@@ -635,6 +642,7 @@ const launchBookletTasks = async () => {
   }
 
   const taskTypeMap: Record<string, string> = {
+    transcribe: 'transcription',
     correct: 'correction',
     edition: 'edition',
     extraction: 'extraction',
@@ -643,6 +651,13 @@ const launchBookletTasks = async () => {
     brief: 'brief',
   }
   const taskParametersByType: Record<string, Record<string, unknown>> = {}
+  if (selected.includes('transcribe')) {
+    taskParametersByType.transcription = {
+      max_concurrency: 10,
+      prompt_type: selectedTranscribePrompt.value,
+      use_flex: useFlexMode.value,
+    }
+  }
   if (selected.includes('correct')) {
     taskParametersByType.correction = {
       segments_per_group: 100,
@@ -1094,6 +1109,45 @@ watch(() => props.bookletId, loadDetail)
           </div>
 
           <div class="space-y-2 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">
+              <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors">
+                <input
+                  type="checkbox"
+                  v-model="selectedProcesses.transcribe"
+                  class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                />
+                <div class="flex-1">
+                  <div class="text-sm font-medium text-gray-900 dark:text-white">
+                    {{ t('lessons.processTranscribe') }}
+                  </div>
+                  <div v-if="!selectedProcesses.transcribe" class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('lessons.processTranscribeDesc') }}
+                  </div>
+                  <p
+                    v-else
+                    class="flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                  >
+                    <ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                    <span>{{ t('booklets.replaceTranscriptsWarning') }}</span>
+                  </p>
+                </div>
+              </label>
+              <div v-if="selectedProcesses.transcribe && availableTranscribePrompts.length > 0">
+                <label for="booklet-transcribe-prompt" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {{ t('lessons.transcriptionPromptType') }}
+                </label>
+                <select
+                  id="booklet-transcribe-prompt"
+                  v-model="selectedTranscribePrompt"
+                  class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option v-for="prompt in availableTranscribePrompts" :key="prompt.name" :value="prompt.name">
+                    {{ prompt.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">
               <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors">
                 <input

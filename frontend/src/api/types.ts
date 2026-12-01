@@ -839,25 +839,30 @@ export interface SummaryPromptConfig {
 export const TRANSCRIBE_MODES = ['asr', 'multimodal'] as const
 export type TranscribeMode = (typeof TRANSCRIBE_MODES)[number]
 
-export interface MultimodalTranscribeConfig {
+/** One transcription configuration of Preferences › Transcription; a task picks one by name. */
+export interface TranscribePrompt {
+  name: string
+  mode: TranscribeMode
+  /** ASR (Deepgram) model */
+  model: string
+  /** ASR: prefix of the segments spoken by the audience */
+  audience_segment_prefix: string
+  /** Multimodal: audio-capable model preset */
   model_preset_id: number | null
-  prompt: string
-  /** How Hebrew terms are written in the transcript (default: native). */
+  /** Multimodal prompt (empty: built-in default prompt) */
+  text: string
+  /** Multimodal: how Hebrew terms are written in the transcript (default: native). */
   hebrew_mode: HebrewMode
-  /** No correction step is needed after a multimodal transcription. */
+  /** Multimodal: no correction step is needed after the transcription. */
   skip_correction: boolean
-  /** Extract new Hebrew terms into the glossary at the end of the transcription. */
+  /** Multimodal: extract new Hebrew terms into the glossary at the end of the transcription. */
   add_glossary_terms: boolean
 }
 
 export interface TranscribeConfig {
-  mode: TranscribeMode
-  /** ASR (Deepgram) settings */
-  model: string
+  /** Language of the lessons (all configurations) */
   language: string
-  audience_segment_prefix?: string
-  removed_audience_segment_text?: string
-  multimodal: MultimodalTranscribeConfig
+  prompts: TranscribePrompt[]
 }
 
 export interface RagConfig {

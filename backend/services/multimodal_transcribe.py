@@ -34,7 +34,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 from sqlmodel import Session
 
-from config import load_config
+from config import load_config, select_transcribe_prompt
 from hashid_utils import encode_id
 from hebrew_text import merge_hebrew_segments
 from models import Lesson, ModelPreset
@@ -402,9 +402,12 @@ async def transcribe_chunks(
 # ── Lesson pipeline ───────────────────────────────────────────────────────────
 
 
-def is_multimodal_transcription_enabled(config: dict[str, Any] | None = None) -> bool:
+def is_multimodal_transcription_enabled(
+    config: dict[str, Any] | None = None, prompt_type: str | None = None
+) -> bool:
+    """True when the selected transcription configuration (first one by default) is multimodal."""
     config = config if config is not None else load_config()
-    return (config.get("transcribe") or {}).get("mode") == "multimodal"
+    return select_transcribe_prompt(config, prompt_type).get("mode") == "multimodal"
 
 
 def correction_skip_reason(lesson: Any) -> str | None:
@@ -423,7 +426,8 @@ def _resolve_model_preset(session: Session, multimodal_config: dict[str, Any]) -
     preset_id = multimodal_config.get("model_preset_id")
     if preset_id is None:
         raise MultimodalTranscriptionError(
-            "No model preset is configured for multimodal transcription (Preferences > Transcription)"
+            "No model preset is configured for the transcription configuration "
+            f"'{multimodal_config.get('name') or ''}' (Preferences > Transcription)"
         )
     preset = session.get(ModelPreset, int(preset_id))
     if preset is None:
@@ -442,8 +446,12 @@ def transcribe_lesson_multimodal(
     session: Session,
     max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
     use_flex: bool = False,
+    prompt_type: str | None = None,
 ) -> dict[str, Any]:
-    """Transcribe a lesson with the configured multimodal model and save it.
+    """Transcribe a lesson with a multimodal transcription configuration and save it.
+
+    ``prompt_type`` names the configuration (Preferences > Transcription); the
+    first one is used when it is missing or unknown.
 
     Raises MultimodalTranscriptionError (or the underlying error) on failure,
     so the task error explains what went wrong. Returns a report for the task
@@ -456,11 +464,10 @@ def transcribe_lesson_multimodal(
         raise MultimodalTranscriptionError("S3 storage is not configured")
 
     config = load_config()
-    transcribe_config = config.get("transcribe") or {}
-    multimodal_config = transcribe_config.get("multimodal") or {}
+    multimodal_config = select_transcribe_prompt(config, prompt_type)
     preset = _resolve_model_preset(session, multimodal_config)
-    language = transcribe_config.get("language") or "fr"
-    prompt = (multimodal_config.get("prompt") or "").strip() or DEFAULT_PROMPT
+    language = (config.get("transcribe") or {}).get("language") or "fr"
+    prompt = (multimodal_config.get("text") or "").strip() or DEFAULT_PROMPT
     hebrew_mode = parse_hebrew_mode(multimodal_config.get("hebrew_mode") or HebrewMode.NATIVE.value)
     skip_correction = bool(multimodal_config.get("skip_correction", True))
     add_glossary_terms = bool(multimodal_config.get("add_glossary_terms", True))
@@ -519,6 +526,7 @@ def transcribe_lesson_multimodal(
     )
     report: dict[str, Any] = {
         "mode": "multimodal",
+        "prompt_type": multimodal_config.get("name"),
         "model_preset_id": preset.id,
         "hebrew_mode": hebrew_mode.value,
         "skip_correction": skip_correction,

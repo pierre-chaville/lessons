@@ -381,6 +381,8 @@ const showProcessModal = ref(false)
 const selectedProcesses = ref<Record<string, boolean>>({
   transcribe: false, correct: false, edition: false, extraction: false, summary: false, brief: false, sources: false,
 })
+const selectedTranscribePrompt = ref('')
+const availableTranscribePrompts = ref<Array<{ name: string; text: string }>>([])
 const selectedSummaryPrompt = ref('')
 const availableSummaryPrompts = ref<Array<{ name: string; text: string }>>([])
 const selectedCorrectionPrompt = ref('')
@@ -2189,7 +2191,8 @@ const onLessonStatusSelection = (event: Event) => {
   updateStatus(target)
 }
 
-const canTranscribe = computed(() => !hasTranscript.value && !isTranscriptionProcessing.value)
+// Available even when a transcript exists: re-transcribing with another configuration replaces it.
+const canTranscribe = computed(() => !isTranscriptionProcessing.value)
 const canCorrect = computed(() => hasTranscript.value || selectedProcesses.value.transcribe)
 const canEdition = computed(() => hasCorrectedTranscript.value || selectedProcesses.value.correct)
 const canExtraction = computed(() => hasEditedTranscript.value || selectedProcesses.value.edition)
@@ -2260,6 +2263,7 @@ const openProcessModal = async () => {
       }
     }
 
+    loadPrompts(config?.transcribe, availableTranscribePrompts, selectedTranscribePrompt)
     loadPrompts(config?.summary, availableSummaryPrompts, selectedSummaryPrompt)
     loadPrompts(config?.correction, availableCorrectionPrompts, selectedCorrectionPrompt)
     loadPrompts(config?.edition, availableEditionPrompts, selectedEditionPrompt)
@@ -2272,7 +2276,7 @@ const closeProcessModal = () => { showProcessModal.value = false }
 
 const selectAllRemaining = () => {
   // Select all steps that haven't been completed yet
-  if (canTranscribe.value) selectedProcesses.value.transcribe = true
+  if (canTranscribe.value && !hasTranscript.value) selectedProcesses.value.transcribe = true
   if (!hasCorrectedTranscript.value) selectedProcesses.value.correct = true
   if (!hasEditedTranscript.value) selectedProcesses.value.edition = true
   if (!hasSourcesExtracted.value) selectedProcesses.value.extraction = true
@@ -2300,6 +2304,7 @@ const createTasks = async () => {
     }
     for (const taskType of orderedTasks) {
       const parameters: Record<string, unknown> = { lesson_id: props.lesson.id }
+      if (taskType === 'transcribe') { parameters.prompt_type = selectedTranscribePrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'correct')    { parameters.segments_per_group = 100; parameters.max_concurrency = 10; parameters.prompt_type = selectedCorrectionPrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'edition')    { parameters.words_per_group = 1000; parameters.max_concurrency = 10; parameters.prompt_type = selectedEditionPrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'extraction') { parameters.max_concurrency = 10; parameters.prompt_type = selectedExtractionPrompt.value; parameters.use_flex = useFlexMode.value }
@@ -2494,27 +2499,54 @@ const saveParagraph = async () => {
           <!-- Process Selection -->
           <div class="space-y-2 mb-6">
             <!-- Transcribe (unavailable once a transcript already exists) -->
-            <label :class="[
-              'flex items-center gap-3 p-3 rounded-lg border transition-colors',
-              canTranscribe
-                ? 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer'
-                : 'border-gray-100 dark:border-gray-800 opacity-50 cursor-not-allowed'
-            ]">
-              <input
-                type="checkbox"
-                v-model="selectedProcesses.transcribe"
-                :disabled="!canTranscribe"
-                class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500 disabled:opacity-50"
-              />
-              <div>
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  {{ t('lessons.processTranscribe') }}
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">
+              <label :class="[
+                'flex items-center gap-3 p-3 rounded-lg border transition-colors',
+                canTranscribe
+                  ? 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer'
+                  : 'border-gray-100 dark:border-gray-800 opacity-50 cursor-not-allowed'
+              ]">
+                <input
+                  type="checkbox"
+                  v-model="selectedProcesses.transcribe"
+                  :disabled="!canTranscribe"
+                  class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500 disabled:opacity-50"
+                />
+                <div class="flex-1">
+                  <div class="text-sm font-medium text-gray-900 dark:text-white">
+                    {{ t('lessons.processTranscribe') }}
+                  </div>
+                  <div v-if="!(selectedProcesses.transcribe && hasTranscript)" class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('lessons.processTranscribeDesc') }}
+                  </div>
+                  <p
+                    v-else
+                    class="flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                  >
+                    <ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                    <span>{{ t('lessons.replaceTranscriptWarning') }}</span>
+                  </p>
                 </div>
-                <div class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('lessons.processTranscribeDesc') }}
-                </div>
+              </label>
+              <div v-if="selectedProcesses.transcribe && availableTranscribePrompts.length > 0">
+                <label for="transcribe-prompt-select" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {{ t('lessons.transcriptionPromptType') }}
+                </label>
+                <select
+                  id="transcribe-prompt-select"
+                  v-model="selectedTranscribePrompt"
+                  class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option
+                    v-for="prompt in availableTranscribePrompts"
+                    :key="prompt.name"
+                    :value="prompt.name"
+                  >
+                    {{ prompt.name }}
+                  </option>
+                </select>
               </div>
-            </label>
+            </div>
             
             <!-- Correct (needs transcript) -->
             <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">

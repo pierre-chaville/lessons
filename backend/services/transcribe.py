@@ -10,7 +10,7 @@ from deepgram import DeepgramClient
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import load_config
+from config import load_config, select_transcribe_prompt
 from models import Lesson
 from schemas import TranscriptMetadata
 from database import engine
@@ -164,6 +164,7 @@ def transcribe_audio(
 def transcribe_lesson(
     lesson_id: int,
     session: Optional[Session] = None,
+    prompt_type: Optional[str] = None,
 ) -> bool:
     """
     Transcribe a lesson's audio file using Deepgram and save the transcript to the database.
@@ -171,6 +172,8 @@ def transcribe_lesson(
     Args:
         lesson_id: ID of the lesson to transcribe
         session: Optional SQLModel session (will create one if not provided)
+        prompt_type: Name of the transcription configuration (Preferences >
+            Transcription); the first one when missing or unknown
 
     Returns:
         True if transcription was successful, False otherwise
@@ -215,16 +218,12 @@ def transcribe_lesson(
         logger.info(f"Transcribing lesson {lesson_id}: {lesson.title}")
 
         config = load_config()
-        transcribe_config = config.get("transcribe", {})
-        model = transcribe_config.get("model", "nova-3")
-        language = transcribe_config.get("language", "fr")
-        audience_segment_prefix = transcribe_config.get("audience_segment_prefix")
-        if not audience_segment_prefix:
-            # Backward compatibility with previous configuration key.
-            audience_segment_prefix = transcribe_config.get(
-                "removed_audience_segment_text",
-                DEFAULT_AUDIENCE_SEGMENT_PREFIX,
-            )
+        transcribe_prompt = select_transcribe_prompt(config, prompt_type)
+        model = transcribe_prompt.get("model") or "nova-3"
+        language = (config.get("transcribe") or {}).get("language") or "fr"
+        audience_segment_prefix = (
+            transcribe_prompt.get("audience_segment_prefix") or DEFAULT_AUDIENCE_SEGMENT_PREFIX
+        )
 
         mem_before_transcription = get_rss_memory_mb()
         logger.info(
@@ -266,6 +265,7 @@ def transcribe_lesson(
         if lesson.transcript_metadata is None:
             lesson.transcript_metadata = {}
         lesson.transcript_metadata["glossary_replacements"] = glossary_report
+        lesson.transcript_metadata["prompt_type"] = transcribe_prompt.get("name")
 
         session.add(lesson)
         session.commit()
