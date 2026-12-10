@@ -36,7 +36,7 @@ from rapidfuzz.distance import Levenshtein
 
 from bench.dataset import parse_transcript
 from bench.metrics.text import (_APOSTROPHES, _HYPHENS, _SCHOLARLY, _SPEAKER_TAG_RE, DOUBT_CLOSE, DOUBT_OPEN,
-                                ErrorCounts, fold, tokenize, units)
+                                ErrorCounts, aligned_units, check_align_option, fold, tokenize)
 
 HE_TOKEN = "⟨HE⟩"
 
@@ -359,8 +359,10 @@ def load_glossary(use_glossary: bool = True) -> Glossary:
 
 
 def check_glossary_option(options: dict) -> list[str]:
+    """Options common to the metrics built on `analyze`: glossary and align."""
     value = options.get("glossary", True)
-    return [] if isinstance(value, bool) else [f"'glossary' must be true or false, got {value!r}"]
+    problems = [] if isinstance(value, bool) else [f"'glossary' must be true or false, got {value!r}"]
+    return problems + check_align_option(options)
 
 
 # --------------------------------------------------------------------------- #
@@ -467,6 +469,8 @@ class UnitAnalysis:
     minor: list[tuple[int, str]] = field(default_factory=list)  # (output index, gold word): same French word written differently
     french_variants: list[tuple[int, str]] = field(default_factory=list)  # (output index, gold word): one letter differs
     french_counts: ErrorCounts = field(default_factory=ErrorCounts)  # level B word errors (variants excluded)
+    end: Optional[int] = None  # seconds (set by `analyze` for segment and time units)
+    gold_indices: tuple[int, ...] = ()  # gold segments of the unit (set by `analyze`)
 
 
 @dataclass
@@ -474,6 +478,7 @@ class Analysis:
     units: list[UnitAnalysis]
     glossary_entries: int
     segment_aligned: bool
+    alignment: Optional[str] = None  # "segment", "time" (text.time_units) or None (whole text)
 
     @property
     def terms(self) -> list[Term]:
@@ -643,20 +648,43 @@ def _input_texts(input_text: str) -> tuple[dict[int, str], str]:
     return {s.start: s.text for s in segments}, " ".join(s.text for s in segments) or input_text
 
 
+def _input_in_span(input_text: str, start: Optional[int], end: Optional[int]) -> str:
+    """Input segments starting within [start, end) (a time unit)."""
+    if start is None or end is None:
+        return ""
+    return " ".join(s.text for s in parse_transcript(input_text)[0] if start <= s.start < end)
+
+
 @lru_cache(maxsize=32)
 def analyze(output: str, reference: str, input_text: str = "", use_glossary: bool = True,
-            case_sensitive: bool = False, one_letter_variants: bool = True) -> Analysis:
-    """compare_unit on each segment when the output keeps the segments of the reference, else on
-    the whole texts. `input_text` (raw transcript) tells the Latin words left unchanged by the model."""
+            case_sensitive: bool = False, one_letter_variants: bool = True, align: str = "segment") -> Analysis:
+    """compare_unit on each segment when the output keeps the segments of the reference, on time
+    units when `align` is "time" (text.time_units: a multimodal transcription), else on the whole
+    texts. `input_text` (raw transcript) tells the Latin words left unchanged by the model."""
     glossary = load_glossary(use_glossary)
-    segment_units, aligned = units(reference, output)
+    segment_units, alignment = aligned_units(reference, output, align)
     by_start, whole_input = _input_texts(input_text or "")
     result = []
     for unit in segment_units:
-        unit_input = by_start.get(unit.start, "") if aligned else whole_input
-        result.append(compare_unit(unit.start, unit.texts[0], unit.texts[1], unit_input, glossary, case_sensitive,
-                                   one_letter_variants))
-    return Analysis(result, glossary.size, aligned)
+        if alignment == "segment":
+            unit_input = by_start.get(unit.start, "")
+        elif alignment == "time":
+            unit_input = _input_in_span(input_text or "", unit.start, unit.end)
+        else:
+            unit_input = whole_input
+        analysis = compare_unit(unit.start, unit.texts[0], unit.texts[1], unit_input, glossary, case_sensitive,
+                                one_letter_variants)
+        analysis.end, analysis.gold_indices = unit.end, unit.gold_indices
+        result.append(analysis)
+    return Analysis(result, glossary.size, alignment == "segment", alignment)
+
+
+def analysis_options(options: dict) -> dict:
+    """Keyword arguments of `analyze` from the options of a Hebrew metric."""
+    return {"use_glossary": bool(options.get("glossary", True)),
+            "case_sensitive": bool(options.get("case_sensitive", False)),
+            "one_letter_variants": bool(options.get("one_letter_variants", True)),
+            "align": options.get("align", "segment")}
 
 
 def category_counts(unit: UnitAnalysis) -> dict[str, int]:

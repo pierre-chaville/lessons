@@ -27,7 +27,8 @@ def check_options(options: dict) -> list[str]:
 
 def compute(output: str, *, input_text: str = "", reference: str, options: Optional[dict] = None) -> MetricResult:
     options = options or {}
-    analysis = analyze(output, reference, input_text or "", bool(options.get("glossary", True)))
+    analysis = analyze(output, reference, input_text or "", bool(options.get("glossary", True)),
+                       align=options.get("align", "segment"))
     counted = [t for t in analysis.terms if t.output_hebrew and has_vowels(t.gold) and needs_vowels(t.output)]
     vocalized = sum(has_vowels(t.output) for t in counted)
     bare = Counter(f"{t.gold} → {t.output}" for t in counted if not has_vowels(t.output))

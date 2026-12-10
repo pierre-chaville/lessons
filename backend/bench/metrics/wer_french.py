@@ -16,7 +16,7 @@ that differ by one letter (a harmless variant, not an error: option one_letter_v
 true; it also hides one-letter agreements such as reçues / reçus); `minor` counts the words equal
 for the metric but written differently (2 / deux, case). The review app segment view counts the same items.
 
-Options: one_letter_variants (default true), case_sensitive (default false: French words compared in lowercase, a case difference is `minor`), glossary (default true, used to align the Hebrew words).
+Options: align (default segment; time for a multimodal transcription: text.time_units), one_letter_variants (default true), case_sensitive (default false: French words compared in lowercase, a case difference is `minor`), glossary (default true, used to align the Hebrew words).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def compute(output: str, *, input_text: str = "", reference: str, options: Optio
     options = options or {}
     case_sensitive = bool(options.get("case_sensitive", False))
     analysis = analyze(output, reference, input_text or "", bool(options.get("glossary", True)), case_sensitive,
-                       bool(options.get("one_letter_variants", True)))
+                       bool(options.get("one_letter_variants", True)), options.get("align", "segment"))
     total = ErrorCounts()
     errors: Counter[str] = Counter()
     large = []
@@ -73,6 +73,7 @@ def compute(output: str, *, input_text: str = "", reference: str, options: Optio
         "minor": sum(len(u.minor) for u in analysis.units),
         "large_edit_examples": large[:MAX_LARGE_EXAMPLES],
         "segment_aligned": analysis.segment_aligned,
+        "alignment": analysis.alignment,
         "top_errors": [f"{e} (×{n})" if n > 1 else e for e, n in errors.most_common(TOP_ERRORS)],
     }
     return MetricResult(total.rate(), details)

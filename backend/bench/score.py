@@ -14,21 +14,51 @@ from bench.db import BenchDB
 from bench.metrics import get_metric_module
 
 
-def metric_specs(step: dict) -> list[tuple[str, dict]]:
-    """`[wer, {length_ratio: {min: 0.6}}]` -> [("wer", {}), ("length_ratio", {"min": 0.6})]"""
+# Metrics allowed per task (tasks not listed: any metric). A multimodal transcription is scored in
+# Hebrew script against corrected.md: the metrics of the transliterated correction (wer, wer_norm,
+# wer_fold, cer, hebrew_term_accuracy) and those comparing with the input text (there is none) are
+# not allowed.
+TASK_METRICS = {
+    "transcription": ("hebrew_identification", "hebrew_script_rate", "vocalized_rate", "wer_french", "wer_rendered",
+                      "correction_judge", "chunk_integrity"),
+}
+
+# Default options of a metric for a task, merged under the options of the campaign (which win).
+# They are part of the options stored with the scores. Transcription: units by audio chunk (time
+# alignment), a right word in Latin script is half an error (Hebrew must be in Hebrew script), the
+# judge is told the text was transcribed from the audio.
+_TIME = {"align": "time"}
+TASK_METRIC_DEFAULTS = {
+    "transcription": {
+        "hebrew_identification": {**_TIME, "latin_weight": 0.5},
+        "hebrew_script_rate": _TIME,
+        "vocalized_rate": _TIME,
+        "wer_french": _TIME,
+        "wer_rendered": _TIME,
+        "correction_judge": {**_TIME, "task": "transcription"},
+    },
+}
+
+
+def metric_specs(step: dict, task: Optional[str] = None) -> list[tuple[str, dict]]:
+    """`[wer, {length_ratio: {min: 0.6}}]` -> [("wer", {}), ("length_ratio", {"min": 0.6})], with the
+    defaults of the task (`task`, else the `task` key of the step; TASK_METRIC_DEFAULTS) under the
+    options of the campaign."""
+    defaults = TASK_METRIC_DEFAULTS.get(task or step.get("task") or "", {})
     specs = []
     for metric in step.get("metrics") or []:
         if isinstance(metric, dict) and len(metric) == 1:
             name, options = next(iter(metric.items()))
-            specs.append((str(name), options if isinstance(options, dict) else {}))
+            name, options = str(name), options if isinstance(options, dict) else {}
         else:
-            specs.append((str(metric), {}))
+            name, options = str(metric), {}
+        specs.append((name, {**defaults.get(name, {}), **options}))
     return specs
 
 
 def reference_text(task: str, item: LessonItem) -> Optional[str]:
     """Gold text the metrics of a task compare the output with."""
-    if task == "correction":
+    if task in ("correction", "transcription"):
         return format_transcript(item.corrected or [])
     if task == "edition":
         return item.edited
@@ -37,7 +67,7 @@ def reference_text(task: str, item: LessonItem) -> Optional[str]:
     return None
 
 
-REFERENCE_FILES = {"correction": "corrected.md", "edition": "edited.md", "summary": "summary.md"}
+REFERENCE_FILES = {"correction": "corrected.md", "transcription": "corrected.md", "edition": "edited.md", "summary": "summary.md"}
 
 
 @dataclass
@@ -67,7 +97,7 @@ def score_jobs(config: dict, jobs: list[Any], db: BenchDB) -> ScoreSummary:
         summary.generations += 1
         output = db.generation(job.cached_id)["output"]
         reference = reference_text(job.task, job.item)
-        for name, options in metric_specs(config["steps"][job.step]):
+        for name, options in metric_specs(config["steps"][job.step], job.task):
             try:
                 module = get_metric_module(name)
             except KeyError:

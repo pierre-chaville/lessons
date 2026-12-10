@@ -28,7 +28,13 @@ gold (corrected.md) and the judge options are the same. A change of the app glos
 trigger a new judgment (the discrepancies judged are those of the judgment time).
 
 Options (all change the judgment): context_segments, batch_size, and the options of the analysis
-glossary, case_sensitive, one_letter_variants (as wer_french).
+glossary, case_sensitive, one_letter_variants, align (as wer_french).
+
+Multimodal transcription (task `transcription`, options set by score.TASK_METRIC_DEFAULTS:
+`task: transcription`, `align: time`): there is no raw transcription. The discrepancies are grouped
+by audio chunk (text.time_units) and the prompt says the text was transcribed from the audio. With
+`asr_context: true` (default false, so as not to bias the judge towards the ASR), the ASR transcript
+of the same time span (initial.md) is shown as a hint, as the raw transcription of a correction.
 """
 
 from __future__ import annotations
@@ -43,11 +49,13 @@ from bench import steps
 from bench.dataset import _format_seconds, format_transcript, parse_transcript
 from bench.metrics import MetricResult
 from bench.metrics.hebrew import HE_TOKEN, LABELS, SEVERITIES, analyze, check_glossary_option, doubts
-from bench.metrics.text import segment_text
+from bench.metrics.text import aligned_units, check_align_option, segment_text
 
 JUDGE = True
 VERSION = 1
-JUDGE_OPTIONS = {"context_segments", "batch_size", "glossary", "case_sensitive", "one_letter_variants"}
+JUDGE_OPTIONS = {"context_segments", "batch_size", "glossary", "case_sensitive", "one_letter_variants", "align",
+                 "task", "asr_context"}
+TASKS = ("correction", "transcription")
 HIGHER_IS_BETTER = False
 REPORT_DETAILS = {"critical_errors": False, "significant_errors": False, "unrecoverable_rate": False,
                   "gold_suspects": None}
@@ -97,6 +105,30 @@ Give exactly one verdict per discrepancy id.
 {segments}
 """
 
+_CORRECTION_INTRO = """You evaluate the automatic correction of the transcription of a Jewish studies lesson given in French
+by a Rav. The raw speech-to-text transcription was corrected by a model; a human-reviewed version (the
+gold) is the reference. The corrected text is then turned into an edited long-form version of the lesson.
+In the correction, Hebrew words and expressions are written in Hebrew script with vowel points (a
+transliteration in Latin script of the right word is acceptable but not expected)."""
+_TRANSCRIPTION_INTRO = """You evaluate the transcription of a Jewish studies lesson given in French by a Rav, made by a
+multimodal model directly from the audio (one call per audio chunk of about a minute). A human-reviewed
+transcription (the gold) is the reference. The transcription is then turned into an edited long-form
+version of the lesson. Hebrew words and expressions must be written in Hebrew script with vowel points
+(a transliteration in Latin script of the right word is a breach of the instructions, not a change of
+meaning)."""
+_CORRECTION_HINT = "gold is wrong, e.g. a mistake in the reviewed text: use the raw transcription and the context)"
+_TRANSCRIPTION_HINT = ("gold is wrong, e.g. a mistake in the reviewed text or words the reviewed text left out: "
+                       "use the context, and the ASR transcription when given)")
+_GROUPED_BY = "grouped by segment."
+assert all(PROMPT.count(part) == 1 for part in (_CORRECTION_INTRO, _CORRECTION_HINT, _GROUPED_BY))
+TRANSCRIPTION_PROMPT = (PROMPT.replace(_CORRECTION_INTRO, _TRANSCRIPTION_INTRO)
+                        .replace(_CORRECTION_HINT, _TRANSCRIPTION_HINT)
+                        .replace(_GROUPED_BY, "grouped by audio chunk."))
+
+
+def prompt_template(options: dict) -> str:
+    return TRANSCRIPTION_PROMPT if options.get("task", "correction") == "transcription" else PROMPT
+
 
 class Verdict(BaseModel):
     diff_id: int = Field(description="Id of the discrepancy.")
@@ -126,9 +158,11 @@ class Discrepancy:
 
 def check_options(options: dict) -> list[str]:
     problems = check_glossary_option(options)
-    for name in ("case_sensitive", "one_letter_variants"):
+    for name in ("case_sensitive", "one_letter_variants", "asr_context"):
         if not isinstance(options.get(name, False), bool):
             problems.append(f"'{name}' must be true or false")
+    if options.get("task", "correction") not in TASKS:
+        problems.append(f"'task' must be one of {list(TASKS)}, got {options.get('task')!r}")
     for name, minimum in (("context_segments", 0), ("batch_size", 1)):
         value = options.get(name, minimum)
         if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
@@ -140,9 +174,21 @@ def _gold(item) -> str:
     return format_transcript((item.corrected if item is not None else None) or [])
 
 
+def _asr(item, options: dict) -> Optional[str]:
+    """ASR transcript (initial.md) shown to the judge of a transcription (option asr_context)."""
+    if not options.get("asr_context") or item is None or not item.initial:
+        return None
+    return format_transcript(item.initial)
+
+
 def judge_inputs(item, options: Optional[dict] = None) -> str:
-    """The judgment depends on the gold: corrected.md changes (e.g. fixed in the review app) -> new judgment."""
-    return hashlib.sha256(_gold(item).encode("utf-8")).hexdigest()
+    """The judgment depends on the gold: corrected.md changes (e.g. fixed in the review app) -> new
+    judgment; and on initial.md when it is shown to the judge (asr_context)."""
+    text = _gold(item)
+    asr = _asr(item, options or {})
+    if asr is not None:
+        text += "\n\0asr\n" + asr
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 # --------------------------------------------------------------------------- #
@@ -206,12 +252,12 @@ def segment_label(start: int, end: int) -> str:
 def discrepancies(output: str, gold: str, input_text: str, options: dict):
     """(analysis, red and purple discrepancies) of an output, numbered from 1."""
     analysis = analyze(output, gold, input_text or "", bool(options.get("glossary", True)),
-                       bool(options.get("case_sensitive", False)), bool(options.get("one_letter_variants", True)))
-    gold_segments, _ = parse_transcript(gold)
+                       bool(options.get("case_sensitive", False)), bool(options.get("one_letter_variants", True)),
+                       options.get("align", "segment"))
     found: list[Discrepancy] = []
     for index, unit in enumerate(analysis.units):
-        segment = gold_segments[index] if analysis.segment_aligned else None
-        label = segment_label(segment.start, segment.end) if segment else WHOLE_TEXT
+        spanned = analysis.alignment is not None and unit.start is not None and unit.end is not None
+        label = segment_label(unit.start, unit.end) if spanned else WHOLE_TEXT
         for d in unit_discrepancies(unit):
             found.append(Discrepancy(len(found) + 1, index, d.category, d.gold, d.output, label))
     return analysis, found
@@ -227,15 +273,42 @@ def _doubt_lines(raw: str) -> list[str]:
     return lines
 
 
-def _segments_text(found: list[Discrepancy], gold: str, output: str, input_text: str, context: int) -> str:
+def _time_block(own: list[Discrepancy], unit, gold_segments, asr: Optional[str], context: int) -> list[str]:
+    """Lines of an audio chunk (time unit): context = the gold segments before / after the chunk."""
+    lines = [f"### Audio chunk [{own[0].segment}]"]
+    if unit.gold_indices:
+        before = gold_segments[max(0, unit.gold_indices[0] - context):unit.gold_indices[0]]
+        after = gold_segments[unit.gold_indices[-1] + 1:unit.gold_indices[-1] + 1 + context]
+    else:  # no gold segment in the chunk: the neighbours in time
+        before = [s for s in gold_segments if s.end <= unit.start][-context:] if context else []
+        after = [s for s in gold_segments if s.start >= unit.end][:context]
+    lines += [f"previous (gold): {segment_text(s.text)}" for s in before]
+    if asr is not None:
+        heard = " ".join(segment_text(s.text) for s in parse_transcript(asr)[0] if unit.start <= s.start < unit.end)
+        if heard:
+            lines.append(f"ASR transcription (another speech-to-text system, may be wrong): {heard}")
+    in_chunk = [gold_segments[g] for g in unit.gold_indices]
+    lines.append(f"gold: {' '.join(segment_text(s.text) for s in in_chunk) or '(nothing)'}")
+    for s in in_chunk:
+        lines += _doubt_lines(s.text)
+    lines.append(f"output: {unit.texts[1] or '(nothing: no text for this audio chunk)'}")
+    lines += [f"next (gold): {segment_text(s.text)}" for s in after]
+    return lines
+
+
+def _segments_text(found: list[Discrepancy], gold: str, output: str, input_text: str, context: int,
+                   align: str = "segment", asr: Optional[str] = None) -> str:
     gold_segments, _ = parse_transcript(gold)
     output_segments, _ = parse_transcript(output)
     initial = {s.start: s.text for s in parse_transcript(input_text or "")[0]}
+    units, alignment = aligned_units(gold, output, align)
     blocks = []
     for unit in sorted({d.unit for d in found}):
         own = [d for d in found if d.unit == unit]
         if own[0].segment == WHOLE_TEXT:  # output not segment-aligned: whole texts
             lines = ["### Whole text", f"gold: {segment_text(gold)}", f"output: {segment_text(output)}"]
+        elif alignment == "time":
+            lines = _time_block(own, units[unit], gold_segments, asr, context)
         else:
             g = gold_segments[unit]
             lines = [f"### Segment [{own[0].segment}]"]
@@ -270,22 +343,38 @@ def _batches(found: list[Discrepancy], size: int) -> list[list[Discrepancy]]:
 # --------------------------------------------------------------------------- #
 
 
+CHUNK_SECONDS = 60  # audio chunk of a multimodal transcription (the app's target), for the estimate
+VERDICTS_PER_CHUNK = 6
+
+
+def _text_args(gold: str, output: str, item, options: dict) -> dict:
+    return {"align": options.get("align", "segment"), "asr": _asr(item, options)}
+
+
 def estimate_tokens(output: str, *, input_text: str, item, options: dict) -> tuple[int, int]:
     options = options or {}
     gold = _gold(item)
     context = int(options.get("context_segments", 2))
-    if output.strip() == gold.strip():  # not generated yet (estimated from the gold): assume 1 segment in 8
+    prompt = prompt_template(options)
+    if output.strip() == gold.strip():  # not generated yet (estimated from the gold)
         segments, _ = parse_transcript(gold)
-        n_segments = max(1, len(segments) // 8)
         per_segment = sum(steps.approx_tokens(s.text) for s in segments) / max(1, len(segments))
-        tokens_in = steps.approx_tokens(PROMPT) + int(n_segments * per_segment * (4 + 2 * context))
+        if options.get("align") == "time" and segments:
+            # every audio chunk has discrepancies: the chunk (gold + output, ASR) and its context
+            n_chunks = max(1, round((segments[-1].end - segments[0].start) / CHUNK_SECONDS))
+            per_chunk = len(segments) / n_chunks * per_segment
+            tokens_in = steps.approx_tokens(prompt) + int(n_chunks * (per_chunk * (2 + bool(options.get("asr_context")))
+                                                                      + 2 * context * per_segment))
+            return tokens_in, n_chunks * VERDICTS_PER_CHUNK * TOKENS_PER_VERDICT
+        n_segments = max(1, len(segments) // 8)  # assume 1 segment in 8
+        tokens_in = steps.approx_tokens(prompt) + int(n_segments * per_segment * (4 + 2 * context))
         return tokens_in, n_segments * 2 * TOKENS_PER_VERDICT
     _, found = discrepancies(output, gold, input_text, options)
     if not found:
         return 0, 0
     batches = _batches(found, int(options.get("batch_size", 80)))
-    text = _segments_text(found, gold, output, input_text, context)
-    return steps.approx_tokens(PROMPT) * len(batches) + steps.approx_tokens(text), len(found) * TOKENS_PER_VERDICT
+    text = _segments_text(found, gold, output, input_text, context, **_text_args(gold, output, item, options))
+    return steps.approx_tokens(prompt) * len(batches) + steps.approx_tokens(text), len(found) * TOKENS_PER_VERDICT
 
 
 def judge(output: str, *, input_text: str, item=None, options: Optional[dict] = None, judge=None) -> dict:
@@ -295,8 +384,9 @@ def judge(output: str, *, input_text: str, item=None, options: Optional[dict] = 
     words = sum(len(u.gold) for u in analysis.units)
     verdicts: list[dict] = []
     context = int(options.get("context_segments", 2))
+    template, text_args = prompt_template(options), _text_args(gold, output, item, options)
     for batch in _batches(found, int(options.get("batch_size", 80))):
-        prompt = PROMPT.format(segments=_segments_text(batch, gold, output, input_text, context))
+        prompt = template.format(segments=_segments_text(batch, gold, output, input_text, context, **text_args))
         verdicts += [v.model_dump() for v in judge.ask(Verdicts, prompt).verdicts]
     return {
         "gold_words": words,

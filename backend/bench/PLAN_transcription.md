@@ -124,38 +124,50 @@ So that the bench runs the same code as the app (rule of `steps.py`), without th
 5. Checked on the 3 `*-MMO` lessons: `--check` OK, `--dry-run` 6 calls (2 repeats) estimated
    $0.18 with gemini-3.8-flash (no `audio_price` in pricing.yaml yet: audio at the input price).
 
-## Phase 3 – Metrics
+## Phase 3 – Metrics (done)
 
-1. Time alignment (`metrics/text.py`): `units(..., by_time=True)`. When the segments differ,
-   group the gold segments into the output segments by the middle of each gold segment; gold
-   segments outside every chunk (chunk answered `NONE`) form their own units with an empty
-   output. Used by the correction metrics for task `transcription` (the task is passed to
-   the metrics, or an `align: time` option set by default for this task). Unit start = chunk
-   start (the judge and the review app keep their timestamps).
-2. `metrics/hebrew.analyze` and `correction_judge` use these units (`segment_aligned` becomes
-   `"segment" | "time" | None` in the details). Judge context: `context_segments` counts gold
-   segments around the chunk; the "raw transcription" part of the judge prompt is omitted
-   (there is no text input), or replaced by the ASR `initial.md` of the same time span (option
-   `asr_context`, default false, so as not to bias the judge towards the ASR).
-3. Half error for transliteration: option `latin_weight` (0–1, default 1) of
-   hebrew_identification, value = (exact + spelling_variant + prefix_variant + latin_weight ×
-   latin_correct) / gold Hebrew words. Default 1 keeps the correction scores unchanged; for task
-   `transcription` the default becomes 0.5 (overridable in the campaign). The other categories
-   are unchanged (`unvocalized`: right word in Hebrew script without vowel points stays an
-   error, as in correction; `latin_uncorrected` cannot occur, there is no input text).
-   wer_french and wer_rendered do not count transliteration as an error (as today): the penalty
-   lives in hebrew_identification only, and hebrew_script_rate reports compliance separately.
-4. New metric `metrics/chunk_integrity.py` (deterministic): per unit, gold words deleted / gold
-   words and output words inserted / output words, plus detection of repetition loops (n-gram
-   repeated ≥ k times); value = share of units under `max_deleted` / `max_inserted` (default
-   0.3); details: failing units (time range, ratios, cause).
-5. `run.validate_config`: allowed metrics per task. For `transcription`: hebrew_identification,
-   hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge,
-   chunk_integrity; the transliterated metrics (wer, wer_norm, wer_fold, hebrew_term_accuracy,
-   cer) and `edit_precision_recall` / `overcorrection_rate` are rejected.
-6. Tests: time grouping (gold segments straddling two chunks, `NONE` chunk, empty output),
-   `latin_weight` (0.5 and 1 on a hand-made example), chunk_integrity (skipped chunk, translated
-   chunk, loop), hand-made examples as the existing ones.
+1. Time alignment (`metrics/text.py`): `time_units(reference, output)`: one unit per output
+   segment (audio chunk) with the gold segments whose middle falls in it; gold segments outside
+   every chunk (chunk answered `NONE`) grouped by run into units with an empty output; time order.
+   `aligned_units(reference, output, align)` -> (units, `"segment" | "time" | None`): segments
+   when the output keeps them, else time units when `align: time`, else the whole text. `Unit`
+   gained `end` and `gold_indices`. `units()` is unchanged (bool), so the correction metrics and
+   their details do not change.
+2. `metrics/hebrew.analyze(..., align)` uses `aligned_units`; `UnitAnalysis` gained `end` /
+   `gold_indices`, `Analysis` gained `alignment` (`segment_aligned` kept as a bool, the new detail
+   `alignment` holds the mode). Option `align` (checked with `glossary`) in hebrew_identification,
+   hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge.
+   correction_judge: discrepancies labelled with the chunk span; block `### Audio chunk [...]`
+   (gold segments of the chunk, output, context gold segments before / after); option
+   `task: transcription` switches the prompt intro ("transcribed by a multimodal model from the
+   audio", `who_is_right` hint without raw transcription; the correction prompt is unchanged);
+   option `asr_context` (default false) adds the `initial.md` segments of the chunk span as a hint
+   and puts `initial.md` in `judge_inputs`. Estimate for a not yet generated transcription: one
+   block per 60 s of gold, 6 verdicts each.
+3. `latin_weight` (0–1, default 1) in hebrew_identification: value = (exact + spelling_variant +
+   prefix_variant + latin_weight × latin_correct) / gold Hebrew words; details `latin_weight`,
+   counts unchanged.
+4. `metrics/chunk_integrity.py`: per unit, `lost` (gold words not matched as is) and `extra`
+   (output words not matched), words keyed as the Hebrew alignment (Hebrew skeleton, Latin
+   folded); causes `no_output`, `no_gold`, `lost` > `max_lost`, `extra` > `max_extra` (0.3),
+   `loop` (n-gram ≤ 10 repeated ≥ 3 times in a row over ≥ 12 words, more than in the gold);
+   units under `min_words` (5) on both sides not counted; value = share of units without failure.
+   (Renamed from the planned `max_deleted` / `max_inserted`: a Levenshtein alignment turns a
+   translated chunk into substitutions, so "not matched" is what catches it.)
+5. Task defaults and allowed metrics (`score.py`): `TASK_METRICS["transcription"]` (the 7 metrics
+   above), checked by `run.validate_config`; `TASK_METRIC_DEFAULTS["transcription"]` merged under
+   the campaign options by `metric_specs(step, task)` (task given, or the `task` key of the step:
+   the review app `Campaign.step` now sets it), so the stored options show them: `align: time`,
+   hebrew_identification `latin_weight: 0.5`, correction_judge `task: transcription`.
+   `reference_text` / `REFERENCE_FILES`: `transcription` → `corrected.md`.
+6. Tests (`bench/tests/test_transcription_metrics.py`, 23): time grouping (straddling segment,
+   `NONE` chunk, gaps in order, fallbacks), Hebrew metrics on time units, `latin_weight` 1 / 0.5,
+   chunk_integrity (skipped, translated, loop, repetition of the gold, faithful), judge by chunk
+   (blocks, prompt, `asr_context`, inputs, estimate), defaults merge and override, allowed
+   metrics, scoring of a planned transcription job.
+7. Checked on the 3 `-MMO` lessons: gold segments last ~2 s; 1, 2 and 7 of them straddle a
+   planned chunk boundary (silence detection on the cut audio): the cost of the midpoint grouping
+   is a few words per lesson.
 
 ## Phase 4 – Review app
 

@@ -120,11 +120,14 @@ def contains_words(haystack: list[str], needle: list[str]) -> bool:
 
 @dataclass
 class Unit:
-    """Aligned piece of text: a segment when the transcripts keep the same segments, else the whole text."""
+    """Aligned piece of text: a segment when the transcripts keep the same segments, a time span
+    (`time_units`) when they do not, else the whole text."""
 
     index: int
     start: Optional[int]  # seconds, None for the whole text
     texts: tuple[str, ...]  # one text per compared document
+    end: Optional[int] = None  # seconds (time units, and segments of `aligned_units`)
+    gold_indices: tuple[int, ...] = ()  # indices of the segments of the first document in the unit
 
 
 def same_segments(*segment_lists: Optional[list[Segment]]) -> bool:
@@ -143,6 +146,86 @@ def units(*documents: str, by_segment: bool = True) -> tuple[list[Unit], bool]:
             Unit(i, segments[i].start, tuple(texts[i] for texts, _ in parsed)) for i in range(len(segments))
         ], True
     return [Unit(0, None, tuple(" ".join(texts) for texts, _ in parsed))], False
+
+
+ALIGNMENTS = ("segment", "time")
+
+
+def check_align_option(options: dict, default: str = "segment") -> list[str]:
+    value = options.get("align", default)
+    return [] if value in ALIGNMENTS else [f"'align' must be one of {list(ALIGNMENTS)}, got {value!r}"]
+
+
+def _midpoint(segment: Segment) -> float:
+    return (segment.start + segment.end) / 2
+
+
+def time_units(reference: str, output: str) -> Optional[list[Unit]]:
+    """Units of an output whose segments are not those of the reference (a multimodal transcription:
+    one segment per audio chunk): one unit per output segment, holding the reference segments whose
+    middle falls in it; reference segments outside every output segment (a chunk without speech, a
+    failed chunk) are grouped, consecutive ones together, in units with an empty output. Units in
+    time order; texts = (reference, output); start / end of the output segment, or of the reference
+    segments for an empty output. None when either text is not a transcript."""
+    gold_texts, gold_segments = segment_texts(reference)
+    out_texts, out_segments = segment_texts(output)
+    if gold_segments is None or out_segments is None:
+        return None
+    order = sorted(range(len(out_segments)), key=lambda i: (out_segments[i].start, out_segments[i].end))
+    last = order[-1]
+
+    def chunk_of(segment: Segment) -> Optional[int]:
+        middle = _midpoint(segment)
+        for i in order:
+            chunk = out_segments[i]
+            if chunk.start <= middle < chunk.end or (i == last and middle == chunk.end):
+                return i
+        return None
+
+    members: dict[int, list[int]] = {i: [] for i in order}
+    gaps: list[list[int]] = []  # runs of consecutive reference segments outside every output segment
+    previous_in_gap = False
+    for g, segment in enumerate(gold_segments):
+        chunk = chunk_of(segment)
+        if chunk is None:
+            if previous_in_gap:
+                gaps[-1].append(g)
+            else:
+                gaps.append([g])
+            previous_in_gap = True
+        else:
+            members[chunk].append(g)
+            previous_in_gap = False
+
+    spans: list[tuple[float, int, int, str, str, tuple[int, ...]]] = []
+    for i in order:
+        chunk = out_segments[i]
+        indices = tuple(members[i])
+        spans.append((chunk.start, chunk.start, chunk.end, " ".join(gold_texts[g] for g in indices), out_texts[i],
+                      indices))
+    for gap in gaps:
+        first, end = gold_segments[gap[0]], gold_segments[gap[-1]]
+        spans.append((_midpoint(first), first.start, end.end, " ".join(gold_texts[g] for g in gap), "", tuple(gap)))
+    spans.sort(key=lambda s: s[0])
+    return [Unit(k, start, (gold_text, out_text), end, indices)
+            for k, (_, start, end, gold_text, out_text, indices) in enumerate(spans)]
+
+
+def aligned_units(reference: str, output: str, align: str = "segment") -> tuple[list[Unit], Optional[str]]:
+    """Units of an output compared with its reference: by segment when the output keeps the
+    segments of the reference, else by time when `align` is "time" and both are transcripts, else
+    the whole text. Returns (units, alignment): "segment", "time" or None (whole text)."""
+    segment_units, aligned = units(reference, output)
+    if aligned:
+        segments = segment_texts(reference)[1] or []
+        for unit in segment_units:
+            unit.end, unit.gold_indices = segments[unit.index].end, (unit.index,)
+        return segment_units, "segment"
+    if align == "time":
+        found = time_units(reference, output)
+        if found is not None:
+            return found, "time"
+    return segment_units, None
 
 
 @dataclass

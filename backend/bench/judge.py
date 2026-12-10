@@ -253,7 +253,7 @@ def plan_judge(config: dict, jobs: list[Any], db: Optional[BenchDB], judge: Judg
     for job in jobs:
         if job.cached_id is None and not include_pending:
             continue
-        for name, options in metric_specs(config["steps"][job.step]):
+        for name, options in metric_specs(config["steps"][job.step], job.task):
             if not is_judge_metric(name):
                 continue
             module = get_metric_module(name)

@@ -35,7 +35,7 @@ from bench.db import BenchDB
 from bench.judge import (JudgeModel, JudgeSummary, calls_needed, is_judge_metric, plan_judge, print_judge_plan,
                          rescore_judged, run_judge)
 from bench.metrics import get_metric_module
-from bench.score import metric_specs, reference_text, score_jobs
+from bench.score import TASK_METRICS, metric_specs, reference_text, score_jobs
 from bench.steps import AUDIO_PROVIDERS, CACHE_NEUTRAL_PARAMS, PROVIDERS
 
 INPUT_SOURCES = ("raw", "gold", "pipeline")
@@ -374,7 +374,11 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
         if not isinstance(step.get("params") or {}, dict):
             error(f"{prefix}: 'params' must be a mapping")
 
-        for metric, options in metric_specs(step):
+        allowed = TASK_METRICS.get(task)
+        for metric, options in metric_specs(step, task):
+            if allowed is not None and metric not in allowed:
+                error(f"{prefix}: metric {metric!r} does not apply to task {task!r} (allowed: {', '.join(allowed)})")
+                continue
             try:
                 check = getattr(get_metric_module(metric), "check_options", None)
             except KeyError:

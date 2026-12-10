@@ -13,7 +13,8 @@ Computed segment by segment when the output keeps the segments of corrected.md.
 The scores depend on the glossary: its size and the number of expressions rendered are in the details.
 
 Options: primary (translit | vocalized | unvocalized, default translit), quotations_in_hebrew
-(default true), glossary (default true; false: Hebrew words are compared as written).
+(default true), glossary (default true; false: Hebrew words are compared as written), align
+(default segment; `time` for a multimodal transcription: one unit per audio chunk, text.time_units).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from bench.dataset import _format_seconds
 from bench.metrics import MetricResult
 from bench.metrics.hebrew import (PRIMARY_FORMS, blocks, check_glossary_option, cross_script_matches, load_glossary,
                                   render, rendered_key, tokens)
-from bench.metrics.text import ErrorCounts, units
+from bench.metrics.text import ErrorCounts, aligned_units
 
 HIGHER_IS_BETTER = False
 PERCENT = True
@@ -61,7 +62,7 @@ def compute(output: str, *, input_text: str = "", reference: str, options: Optio
     glossary = load_glossary(bool(options.get("glossary", True)))
     primary = options.get("primary", "translit")
     in_hebrew = bool(options.get("quotations_in_hebrew", True))
-    segment_units, aligned = units(reference, output)
+    segment_units, alignment = aligned_units(reference, output, options.get("align", "segment"))
     total = ErrorCounts()
     rendered_gold = rendered_output = 0
     worst = []
@@ -82,7 +83,8 @@ def compute(output: str, *, input_text: str = "", reference: str, options: Optio
         "insertions": total.insertions,
         "ref_length": total.ref_length,
         "output_length": total.hyp_length,
-        "segment_aligned": aligned,
+        "segment_aligned": alignment == "segment",
+        "alignment": alignment,
         "primary": primary,
         "glossary_entries": glossary.size,
         "glossary_matches_gold": rendered_gold,

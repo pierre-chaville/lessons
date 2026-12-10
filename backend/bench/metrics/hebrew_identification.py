@@ -15,10 +15,15 @@ and gets a category (metrics/hebrew.py):
 - wrong_word: another word
 - missing: no counterpart
 
-Value = (exact + spelling_variant + prefix_variant + latin_correct) / gold Hebrew words, None when
-the gold has no Hebrew word.
+Value = (exact + spelling_variant + prefix_variant + latin_weight × latin_correct) / gold Hebrew
+words, None when the gold has no Hebrew word.
 
-Options: glossary (default true): use the glossary of the app DB (its size is stored in the details).
+Options:
+- glossary (default true): use the glossary of the app DB (its size is stored in the details).
+- latin_weight (0-1, default 1): credit of a right word written in Latin script. 1 for the
+  correction (a transliteration is acceptable); the task `transcription` sets 0.5 (Hebrew must be in
+  Hebrew script: a right transliteration is half an error), see score.TASK_METRIC_DEFAULTS.
+- align (default segment): `time` for a multimodal transcription (text.time_units).
 """
 
 from __future__ import annotations
@@ -37,16 +42,23 @@ TOP_ERRORS = 30
 
 
 def check_options(options: dict) -> list[str]:
-    return check_glossary_option(options)
+    problems = check_glossary_option(options)
+    weight = options.get("latin_weight", 1)
+    if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not 0 <= weight <= 1:
+        problems.append(f"'latin_weight' must be a number between 0 and 1, got {weight!r}")
+    return problems
 
 
 def compute(output: str, *, input_text: str = "", reference: str, options: Optional[dict] = None) -> MetricResult:
     options = options or {}
-    analysis = analyze(output, reference, input_text or "", bool(options.get("glossary", True)))
+    analysis = analyze(output, reference, input_text or "", bool(options.get("glossary", True)),
+                       align=options.get("align", "segment"))
     terms = analysis.terms
     counts = Counter(t.category for t in terms)
     errors = Counter(f"{t.gold} → {t.output or '∅'} [{t.category}]" for t in terms if t.category != "exact")
     identified = sum(counts[c] for c in IDENTIFIED)
+    latin_weight = float(options.get("latin_weight", 1))
+    credited = identified - (1 - latin_weight) * counts["latin_correct"]
     details = {
         "terms": len(terms),
         "distinct_terms": len({he_key(t.gold) for t in terms}),
@@ -55,13 +67,15 @@ def compute(output: str, *, input_text: str = "", reference: str, options: Optio
         "exact_niqqud": sum(t.niqqud_differs for t in terms),  # exact words with other vowel points
         "glossary_entries": analysis.glossary_entries,
         "segment_aligned": analysis.segment_aligned,
+        "alignment": analysis.alignment,
+        "latin_weight": latin_weight,
         "top_differences": [f"{e} (×{n})" if n > 1 else e for e, n in errors.most_common(TOP_ERRORS)],
     }
-    return MetricResult(identified / len(terms) if terms else None, details)
+    return MetricResult(credited / len(terms) if terms else None, details)
 
 
 # Report (review app): unit of the value and definition of each detail column.
-UNIT = '% of the Hebrew words of the gold identified (exact, spelling / prefix variant, right Latin transliteration)'
+UNIT = '% of the Hebrew words of the gold identified (exact, spelling / prefix variant, right Latin transliteration × latin_weight)'
 DETAIL_DOCS = {
     'wrong_word': 'Hebrew words of the gold replaced by another word (red). Unit: number of words.',
     'missing': 'Hebrew words of the gold with no counterpart in the output (red). Unit: number of words.',

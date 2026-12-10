@@ -99,7 +99,9 @@ class Campaign:
     def step(self, name: str) -> dict:
         if name not in (self.config.get("steps") or {}):
             raise NotFound(f"unknown step {name!r}")
-        return self.config["steps"][name]
+        step = self.config["steps"][name]
+        # The task is explicit, so that metric_specs adds its default metric options (stored with the scores).
+        return {**step, "task": step.get("task", name)}
 
     def step_jobs(self, name: str) -> list[Any]:
         self.step(name)

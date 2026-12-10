@@ -60,7 +60,7 @@ idea of a lesson is built over its whole length.
 | File | Role | Needed in |
 |---|---|---|
 | `meta.yaml` | Metadata: source lesson, speaker, topic, start/end in the audio, audio quality, notes | all |
-| `audio.<ext>` | (planned) Audio of the lesson, added by hand (`mp3`, `m4a`, `wav`, `ogg`, `flac`) = **input** of the transcription step. For an extract, either the extract itself or the whole lesson: only `[0, audio_end]` is used | extracts, full, when `transcription` is used |
+| `audio.<ext>` | Audio of the lesson, added by hand (`mp3`, `m4a`, `wav`, `ogg`, `flac`) = **input** of the transcription step. For an extract, either the extract itself or the whole lesson: only `[0, audio_end]` is used | extracts, full, when `transcription` is used |
 | `initial.md` | Raw transcript (ASR) = **input** of the correction step, baseline of the transcription step | extracts (and full, optional) |
 | `corrected.md` | Hand-corrected transcript = **gold** of the correction and of the transcription, and **input** of edition in `gold` mode | all |
 | `edited.md` | Reference edited version, used in A/B comparison; in full lessons, **input** of the summary in `gold` mode | all |
@@ -84,7 +84,7 @@ course: Midrash
 duration: "01:12:30"
 audio_quality: good        # good | medium | poor
 notes: "many Hebrew quotations"
-audio_end: 842.3           # optional (planned, transcription): seconds of audio used, [0, audio_end];
+audio_end: 842.3           # optional (transcription): seconds of audio used, [0, audio_end];
                            # default: end of the last segment of corrected.md + 1 s
 ```
 
@@ -131,7 +131,7 @@ the range exists.
 2. Add `meta.yaml` and `initial.md`, then `corrected.md`.
 3. Add the step-specific gold files (see table above).
 4. Add the lesson to the `dataset` of the campaign(s) and bump `dataset_version`.
-5. For the transcription step (planned): copy the lesson audio as `audio.<ext>` in the folder
+5. For the transcription step: copy the lesson audio as `audio.<ext>` in the folder
    (the extract or the whole lesson); `--check` verifies that it covers `corrected.md`.
 6. Run `python -m bench.run <config> --check` to validate the folder (missing files, format errors).
 
@@ -208,7 +208,7 @@ The steps evaluated are part of the app workflow:
 
 | Step | Dataset | Input (`gold` mode) | References | Metrics |
 |---|---|---|---|---|
-| `transcription` (planned) | extracts, full | `audio.<ext>` | `corrected.md` (baseline row: `initial.md`) | hebrew_identification (transliteration = half error), hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge), chunk_integrity |
+| `transcription` | extracts, full | `audio.<ext>` | `corrected.md` (baseline row: `initial.md`) | hebrew_identification (transliteration = half error), hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge), chunk_integrity |
 | `correction` | extracts | `initial.md` | `corrected.md` | Hebrew script: hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge); transliterated Hebrew: wer, wer_norm, wer_fold, hebrew_term_accuracy, cer; both: edit_precision_recall, overcorrection_rate |
 | `edition` | extracts | `corrected.md` | `edited_ideas.yaml`, `edited.md` | idea_coverage, faithfulness, length_ratio, hebrew_quotes_preserved, hebrew_expression_format, judge_rubric, judge_pairwise |
 | `summary` | full | `edited.md` | `summary_keypoints.yaml`, `summary.md` | keypoint_coverage, faithfulness, length_words, judge_pairwise |
@@ -257,8 +257,8 @@ glossary, so each spelling a model writes becomes an entry (see "Hebrew metrics"
 
 #### Transcription (multimodal)
 
-Status: dataset, generation, cache and cost are implemented; the metric changes (time alignment,
-`latin_weight`, chunk_integrity, baseline row) and the review app are **planned**. Plan:
+Status: dataset, generation, cache, cost and metrics are implemented; the review app (lesson view
+by audio chunk, audio player, "ASR (initial.md)" baseline row) is **planned**. Plan:
 [PLAN_transcription.md](PLAN_transcription.md).
 
 `transcription` evaluates the multimodal transcription of the app
@@ -297,21 +297,43 @@ read side by side: ASR + LLM correction vs multimodal transcription.
 - Hebrew must be written in Hebrew script (native mode, the only mode evaluated; prompts
   `prompts/transcription/*_he_*`). Metrics: the Hebrew-script metrics of `correction`
   (hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered,
-  correction_judge) plus chunk_integrity; not the transliterated ones (wer, wer_fold,
+  correction_judge) plus chunk_integrity; not the transliterated ones (wer, wer_norm, wer_fold,
   hebrew_term_accuracy, cer), nor `edit_precision_recall` / `overcorrection_rate` (they measure
-  edits of a text input).
+  edits of a text input): `--check` rejects any other metric (`score.TASK_METRICS`).
+- Default metric options of the task (`score.TASK_METRIC_DEFAULTS`, under the options written in
+  the campaign, which win; stored with the scores): `align: time` for the Hebrew metrics and the
+  judge, `latin_weight: 0.5` for hebrew_identification, `task: transcription` for the judge.
 - A right Hebrew word written in Latin script (`latin_correct`) is a **half error**: option
-  `latin_weight` of hebrew_identification (default 1 = counted right, as in `correction`; 0.5 in
-  transcription campaigns), value = (exact + spelling_variant + prefix_variant + latin_weight ×
+  `latin_weight` of hebrew_identification (default 1 = counted right, as in `correction`; 0.5 for
+  the `transcription` task), value = (exact + spelling_variant + prefix_variant + latin_weight ×
   latin_correct) / Hebrew words of the gold. hebrew_script_rate reports the compliance on its own.
 - Since the output segments are chunks, not the ASR segments of `corrected.md`, the gold segments
-  are grouped by time into the output chunks (a gold segment goes to the chunk containing its
-  middle): the per-segment analyses (Hebrew words, judge, review app) then work on chunks.
-- **chunk_integrity**: the failure modes of a multimodal model are per chunk (chunk skipped or
-  answered `NONE` while the gold has speech, text summarized or translated, repetition loop,
-  invented text). Per chunk: share of the gold words deleted and share of the output words
-  inserted; value = share of the chunks under both thresholds (`max_deleted`, `max_inserted`,
-  default 0.3); details list the failing chunks with their time range.
+  are grouped by time into the output chunks (option `align: time`, `metrics/text.time_units`: a
+  gold segment goes to the chunk containing its middle; gold segments outside every chunk, i.e. a
+  chunk answered `NONE` or not transcribed, form their own units with an empty output): the
+  per-unit analyses (Hebrew words, French words, judge) then work on chunks. Detail `alignment`:
+  `segment`, `time` or `null` (whole text, when the output is not a transcript). A gold segment
+  straddling a chunk boundary goes whole to one side, which costs a few word errors at that
+  boundary; on the 3 `-MMO` lessons the gold segments last ~2 s and 1–7 per lesson straddle a
+  planned chunk boundary.
+- **chunk_integrity** (`metrics/chunk_integrity.py`): the failure modes of a multimodal model are
+  per chunk (chunk skipped or answered `NONE` while the gold has speech, text summarized or
+  translated, repetition loop, invented text), and the word rates dilute them over the lesson. Per
+  unit (same time units), the words are aligned (Hebrew without points nor inner vowel letters,
+  Latin folded) and a word is matched when kept as is: `lost` = gold words not matched / gold
+  words, `extra` = output words not matched / output words. A unit fails for `no_output`,
+  `no_gold` (text where the gold has none), `lost` > `max_lost`, `extra` > `max_extra` (default
+  0.3 each; both together: rewritten or translated) or `loop` (an n-gram, n ≤ 10, repeated at
+  least `loop_repeats` = 3 times in a row over at least `loop_min_words` = 12 words, more than in
+  the gold). Value = share of the units without failure (units under `min_words` = 5 words on both
+  sides not counted); details: `failing`, a count per cause, `lost_words` / `extra_words` over the
+  whole text, and `failing_units` (time range, word counts, ratios, causes, the loop).
+- correction_judge: the discrepancies are grouped by audio chunk (block `### Audio chunk [25s -
+  1m 20s]` with the gold segments of the chunk, the output of the chunk, `context_segments` gold
+  segments before and after); the prompt says the text was transcribed by a multimodal model from
+  the audio, and there is no raw transcription. Option `asr_context` (default false, so as not to
+  bias the judge towards the ASR): show the ASR transcript (`initial.md`) of the same time span
+  as a hint; `initial.md` then enters the judgment signature.
 - Grey baseline row: "ASR (initial.md)", the raw transcript scored with the same metrics.
 - `pipeline` mode: `edition` can start from it with `from_step: transcription`, for the
   end-to-end audio → edited version evaluation (and, on full lessons, `summary` after it).
@@ -356,8 +378,8 @@ correction_chunked:
 
 ### Input source
 
-- `raw`: the step starts from `initial.md` (correction), or from `audio.<ext>` (transcription,
-  planned).
+- `raw`: the step starts from `initial.md` (correction), or from `audio.<ext>` (transcription:
+  always `raw`).
 - `gold` (default): the step starts from the hand-corrected `corrected.md`. Each step is then
   evaluated **independently**, without errors propagating from the previous step.
 - `pipeline`: the step starts from the output of the previous step of the campaign, or of the
@@ -460,8 +482,8 @@ sh, `ʿ` `ʾ` `‘` removed).
   script), `latin_uncorrected` (Latin word left as in `initial.md`: `Amalek`, `Amara`),
   `wrong_word`, `missing`. Counterparts are found in the word alignment of the segment (a block of
   differences is searched for the best counterpart; a French word of the sentence is never one).
-  Value = (exact + spelling_variant + prefix_variant + latin_correct) / Hebrew words of the gold
-  (planned: option `latin_weight`, weight of `latin_correct`, default 1; 0.5 for transcription).
+  Value = (exact + spelling_variant + prefix_variant + latin_weight × latin_correct) / Hebrew
+  words of the gold (option `latin_weight`, 0–1, default 1; 0.5 for the `transcription` task).
   Details: count per category, `top_differences` (`הַשֵּׁם → ה' [spelling_variant] (×6)`). Replaces
   hebrew_term_accuracy.
 - **hebrew_script_rate** (A) – share of the gold Hebrew words (with a counterpart) written in
@@ -483,6 +505,9 @@ sh, `ʿ` `ʾ` `‘` removed).
   wer_fold (Hebrew without points), and a Latin word facing a Hebrew word with the same consonants
   is not an error. Mirrors the frontend `renderHebrewTerms` (supplementary forms in parentheses are
   not rendered).
+- Option `align` of these metrics and of correction_judge: `segment` (default; by segment when the
+  output keeps the segments of `corrected.md`, else the whole text) or `time` (by audio chunk, see
+  [Transcription](#transcription-multimodal); the default for the `transcription` task).
 - These metrics read the Hebrew glossary of the app DB at scoring time (option `glossary: false` to
   do without): rescore after adding glossary entries. `glossary_entries` (and, for wer_rendered,
   `glossary_matches_gold` / `glossary_matches_output`) are stored in the details.
@@ -574,7 +599,9 @@ output, a model from a different family than the candidates when possible.
   context); `gold_suspects` (listed in `gold_suspect_list`: the gold review queue). Details also
   hold every verdict (most severe first). A new judgment is made when the output, corrected.md or
   a judge option changes (not when the app glossary changes). Options: `context_segments`,
-  `batch_size`, and `glossary`, `case_sensitive`, `one_letter_variants` as wer_french.
+  `batch_size`, and `glossary`, `case_sensitive`, `one_letter_variants`, `align` as wer_french;
+  for a multimodal transcription `task: transcription` (set by default) and `asr_context` (see
+  [Transcription](#transcription-multimodal)).
 - **keypoint_coverage** (summary) – same principle with `summary_keypoints.yaml`.
 - **faithfulness** (edition, summary) – checks that what is written comes from the lesson:
   1. the judge splits the output into atomic claims (always the same judge model, so that all
