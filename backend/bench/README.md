@@ -3,7 +3,7 @@
 ## Context
 
 Several steps of the lesson workflow rely on LLMs: transcription with a multimodal model (audio →
-text, *planned*, see [Transcription](#transcription-multimodal-planned)), transcript correction,
+text, see [Transcription](#transcription-multimodal)), transcript correction,
 edited version and summary.
 The "right" output is partly subjective and LLM calls are non-deterministic, so choosing a model or
 a prompt by eye is unreliable. This bench runs these steps **locally** (never on Render) on a fixed
@@ -228,6 +228,8 @@ def correction(text: str, *, item: LessonItem, provider: str, model: str, prompt
 - `params` = model params of the campaign + step-specific params; unknown keys are rejected.
 - `timeout` applies to each LLM call.
 - `cost_usd` is `None` when the provider does not report it (the runner computes it from `configs/pricing.yaml`).
+- Optional `audio_tokens_in`: the audio part of `tokens_in` (audio steps), priced at the audio price.
+- Audio steps (`transcription`) get an empty `text`: their input is the audio file of `item`.
 - `meta` holds step diagnostics stored with the generation.
 - An adapter raises `StepError` when the generation must be recorded as failed (LLM error, timeout,
   truncated output). App functions often fall back to their input on error; the adapters wrap the
@@ -253,9 +255,11 @@ merged (they must stay aligned with the gold); the merge only gives each express
 cache key: a cached generation is not extracted again. Warning: the Hebrew metrics read this
 glossary, so each spelling a model writes becomes an entry (see "Hebrew metrics").
 
-#### Transcription (multimodal, planned)
+#### Transcription (multimodal)
 
-Implementation plan: [PLAN_transcription.md](PLAN_transcription.md).
+Status: dataset, generation, cache and cost are implemented; the metric changes (time alignment,
+`latin_weight`, chunk_integrity, baseline row) and the review app are **planned**. Plan:
+[PLAN_transcription.md](PLAN_transcription.md).
 
 `transcription` evaluates the multimodal transcription of the app
 (`services.multimodal_transcribe`, Preferences > Transcription, mode `multimodal`): the model
@@ -264,22 +268,32 @@ step follows** (`skip_correction`: the bench does not evaluate a correction of i
 therefore compared with the same gold as `correction` (`corrected.md`), and the two steps can be
 read side by side: ASR + LLM correction vs multimodal transcription.
 
-- Input: the `audio.<ext>` file of the lesson folder (input source `raw`, the only one allowed),
-  extracts and full lessons. Only `[0, audio_end]` is used (`meta.yaml`, default: end of the last
+- Input: the `audio.<ext>` file of the lesson folder, extracts and full lessons (lessons without
+  audio are skipped). Input source `raw`, the default of this step whatever the campaign default;
+  another value is an error. Only `[0, audio_end]` is used (`meta.yaml`, default: end of the last
   segment of `corrected.md` + 1 s): when the file is longer (whole lesson in an extract folder),
   it is cut with ffmpeg and the cut is cached in `results/audio/`. The cache key uses the hash
-  of the audio file and `audio_end` instead of the input text.
+  of the audio file and `audio_end` (`audio:<sha256>:<audio_end>`) instead of the hash of the
+  input text; the text input given to the metrics is empty.
 - It runs the app code on the file: silence detection and cut into chunks of 20–80 s (target
   60 s, ffmpeg), one LLM call per chunk with the prompt + the fixed output instructions of the
   app, then the legacy glossary rules. Output = one segment per chunk with speech,
   `- [start - end] text`. Unlike the app, Hebrew segments are not merged (`merge_hebrew_segments`):
   the chunk boundaries are kept for the alignment with the gold.
-- Providers: `openai` and `openrouter` only (audio input), as the app.
+- Providers: `openai` and `openrouter` only (audio input), as the app; `--check` rejects the
+  others, and also reports a missing ffmpeg.
 - Step params: `min_chunk_s`, `target_chunk_s`, `max_chunk_s` (defaults of the app: 20 / 60 /
   80), `max_concurrency` (default 10), `glossary` (default `true`), `extract_glossary` (default
   `false`, cache-neutral, as `correction`). `max_tokens` defaults to 8000 per chunk, as the app.
-- `meta`: audio duration, silences, chunks, hard cuts, chunks without speech, LLM calls, glossary
+  The retries inside the app function are disabled: one failed chunk fails the generation, which
+  the bench retries whole (`max_retries`). A truncated chunk is not retried; a lesson where every
+  chunk answered `NONE` is a failure.
+- `meta`: audio duration, silences, chunks, hard cuts, chunks without speech, segments, LLM calls,
+  audio file / cut / `audio_end`, `audio_tokens_in`, `cost_reported_by_provider`, glossary
   replacements.
+- Cost: the cost reported by OpenRouter (`usage.cost`) when every chunk call reports one, else
+  the tokens at the prices of `configs/pricing.yaml`, the audio tokens
+  (`usage_metadata.input_token_details.audio`) at `audio_price` (see [Budget](#budget)).
 - Hebrew must be written in Hebrew script (native mode, the only mode evaluated; prompts
   `prompts/transcription/*_he_*`). Metrics: the Hebrew-script metrics of `correction`
   (hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered,
@@ -301,6 +315,7 @@ read side by side: ASR + LLM correction vs multimodal transcription.
 - Grey baseline row: "ASR (initial.md)", the raw transcript scored with the same metrics.
 - `pipeline` mode: `edition` can start from it with `from_step: transcription`, for the
   end-to-end audio → edited version evaluation (and, on full lessons, `summary` after it).
+  `correction` cannot (`--check` error): a multimodal transcription is not corrected.
 
 Caveat: `corrected.md` was made by correcting the ASR transcript. Words the ASR dropped may be
 missing from the gold, and the model is then penalized for hearing them: check the
@@ -763,11 +778,20 @@ lists them). Flex calls are cheaper but can be slower or refused when capacity i
 retried like any error): raise `timeout_s` if needed. Flex does not change the cache key, so cached
 generations are reused; the generations record `use_flex: true` in their params.
 
-Audio input (transcription step, planned) is priced separately: optional `audio_price` (USD per
-million audio input tokens, defaults to the input price) and `audio_tokens_per_second` (used
-for the estimate, default 32), e.g. `audio_price: 40`, `audio_tokens_per_second: 10`. The actual
-cost comes from the provider when it reports it (OpenRouter), else from the audio / text token
-counts of the response.
+Audio input (transcription step) is priced separately: optional `audio_price` (USD per million
+audio input tokens, defaults to the input price; multiplied by the `flex` ratio with `--flex`)
+and `audio_tokens_per_second` (used for the estimate, default 32), e.g.
+
+```yaml
+- id: google/gemini-3.8-flash
+  price: [0.75, 3.75]
+  audio_price: 1.0
+  audio_tokens_per_second: 32
+```
+
+The estimate counts `audio_end` seconds × `audio_tokens_per_second` audio tokens per call (the
+plan prints them, included in "tokens in"). The actual cost comes from the provider when it
+reports it (OpenRouter `usage.cost`), else from the audio / text token counts of the response.
 
 A model is priced by the entry with its id and provider, else by the entry with its id and no
 provider. `--check` reports an error for a model used by a step without a price, and a warning

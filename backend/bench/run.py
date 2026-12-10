@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import json
 import logging
+import math
 import subprocess
 import sys
 import time
@@ -25,16 +26,17 @@ from typing import Any, Callable, Optional
 
 import yaml
 
-from bench.audio import validate_audio
+from bench.audio import AudioError, audio_input_key, ffmpeg, validate_audio
 from bench.dataset import (
-    BENCH_DIR, TASK_DATASETS, Issue, LessonItem, describe, format_transcript, load_dataset, needs_audio,
+    AUDIO_TASKS, BENCH_DIR, TASK_DATASETS, Issue, LessonItem, describe, format_transcript, load_dataset,
+    needs_audio,
 )
 from bench.db import BenchDB
 from bench.judge import (JudgeModel, JudgeSummary, calls_needed, is_judge_metric, plan_judge, print_judge_plan,
                          rescore_judged, run_judge)
 from bench.metrics import get_metric_module
 from bench.score import metric_specs, reference_text, score_jobs
-from bench.steps import CACHE_NEUTRAL_PARAMS, PROVIDERS
+from bench.steps import AUDIO_PROVIDERS, CACHE_NEUTRAL_PARAMS, PROVIDERS
 
 INPUT_SOURCES = ("raw", "gold", "pipeline")
 PRICING_PATH = BENCH_DIR / "configs" / "pricing.yaml"
@@ -74,20 +76,35 @@ def parse_price(price: Any) -> Optional[tuple[float, float]]:
     return values if min(values) >= 0 else None
 
 
-def compute_cost(price: tuple[float, float], tokens_in: int, tokens_out: int) -> float:
-    return (tokens_in * price[0] + tokens_out * price[1]) / 1_000_000
+def compute_cost(price: tuple[float, float], tokens_in: int, tokens_out: int, audio_tokens_in: int = 0,
+                 audio_price: Optional[float] = None) -> float:
+    """USD cost. `audio_tokens_in` is the audio part of `tokens_in`, at `audio_price` (USD per
+    million tokens, default: the input price)."""
+    audio_tokens_in = min(max(audio_tokens_in, 0), tokens_in)
+    audio_rate = price[0] if audio_price is None else audio_price
+    return ((tokens_in - audio_tokens_in) * price[0] + audio_tokens_in * audio_rate
+            + tokens_out * price[1]) / 1_000_000
+
+
+# Audio tokens per second of audio, for the estimate when pricing.yaml gives none (Gemini: 32).
+DEFAULT_AUDIO_TOKENS_PER_SECOND = 32.0
 
 
 @dataclass
 class Pricing:
     """Prices of configs/pricing.yaml, shared by all campaigns: a list of
-    `{id, price: [input, output], provider (optional), flex (optional)}` in USD per million tokens;
-    `flex` = ratio of the flex price to the standard price (e.g. 0.5), when the model has a flex tier."""
+    `{id, price: [input, output], provider (optional), flex (optional), audio_price (optional),
+    audio_tokens_per_second (optional)}` in USD per million tokens;
+    `flex` = ratio of the flex price to the standard price (e.g. 0.5), when the model has a flex tier;
+    `audio_price` = price of the audio input tokens (default: the input price);
+    `audio_tokens_per_second` = audio tokens per second of audio, for the estimate (default 32)."""
 
     path: Path
     prices: dict[tuple[str, Optional[str]], tuple[float, float]]
     issues: list[Issue]
     flex_ratios: dict[tuple[str, Optional[str]], float] = field(default_factory=dict)
+    audio_prices: dict[tuple[str, Optional[str]], float] = field(default_factory=dict)
+    audio_rates: dict[tuple[str, Optional[str]], float] = field(default_factory=dict)
 
     def _key(self, table: dict, model_id: str, provider: Optional[str]) -> Optional[tuple]:
         """Entry with this id and provider, else the entry with this id and no provider."""
@@ -112,6 +129,23 @@ class Pricing:
         price = self.prices[key]
         ratio = self.flex_ratios.get(key) if flex else None
         return (price[0] * ratio, price[1] * ratio) if ratio else price
+
+    def audio_price(self, model_id: str, provider: Optional[str], flex: bool = False) -> Optional[float]:
+        """Price of the audio input tokens; None = the input price (compute_cost default)."""
+        key = self._key(self.prices, model_id, provider)
+        if key is None or key not in self.audio_prices:
+            return None
+        ratio = self.flex_ratios.get(key) if flex else None
+        return self.audio_prices[key] * (ratio or 1.0)
+
+    def audio_tokens_per_second(self, model_id: str, provider: Optional[str]) -> float:
+        key = self._key(self.prices, model_id, provider)
+        return self.audio_rates.get(key, DEFAULT_AUDIO_TOKENS_PER_SECOND) if key else DEFAULT_AUDIO_TOKENS_PER_SECOND
+
+
+def _positive_number(value: Any, allow_zero: bool = False) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and (value >= 0 if allow_zero else value > 0))
 
 
 def load_pricing(path: Path = PRICING_PATH) -> Pricing:
@@ -145,6 +179,20 @@ def load_pricing(path: Path = PRICING_PATH) -> Pricing:
                 pricing.issues.append(Issue("error", f"{name}: {model_id!r}: flex must be a ratio in ]0, 1], got {flex!r}"))
             else:
                 pricing.flex_ratios[key] = float(flex)
+        audio_price = entry.get("audio_price")
+        if audio_price is not None:
+            if _positive_number(audio_price, allow_zero=True):
+                pricing.audio_prices[key] = float(audio_price)
+            else:
+                pricing.issues.append(Issue("error", f"{name}: {model_id!r}: audio_price must be a number >= 0 "
+                                                     f"(USD per million audio tokens), got {audio_price!r}"))
+        audio_rate = entry.get("audio_tokens_per_second")
+        if audio_rate is not None:
+            if _positive_number(audio_rate):
+                pricing.audio_rates[key] = float(audio_rate)
+            else:
+                pricing.issues.append(Issue("error", f"{name}: {model_id!r}: audio_tokens_per_second must be "
+                                                     f"a positive number, got {audio_rate!r}"))
     return pricing
 
 
@@ -157,6 +205,14 @@ def setting(config: dict, step: dict, key: str) -> Any:
 
 def step_task(name: str, step: dict) -> str:
     return step.get("task", name)
+
+
+def input_source(config: dict, name: str, step: dict) -> Any:
+    """Input source of a step. An audio step (transcription) reads the audio file of the lesson:
+    `raw`, whatever the campaign default (validate_config rejects another explicit value)."""
+    if step_task(name, step) in AUDIO_TASKS:
+        return step.get("input_source", "raw")
+    return setting(config, step, "input_source")
 
 
 def function_spec(name: str, step: dict) -> str:
@@ -249,6 +305,7 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
     for name in selected or []:
         if name not in steps:
             error(f"unknown step {name!r} (defined: {', '.join(steps)})")
+    needs_ffmpeg = False
 
     for name, step in steps.items():
         if selected and name not in selected:
@@ -288,13 +345,28 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
                 if alias not in models:
                     error(f"{prefix}: unknown model alias {alias!r} (defined: {', '.join(models)})")
 
-        source = setting(config, step, "input_source")
+        source = input_source(config, name, step)
         if source not in INPUT_SOURCES:
             error(f"{prefix}: input_source must be one of {list(INPUT_SOURCES)}, got {source!r}")
+        elif task in AUDIO_TASKS and source != "raw":
+            error(f"{prefix}: the input of {task!r} is the audio file of the lesson: input_source must be "
+                  f"'raw' (or left out), got {source!r}")
         elif source == "pipeline":
             prev = previous_step(config, name)
             if prev is None or prev not in steps:
                 error(f"{prefix}: input_source 'pipeline' needs a previous step (or a valid 'from_step')")
+            elif (task == "correction" and isinstance(steps[prev], dict)
+                  and step_task(prev, steps[prev]) in AUDIO_TASKS):
+                error(f"{prefix}: a multimodal transcription is not corrected (skip_correction): "
+                      f"'correction' cannot take its input from {prev!r}")
+
+        if task in AUDIO_TASKS:
+            for alias in step_models if isinstance(step_models, list) else []:
+                provider = (models.get(alias) or {}).get("provider") if isinstance(models.get(alias), dict) else None
+                if isinstance(provider, str) and provider.lower() not in AUDIO_PROVIDERS:
+                    error(f"{prefix}: model {alias!r}: provider {provider!r} does not accept audio input "
+                          f"(use {', '.join(sorted(AUDIO_PROVIDERS))})")
+            needs_ffmpeg = True
 
         repeats = setting(config, step, "repeats")
         if not isinstance(repeats, int) or repeats < 1:
@@ -315,6 +387,12 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
             rubric = options.get("rubric")
             if rubric and not (BENCH_DIR / str(rubric)).is_file():
                 warn(f"{prefix}: metric {metric}: rubric file not found: {rubric}")
+
+    if needs_ffmpeg:
+        try:
+            ffmpeg()
+        except AudioError as exc:
+            error(f"audio steps need ffmpeg: {exc}")
 
     max_usd = (config.get("budget") or {}).get("max_usd")
     if max_usd is None:
@@ -372,9 +450,15 @@ class Job:
     timeout: float
     max_retries: int
     input_text: Optional[str] = None  # None until resolved (pipeline input not generated yet)
+    # Identity of a non-text input (audio steps: content + span of the audio file), used instead
+    # of the hash of input_text, which is then "" (the metrics get no text input).
+    input_key: Optional[str] = None
     input_generation_id: Optional[int] = None
-    est_tokens_in: int = 0
+    est_tokens_in: int = 0  # text tokens
     est_tokens_out: int = 0
+    est_audio_tokens: int = 0  # audio input tokens (audio steps)
+    audio_price: Optional[float] = None  # USD per million audio tokens, None = input price
+    audio_tokens_per_second: float = DEFAULT_AUDIO_TOKENS_PER_SECOND
     cached_id: Optional[int] = None
     flex: bool = False  # OpenRouter flex tier (--flex); not part of the cache key
 
@@ -385,7 +469,14 @@ class Job:
 
     @property
     def est_cost(self) -> float:
-        return compute_cost(self.price, self.est_tokens_in, self.est_tokens_out)
+        return compute_cost(self.price, self.est_tokens_in + self.est_audio_tokens, self.est_tokens_out,
+                            self.est_audio_tokens, self.audio_price)
+
+    @property
+    def input_sha(self) -> str:
+        """Identity of the input: the audio key, or the hash of the input text."""
+        assert self.input_text is not None, "input not resolved"
+        return self.input_key or sha256(self.input_text)
 
     @property
     def prompt_name(self) -> str:
@@ -393,7 +484,6 @@ class Job:
 
     @property
     def cache_key(self) -> str:
-        assert self.input_text is not None, "input not resolved"
         payload = {
             "lesson": self.item.id,
             "step": self.step,
@@ -403,7 +493,7 @@ class Job:
             "model": self.model_id,
             "params": {k: v for k, v in self.params.items() if k not in CACHE_NEUTRAL_PARAMS},
             "prompt": sha256(self.prompt),
-            "input": sha256(self.input_text),
+            "input": self.input_sha,
             "repeat": self.repeat,
         }
         return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False))
@@ -444,10 +534,12 @@ class Planner:
             model_id=model["id"],
             params={**(model.get("params") or {}), **(step.get("params") or {})},
             price=self.pricing.price(model["id"], model.get("provider"), flex=flex),
+            audio_price=self.pricing.audio_price(model["id"], model.get("provider"), flex=flex),
+            audio_tokens_per_second=self.pricing.audio_tokens_per_second(model["id"], model.get("provider")),
             flex=flex,
             prompt_path=str(prompt_path),
             prompt=self.prompt_text(str(prompt_path)),
-            input_source=setting(self.config, step, "input_source"),
+            input_source=input_source(self.config, step_name, step),
             repeat=repeat,
             timeout=float(setting(self.config, step, "timeout_s")),
             max_retries=int(setting(self.config, step, "max_retries")),
@@ -455,13 +547,18 @@ class Planner:
 
     def jobs_for_step(self, step_name: str, limit: Optional[int], models: Optional[list[str]]) -> tuple[list[Job], list[str]]:
         step = self.config["steps"][step_name]
-        kinds = TASK_DATASETS[step_task(step_name, step)]
+        task = step_task(step_name, step)
+        kinds = TASK_DATASETS[task]
         lessons = [i for i in self.items if i.kind in kinds][:limit]
         aliases = [a for a in step["models"] if not models or a in models]
         repeats = int(setting(self.config, step, "repeats"))
         jobs, skipped = [], []
         for item in lessons:
-            if setting(self.config, step, "input_source") == "raw" and item.initial is None:
+            if task in AUDIO_TASKS:
+                if item.audio_path is None or item.audio_end is None:
+                    skipped.append(f"{step_name} | {item.id}: no audio file")
+                    continue
+            elif input_source(self.config, step_name, step) == "raw" and item.initial is None:
                 skipped.append(f"{step_name} | {item.id}: no initial.md for input_source 'raw'")
                 continue
             for prompt_path in step["prompts"]:
@@ -473,6 +570,10 @@ class Planner:
     def resolve_input(self, job: Job) -> bool:
         """Set job.input_text. False if it depends on a generation that does not exist yet."""
         if job.input_text is not None:
+            return True
+        if job.task in AUDIO_TASKS:  # input = audio file: identity in input_key, no text input
+            job.input_key = audio_input_key(job.item)
+            job.input_text = ""
             return True
         if job.input_source == "raw":
             job.input_text = format_transcript(job.item.initial or [])
@@ -498,6 +599,12 @@ class Planner:
         text = job.input_text if job.input_text is not None else gold_input(job.task, job.item)
         module = sys.modules[job.func.__module__]
         estimator = getattr(module, f"estimate_{job.func.__name__}", None)
+        if job.task in AUDIO_TASKS:
+            # Audio tokens: seconds of audio used x the model rate of pricing.yaml.
+            job.est_audio_tokens = math.ceil(float(job.item.audio_end or 0) * job.audio_tokens_per_second)
+            if estimator is not None:
+                job.est_tokens_in, job.est_tokens_out = estimator(text, job.prompt, job.params, item=job.item)
+            return
         if estimator is None:
             from bench.steps import estimate_tokens as estimator
         job.est_tokens_in, job.est_tokens_out = estimator(text, job.prompt, job.params)
@@ -547,7 +654,8 @@ def print_plan(jobs: list[Job], max_usd: Optional[float], flex: bool = False) ->
         todo = [j for j in group if j.cached_id is None]
         cost = sum(j.est_cost for j in todo)
         total += cost
-        tokens = f"{sum(j.est_tokens_in for j in todo):,}/{sum(j.est_tokens_out for j in todo):,}"
+        tokens = (f"{sum(j.est_tokens_in + j.est_audio_tokens for j in todo):,}/"
+                  f"{sum(j.est_tokens_out for j in todo):,}")
         n_lessons, n_repeats = len({j.item.id for j in group}), len({j.repeat for j in group})
         mark = ""
         if any(j.input_text is None for j in todo):
@@ -561,6 +669,12 @@ def print_plan(jobs: list[Job], max_usd: Optional[float], flex: bool = False) ->
     if pending_pipeline:
         print("* pipeline input not generated yet: estimated from corrected.md")
     print("Estimates use ~3.5 characters/token and do not include reasoning tokens.")
+    audio_jobs = [j for j in jobs if j.est_audio_tokens and j.cached_id is None]
+    if audio_jobs:
+        rates = sorted({f"{j.model_alias} {j.audio_tokens_per_second:g}" for j in audio_jobs})
+        print(f"Audio: tokens in include {sum(j.est_audio_tokens for j in audio_jobs):,} audio tokens "
+              f"(tokens/s of audio: {', '.join(rates)}; set audio_tokens_per_second / audio_price in "
+              "configs/pricing.yaml). OpenRouter reports the actual cost.")
     print_flex(flex, {j.model_alias: j.flex for j in jobs})
     return total
 
@@ -583,10 +697,14 @@ class Outcome:
 
 def execute(job: Job) -> Outcome:
     """Run one job with retries. Runs in a worker thread: no DB access here."""
-    tokens_in = tokens_out = 0
+    tokens_in = tokens_out = audio_tokens_in = 0
     error = None
     attempts = 0
     started = time.perf_counter()
+
+    def cost_of_tokens() -> float:
+        return compute_cost(job.price, tokens_in, tokens_out, audio_tokens_in, job.audio_price)
+
     for attempt in range(job.max_retries + 1):
         attempts += 1
         call_started = time.perf_counter()
@@ -599,21 +717,27 @@ def execute(job: Job) -> Outcome:
                 raise TypeError(f"{job.function} must return a dict with 'output', got {type(result).__name__}")
             tokens_in += int(result.get("tokens_in") or 0)
             tokens_out += int(result.get("tokens_out") or 0)
-            if result.get("cost_usd") is not None:
-                cost = float(result["cost_usd"])
-            else:
-                cost = compute_cost(job.price, tokens_in, tokens_out)
+            audio_tokens_in += int(result.get("audio_tokens_in") or 0)
+            # A cost reported by the provider covers this successful attempt only.
+            cost = float(result["cost_usd"]) if result.get("cost_usd") is not None else None
+            if cost is not None and attempts > 1:
+                failed_in = tokens_in - int(result.get("tokens_in") or 0)
+                failed_out = tokens_out - int(result.get("tokens_out") or 0)
+                failed_audio = audio_tokens_in - int(result.get("audio_tokens_in") or 0)
+                cost += compute_cost(job.price, failed_in, failed_out, failed_audio, job.audio_price)
+            if cost is None:
+                cost = cost_of_tokens()
             return Outcome(result, None, attempts, time.perf_counter() - call_started, tokens_in, tokens_out, cost)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             tokens_in += int(getattr(exc, "tokens_in", 0) or 0)
             tokens_out += int(getattr(exc, "tokens_out", 0) or 0)
+            audio_tokens_in += int(getattr(exc, "audio_tokens_in", 0) or 0)
             if not getattr(exc, "retryable", True) or attempt == job.max_retries:
                 break
             logger.warning("%s: attempt %d failed (%s), retrying", job.label(), attempts, error)
             time.sleep(RETRY_DELAY_S * 2**attempt)
-    cost = compute_cost(job.price, tokens_in, tokens_out)
-    return Outcome(None, error, attempts, time.perf_counter() - started, tokens_in, tokens_out, cost)
+    return Outcome(None, error, attempts, time.perf_counter() - started, tokens_in, tokens_out, cost_of_tokens())
 
 
 def generation_record(job: Job, outcome: Outcome) -> dict:
@@ -637,7 +761,7 @@ def generation_record(job: Job, outcome: Outcome) -> dict:
         "prompt_path": job.prompt_path,
         "prompt_sha": sha256(job.prompt),
         "input_source": job.input_source,
-        "input_sha": sha256(job.input_text),
+        "input_sha": job.input_sha,
         "input_generation_id": job.input_generation_id,
         "repeat_index": job.repeat,
         "output": output,

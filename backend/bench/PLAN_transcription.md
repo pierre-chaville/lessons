@@ -3,7 +3,7 @@
 Goal: compare multimodal models and transcription prompts on the audio of the bench lessons,
 against the same gold as the correction (`corrected.md`), and against the current chain
 ASR (Deepgram, `initial.md`) + LLM correction. The target behaviour is described in the README
-([Transcription](README.md#transcription-multimodal-planned)); this file lists the work.
+([Transcription](README.md#transcription-multimodal)); this file lists the work.
 
 ## Decisions
 
@@ -82,36 +82,47 @@ So that the bench runs the same code as the app (rule of `steps.py`), without th
    ffmpeg on generated tones).
 5. Fixed on the way: `elements` of `edited_ideas.yaml` was reported as an unknown key.
 
-## Phase 2 – Runner and adapter
+## Phase 2 – Runner and adapter (done)
 
 1. `steps.py`:
    - `transcription(text, *, item, provider, model, prompt, params, timeout)`: `text` is
-     ignored, the input is the (cut) audio of the item. Builds the LLM like the other adapters
-     (`_build_llm`, default `max_tokens` 8000), wraps it to count tokens (text and audio) and
-     detect errors, calls `transcribe_audio_file` in a temporary directory, applies the legacy
-     glossary (`glossary` param), `extract_glossary` as in `correction` (without merging the
-     segments). Returns the transcript formatted with `dataset.format_transcript`.
-   - Param validation: `{min_chunk_s, target_chunk_s, max_chunk_s, max_concurrency, glossary, extract_glossary}`
-     (min ≤ target ≤ max).
-   - `estimate_transcription`: audio duration × `audio_tokens_per_second` + prompt tokens ×
-     number of chunks (≈ duration / 60); output ≈ characters of `corrected.md` / 3.5.
-   - `VERSIONS["transcription"] = "1"`.
-   - `ChunkOutputTruncatedError` → non-retryable `StepError`.
+     ignored (empty), the input is `bench.audio.prepare_audio(item)` (source or cut). Builds the
+     LLM with `_build_llm` (default `max_tokens` = the app's `CHUNK_MAX_TOKENS`), wraps it in
+     `RecordingLLM`, calls `transcribe_audio_file` (`max_retries=1`) in a temporary directory,
+     applies the legacy glossary (`glossary`), `extract_glossary` as in `correction` (segments not
+     merged). Segment times rounded to whole seconds (`format_transcript`).
+   - Failures: provider other than openai / openrouter, unknown params, inconsistent chunk
+     lengths, missing / short audio, truncated chunk, ffmpeg error → non-retryable `StepError`;
+     a failed chunk call → retryable, with the tokens already used; every chunk `NONE` →
+     retryable failure.
+   - `RecordingLLM` also records the audio tokens (`usage_metadata.input_token_details.audio`,
+     checked on langchain-openai 1.8.5) and the OpenRouter cost (`response_metadata.token_usage.cost`):
+     `cost_usd` = that cost when every answered call reported one, else None.
+     `StepError` carries `audio_tokens_in`.
+   - `estimate_transcription(text, prompt, params, *, item)`: text part only, prompt + output
+     instructions × chunks (`audio_end` / target), output ≈ `corrected.md` (or 3.5 tokens/s).
+   - `VERSIONS["transcription"] = 1`; contract: optional `audio_tokens_in` in the result.
 2. `run.py`:
-   - input of task `transcription`: only `raw` = audio; `--check` rejects `gold` / `pipeline`;
-   - cache key: audio sha256 + `audio_end` in place of the hash of the input text;
-   - `--check`: provider `openai` or `openrouter` only for this task; ffmpeg available
-     (`ffmpeg_executable()`);
-   - `pipeline`: `edition` accepts `from_step: transcription` (the output is already in
-     transcript format: check `_parse_input_transcript` and the word groups of edition with
-     60 s segments). `--check` rejects `correction` with `from_step: transcription` (not evaluated).
-3. Pricing (`configs/pricing.yaml` + `run.load_pricing` / `compute_cost`): optional
-   `audio_price` and `audio_tokens_per_second`; cost = text tokens × input price + audio tokens ×
-   audio price + output; the OpenRouter cost wins when reported. Read the audio tokens from
-   `usage_metadata.input_token_details.audio` (LangChain): check what OpenAI and OpenRouter
-   actually return before relying on it.
-4. Tests: plan / cache key (same audio + same params = cache hit, audio or `audio_end` changed =
-   new call), config validation, estimate, adapter with a mocked LLM (no network).
+   - `input_source(config, name, step)`: `raw` by default for an audio task, whatever the campaign
+     default; `--check` rejects another value;
+   - `Job.input_key` = `bench.audio.audio_input_key(item)` (`audio:<sha256>:<audio_end>`, hash
+     cached per file size / mtime), used instead of the hash of `input_text` (cache key and
+     `input_sha`), `input_text = ""` (no text input for the metrics: see phase 3). Text steps keep
+     exactly the same cache keys;
+   - lessons without audio are skipped (listed in the plan);
+   - `--check`: provider `openai` / `openrouter` for audio steps, ffmpeg available, `correction`
+     cannot take its input from a transcription step; `edition` can (`from_step: transcription`);
+   - estimate: audio tokens = `audio_end` × `audio_tokens_per_second`, shown in the plan.
+3. Pricing: `audio_price` (× flex ratio with `--flex`) and `audio_tokens_per_second` (default
+   32) in `configs/pricing.yaml`; `compute_cost(price, tokens_in, tokens_out, audio_tokens_in,
+   audio_price)`; `execute` uses the reported cost, plus the failed attempts priced from their
+   tokens.
+4. Tests (`bench/tests/test_transcription_step.py`): adapter on real ffmpeg audio with a fake LLM
+   (segments, tokens, reported cost, chunk params, failures), estimate, audio pricing, planning
+   (input key, estimate, skip), cache key on content and span, pipeline edition, config
+   validation, execution cost.
+5. Checked on the 3 `*-MMO` lessons: `--check` OK, `--dry-run` 6 calls (2 repeats) estimated
+   $0.18 with gemini-3.8-flash (no `audio_price` in pricing.yaml yet: audio at the input price).
 
 ## Phase 3 – Metrics
 

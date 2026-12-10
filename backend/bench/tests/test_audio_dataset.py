@@ -155,16 +155,18 @@ def test_whole_lesson_is_cut_and_cached(tmp_path: Path) -> None:
 def test_cache_key_follows_content_and_span(tmp_path: Path) -> None:
     item = lesson_with_tone(tmp_path, 40)
     cache = tmp_path / "cache"
-    base = audio.prepare_audio(item, cache)
+    base, base_key = audio.prepare_audio(item, cache), audio.audio_input_key(item)
+    assert audio.audio_input_key(item) == base_key  # stable
 
     item.audio_end = 20.0
     longer = audio.prepare_audio(item, cache)
-    assert longer.cache_key != base.cache_key and longer.path != base.path
+    assert audio.audio_input_key(item) != base_key and longer.path != base.path
 
-    make_tone(item.audio_path, 41)  # file replaced: new content
+    make_tone(item.audio_path, 41)  # file replaced: new content (new size / mtime: hash recomputed)
     item.audio_end = 10.0
     replaced = audio.prepare_audio(item, cache)
     assert replaced.source_sha256 != base.source_sha256 and replaced.path != base.path
+    assert audio.audio_input_key(item) != base_key
 
 
 def test_missing_ffmpeg_is_reported(tmp_path: Path, monkeypatch) -> None:

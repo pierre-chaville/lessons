@@ -5,9 +5,10 @@ Every adapter follows the same contract:
     def <step>(text: str, *, item, provider: str, model: str, prompt: str, params: dict,
                timeout: float) -> dict
         returns {"output": str | dict, "tokens_in": int, "tokens_out": int,
-                 "cost_usd": float | None, "meta": dict}
+                 "cost_usd": float | None, "meta": dict, "audio_tokens_in": int (optional)}
 
-- `text`: input of the step (content of initial.md / corrected.md / previous output)
+- `text`: input of the step (content of initial.md / corrected.md / previous output); empty for
+  the audio steps (dataset.AUDIO_TASKS), whose input is the audio file of `item`
 - `item`: the LessonItem being processed
 - `provider`: `openai`, `anthropic` or `openrouter` (case-insensitive)
 - `model`: model id as the provider expects it (`gpt-5.4` for openai, `openai/gpt-5.4` for openrouter)
@@ -16,11 +17,14 @@ Every adapter follows the same contract:
 - `timeout`: timeout of each LLM call, in seconds
 
 `cost_usd` is None when the provider does not report it; the runner computes it from the
-model price. `meta` holds step-specific diagnostics stored with the generation.
+model price (`audio_tokens_in`, the audio part of `tokens_in`, at the audio price). `meta` holds
+step-specific diagnostics stored with the generation.
 An adapter raises StepError when the generation must be recorded as failed.
 
 For the cost estimate before a run, `estimate_<function>(text, prompt, params)` returns the
 expected (tokens_in, tokens_out) of one call; `estimate_tokens` is used when it is not defined.
+Audio steps get `item=` as well; their audio tokens are estimated by the runner (duration x
+`audio_tokens_per_second` of configs/pricing.yaml), not by the estimator.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from bench.dataset import Segment, format_transcript, parse_transcript
 
 # Bump when the code of an adapter (or of the app function it calls) changes. See README "Cache".
 VERSIONS = {
+    "transcription": 1,
     "correction": 2,  # 2: glossary applied by default
     "edition": 2,
     "summary": 2,
@@ -49,14 +54,17 @@ class StepError(RuntimeError):
     """The generation failed and must be recorded as such (and retried at the next launch).
 
     `retryable=False` when retrying in the same run cannot help (invalid params, truncation).
-    `tokens_in` / `tokens_out` are the tokens already consumed, counted in the cost.
+    `tokens_in` / `tokens_out` are the tokens already consumed, counted in the cost;
+    `audio_tokens_in` is the audio part of `tokens_in` (priced at the audio price).
     """
 
-    def __init__(self, message: str, *, retryable: bool = True, tokens_in: int = 0, tokens_out: int = 0):
+    def __init__(self, message: str, *, retryable: bool = True, tokens_in: int = 0, tokens_out: int = 0,
+                 audio_tokens_in: int = 0):
         super().__init__(message)
         self.retryable = retryable
         self.tokens_in = tokens_in
         self.tokens_out = tokens_out
+        self.audio_tokens_in = audio_tokens_in
 
 
 def provider_name(provider: str) -> str:
@@ -197,10 +205,23 @@ class RecordingLLM:
         self._timeout = timeout
         self.tokens_in = 0
         self.tokens_out = 0
+        self.audio_tokens_in = 0  # part of tokens_in (usage_metadata.input_token_details.audio)
         self.calls = 0
         self.outputs: list[str] = []
         self.errors: list[str] = []
         self.truncated = 0
+        self._reported_costs: list[float] = []  # cost reported by the provider (OpenRouter usage.cost)
+
+    @property
+    def reported_cost(self) -> Optional[float]:
+        """Sum of the costs reported by the provider, None unless every answered call reported one."""
+        if not self.outputs or len(self._reported_costs) != len(self.outputs):
+            return None
+        return sum(self._reported_costs)
+
+    def usage(self) -> dict:
+        """Tokens consumed, in the StepError / adapter result format."""
+        return {"tokens_in": self.tokens_in, "tokens_out": self.tokens_out, "audio_tokens_in": self.audio_tokens_in}
 
     async def ainvoke(self, prompt, **kwargs):
         self.calls += 1
@@ -215,20 +236,153 @@ class RecordingLLM:
         usage = getattr(response, "usage_metadata", None) or {}
         self.tokens_in += int(usage.get("input_tokens") or 0)
         self.tokens_out += int(usage.get("output_tokens") or 0)
+        self.audio_tokens_in += int((usage.get("input_token_details") or {}).get("audio") or 0)
         metadata = getattr(response, "response_metadata", None) or {}
         if metadata.get("finish_reason") == "length" or metadata.get("stop_reason") == "max_tokens":
             self.truncated += 1
+        cost = (metadata.get("token_usage") or {}).get("cost")
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            self._reported_costs.append(float(cost))
         self.outputs.append(str(getattr(response, "content", response) or ""))
         return response
 
     def raise_if_failed(self) -> None:
-        usage = {"tokens_in": self.tokens_in, "tokens_out": self.tokens_out}
+        usage = self.usage()
         if self.errors:
             raise StepError(f"{len(self.errors)}/{self.calls} LLM call(s) failed; first: {self.errors[0]}", **usage)
         if self.truncated:
             raise StepError(
                 f"{self.truncated}/{self.calls} LLM output(s) truncated (max_tokens reached)", retryable=False, **usage
             )
+
+
+# --------------------------------------------------------------------------- #
+# Transcription (multimodal LLM, audio input)
+# --------------------------------------------------------------------------- #
+
+_TRANSCRIPTION_PARAMS = {"min_chunk_s", "target_chunk_s", "max_chunk_s", "max_concurrency", "glossary",
+                         "extract_glossary"}
+# Providers that accept audio input, as the app (services.multimodal_transcribe._resolve_model_preset).
+AUDIO_PROVIDERS = {"openai", "openrouter"}
+# Output estimate without gold: French speech, ~2.5 words/s, ~1.4 tokens/word.
+_SPEECH_TOKENS_PER_SECOND = 3.5
+
+
+def _chunk_lengths(params: dict) -> tuple[float, float, float]:
+    from services.multimodal_transcribe import MAX_CHUNK_SECONDS, MIN_CHUNK_SECONDS, TARGET_CHUNK_SECONDS
+
+    lengths = (float(params.get("min_chunk_s", MIN_CHUNK_SECONDS)),
+               float(params.get("target_chunk_s", TARGET_CHUNK_SECONDS)),
+               float(params.get("max_chunk_s", MAX_CHUNK_SECONDS)))
+    if not 0 < lengths[0] <= lengths[1] <= lengths[2]:
+        raise StepError(f"chunk lengths must satisfy 0 < min_chunk_s <= target_chunk_s <= max_chunk_s, "
+                        f"got {lengths[0]:g} / {lengths[1]:g} / {lengths[2]:g}", retryable=False)
+    return lengths
+
+
+def estimate_transcription(text: str, prompt: str, params: dict, *, item: Any) -> tuple[int, int]:
+    """Text part only (the runner adds the audio tokens): the prompt + output instructions are
+    sent once per chunk; the model writes about as much as corrected.md."""
+    from services.multimodal_transcribe import OUTPUT_INSTRUCTIONS
+
+    seconds = float(item.audio_end or 0)
+    _, target, _ = _chunk_lengths(params)
+    chunks = max(1, math.ceil(seconds / target))
+    per_chunk = approx_tokens(prompt) + approx_tokens(OUTPUT_INSTRUCTIONS) + 10
+    gold = " ".join(s.text for s in item.corrected or [])
+    tokens_out = approx_tokens(gold) if gold else math.ceil(seconds * _SPEECH_TOKENS_PER_SECOND)
+    return chunks * per_chunk, tokens_out
+
+
+def transcription(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict,
+                  timeout: float) -> dict:
+    """Multimodal transcription of the lesson audio, through
+    `services.multimodal_transcribe.transcribe_audio_file` (the app code without DB nor storage).
+
+    `text` is ignored: the input is `[0, item.audio_end]` of the audio file (bench.audio). The
+    prompt gets the app's OUTPUT_INSTRUCTIONS appended, as in the app; one segment per chunk with
+    speech. Unlike the app, Hebrew segments are not merged: the chunk boundaries are kept for the
+    alignment with the gold.
+
+    Step params:
+    - min_chunk_s / target_chunk_s / max_chunk_s (default 20 / 60 / 80, as the app)
+    - max_concurrency (default 10, as the app)
+    - glossary (default True): apply the legacy glossary rules of the app DB, as the app does.
+    - extract_glossary (default False): add the new Hebrew words and expressions of the output to
+      the app DB glossary, as the app does with add_glossary_terms (see `_extract_glossary`).
+    max_tokens defaults to the app's CHUNK_MAX_TOKENS (per chunk). Only `openai` and `openrouter`.
+    """
+    import tempfile
+    from pathlib import Path
+
+    from bench.audio import AudioError, prepare_audio
+    from services.multimodal_transcribe import (
+        CHUNK_MAX_TOKENS, ChunkOutputTruncatedError, MultimodalTranscriptionError, transcribe_audio_file,
+    )
+
+    _check_params(params, _TRANSCRIPTION_PARAMS)
+    if str(provider).lower() not in AUDIO_PROVIDERS:
+        raise StepError(f"provider {provider!r} does not accept audio input (use {', '.join(sorted(AUDIO_PROVIDERS))})",
+                        retryable=False)
+    min_s, target_s, max_s = _chunk_lengths(params)
+    try:
+        audio = prepare_audio(item)
+    except AudioError as exc:
+        raise StepError(str(exc), retryable=False) from exc
+
+    llm = RecordingLLM(_build_llm(provider, model, params, default_max_tokens=CHUNK_MAX_TOKENS), timeout)
+    with tempfile.TemporaryDirectory(prefix="bench_transcription_") as work_dir:
+        try:
+            result = run_async(
+                transcribe_audio_file(
+                    audio.path, llm, prompt, work_dir=Path(work_dir), min_seconds=min_s, target_seconds=target_s,
+                    max_seconds=max_s, max_concurrency=int(params.get("max_concurrency", 10)),
+                    # The bench retries whole calls itself: no retry inside the app function.
+                    max_retries=1,
+                ),
+                llm,
+            )
+        except ChunkOutputTruncatedError as exc:
+            raise StepError(str(exc), retryable=False, **llm.usage()) from exc
+        except Exception as exc:
+            llm.raise_if_failed()  # an LLM call failed: retryable StepError with the tokens used
+            # No LLM error: ffmpeg or the audio file, retrying cannot help.
+            retryable = not isinstance(exc, MultimodalTranscriptionError)
+            raise StepError(f"{type(exc).__name__}: {exc}", retryable=retryable, **llm.usage()) from exc
+    llm.raise_if_failed()
+
+    segments = [Segment(round(s["start"]), round(s["end"]), s["text"], index)
+                for index, s in enumerate(result.segments, start=1)]
+    if not segments:
+        raise StepError(f"no speech transcribed ({result.chunks} chunks answered NONE)", **llm.usage())
+
+    glossary_report: list = []
+    if _use_glossary(params):
+        from services.glossary_apply import apply_glossary_to_segments_with_report
+
+        data = [{"start": s.start, "end": s.end, "text": s.text} for s in segments]
+        data, glossary_report = apply_glossary_to_segments_with_report(data, _load_glossary_rules())
+        segments = [Segment(s.start, s.end, d["text"], s.line) for s, d in zip(segments, data)]
+
+    extraction = _extract_glossary(item, segments) if params.get("extract_glossary", False) else {}
+
+    return {
+        "output": format_transcript(segments),
+        **llm.usage(),
+        "cost_usd": llm.reported_cost,
+        "meta": {
+            "llm_calls": llm.calls,
+            **result.report(),
+            "segments": len(segments),
+            "audio_file": item.audio_path.name,
+            "audio_cut": audio.cut,
+            "audio_end": audio.audio_end,
+            "audio_tokens_in": llm.audio_tokens_in,
+            "cost_reported_by_provider": llm.reported_cost is not None,
+            "glossary_replacements": glossary_report,
+            **extraction,
+        },
+    }
 
 
 # --------------------------------------------------------------------------- #

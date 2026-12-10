@@ -10,6 +10,7 @@ imported lazily, as in steps.py.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
@@ -44,10 +45,13 @@ class PreparedAudio:
     source_duration: float
     cut: bool
 
-    @property
-    def cache_key(self) -> str:
-        """Identifies the audio input of a generation (source content + span)."""
-        return f"{self.source_sha256}:{self.audio_end:.2f}"
+
+def audio_input_key(item: LessonItem) -> str:
+    """Identity of the audio input of `item` for the generation cache key: content of the source
+    file + span. Replaces the hash of the input text (run.Job.input_key)."""
+    if item.audio_path is None or item.audio_end is None:
+        raise AudioError(f"{item.id}: no audio file or no audio span (run --check)")
+    return f"audio:{file_sha256(item.audio_path)}:{item.audio_end:.2f}"
 
 
 def ffmpeg() -> str:
@@ -60,8 +64,16 @@ def ffmpeg() -> str:
 
 
 def file_sha256(path: Path) -> str:
+    """sha256 of the file content, cached per (path, size, modification time): the planner and
+    the review app ask for it often, and lesson audio files weigh tens of MB."""
+    stat = path.stat()
+    return _cached_sha256(str(path.resolve()), stat.st_size, stat.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=256)
+def _cached_sha256(path: str, size: int, mtime_ns: int) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
+    with open(path, "rb") as handle:
         while block := handle.read(_HASH_BLOCK):
             digest.update(block)
     return digest.hexdigest()
