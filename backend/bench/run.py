@@ -25,7 +25,10 @@ from typing import Any, Callable, Optional
 
 import yaml
 
-from bench.dataset import BENCH_DIR, TASK_DATASET, Issue, LessonItem, describe, format_transcript, load_dataset
+from bench.audio import validate_audio
+from bench.dataset import (
+    BENCH_DIR, TASK_DATASETS, Issue, LessonItem, describe, format_transcript, load_dataset, needs_audio,
+)
 from bench.db import BenchDB
 from bench.judge import (JudgeModel, JudgeSummary, calls_needed, is_judge_metric, plan_judge, print_judge_plan,
                          rescore_judged, run_judge)
@@ -256,11 +259,12 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
             continue
 
         task = step_task(name, step)
-        kind = TASK_DATASET.get(task)
-        if kind is None:
-            error(f"{prefix}: unknown task {task!r} (known tasks: {', '.join(TASK_DATASET)})")
-        elif not any(i.kind == kind for i in items):
-            warn(f"{prefix} needs '{kind}' lessons but dataset.{kind} is empty")
+        kinds = TASK_DATASETS.get(task)
+        if kinds is None:
+            error(f"{prefix}: unknown task {task!r} (known tasks: {', '.join(TASK_DATASETS)})")
+        elif not any(i.kind in kinds for i in items):
+            needed = " or ".join(f"dataset.{k}" for k in kinds)
+            warn(f"{prefix} needs {' or '.join(repr(k) for k in kinds)} lessons but {needed} is empty")
 
         spec = function_spec(name, step)
         try:
@@ -451,8 +455,8 @@ class Planner:
 
     def jobs_for_step(self, step_name: str, limit: Optional[int], models: Optional[list[str]]) -> tuple[list[Job], list[str]]:
         step = self.config["steps"][step_name]
-        kind = TASK_DATASET[step_task(step_name, step)]
-        lessons = [i for i in self.items if i.kind == kind][:limit]
+        kinds = TASK_DATASETS[step_task(step_name, step)]
+        lessons = [i for i in self.items if i.kind in kinds][:limit]
         aliases = [a for a in step["models"] if not models or a in models]
         repeats = int(setting(self.config, step, "repeats"))
         jobs, skipped = [], []
@@ -761,7 +765,11 @@ def check(config_path: Path) -> int:
     print(f"Campaign: {campaign}  (dataset {config.get('dataset_version', '?')})")
     print(f"Config:   {config_path}\n")
 
-    items, dataset_issues = load_dataset(config, step_tasks(config))
+    tasks = step_tasks(config)
+    items, dataset_issues = load_dataset(config, tasks)
+    for item in items:
+        if needs_audio(item.kind, tasks):
+            validate_audio(item)  # ffmpeg: readable, long enough for corrected.md
     width = max((len(i.id) for i in items), default=0)
     for item in items:
         if item.n_errors:

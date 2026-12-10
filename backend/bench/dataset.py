@@ -22,21 +22,50 @@ OPTIONAL_FILES = {
     "full": ("initial.md",),
 }
 
-TASK_DATASET = {"correction": "extracts", "edition": "extracts", "summary": "full"}
-# Files a task needs (input and references), besides meta.yaml.
+# Dataset kinds each task runs on.
+TASK_DATASETS = {
+    "transcription": ("extracts", "full"),
+    "correction": ("extracts",),
+    "edition": ("extracts",),
+    "summary": ("full",),
+}
+# Files a task needs (input and references), besides meta.yaml and the audio file.
 TASK_FILES = {
+    "transcription": ("corrected.md",),
     "correction": ("initial.md", "corrected.md"),
     "edition": ("corrected.md", "edited.md", "edited_ideas.yaml"),
     "summary": ("corrected.md", "edited.md", "summary.md", "summary_keypoints.yaml"),
 }
+# Tasks whose input is the audio of the lesson: `audio.<ext>`, one of AUDIO_EXTENSIONS.
+AUDIO_TASKS = {"transcription"}
+AUDIO_STEM = "audio"
+AUDIO_EXTENSIONS = (".mp3", ".m4a", ".wav", ".ogg", ".flac")
+# Default audio_end: end of the last segment of corrected.md + this margin (timestamps are whole seconds).
+AUDIO_END_MARGIN_S = 1.0
+
+
+def task_needs(task: str, kind: str) -> bool:
+    """True when `task` runs on `kind` lessons."""
+    return kind in TASK_DATASETS.get(task, ())
 
 
 def required_files(kind: str, tasks: Optional[set[str]] = None) -> tuple[str, ...]:
-    """Files required in a `kind` lesson: all of REQUIRED_FILES, or only those of `tasks`."""
+    """Files required in a `kind` lesson: all of REQUIRED_FILES, or only those of `tasks`
+    (the audio file is handled separately, see needs_audio)."""
     if tasks is None:
         return REQUIRED_FILES[kind]
-    needed = {"meta.yaml"} | {f for t in tasks if TASK_DATASET.get(t) == kind for f in TASK_FILES[t]}
+    needed = {"meta.yaml"} | {f for t in tasks if task_needs(t, kind) for f in TASK_FILES[t]}
     return tuple(f for f in (*REQUIRED_FILES[kind], *OPTIONAL_FILES[kind]) if f in needed)
+
+
+def needs_audio(kind: str, tasks: Optional[set[str]] = None) -> bool:
+    """True when the audio file is required (only when a task of `tasks` uses it)."""
+    return bool(tasks) and any(task_needs(t, kind) for t in tasks & AUDIO_TASKS)
+
+
+def is_audio_file(name: str) -> bool:
+    path = Path(name)
+    return path.stem == AUDIO_STEM and path.suffix.lower() in AUDIO_EXTENSIONS
 
 IMPORTANCE_WEIGHTS = {"high": 3, "medium": 2, "low": 1}
 AUDIO_QUALITIES = {"good", "medium", "poor"}
@@ -91,6 +120,8 @@ class LessonItem:
     ideas: Optional[list[dict]] = None
     summary: Optional[str] = None
     keypoints: Optional[list[dict]] = None
+    audio_path: Optional[Path] = None  # audio.<ext> of the folder (never read as text)
+    audio_end: Optional[float] = None  # seconds of audio used: [0, audio_end]
     issues: list[Issue] = field(default_factory=list)
 
     def error(self, message: str, file: Optional[str] = None, line: Optional[int] = None) -> None:
@@ -208,6 +239,39 @@ def _load_meta(item: LessonItem) -> None:
     quality = data.get("audio_quality")
     if quality is not None and quality not in AUDIO_QUALITIES:
         item.error(f"audio_quality must be one of {sorted(AUDIO_QUALITIES)}, got {quality!r}", name)
+    audio_end = data.get("audio_end")
+    if audio_end is not None and (isinstance(audio_end, bool) or not isinstance(audio_end, (int, float))
+                                  or audio_end <= 0):
+        item.error(f"audio_end must be a positive number of seconds, got {audio_end!r}", name)
+
+
+def _resolve_audio(item: LessonItem, audio_files: list[str], required: bool) -> None:
+    """Set item.audio_path and item.audio_end (after meta.yaml and corrected.md are loaded)."""
+    expected = ", ".join(AUDIO_STEM + ext for ext in AUDIO_EXTENSIONS)
+    if len(audio_files) > 1:
+        item.error(f"several audio files ({', '.join(audio_files)}): keep only one")
+        return
+    if not audio_files:
+        if required:
+            item.error(f"missing audio file (one of {expected})")
+        return
+    name = audio_files[0]
+    if (item.path / name).stat().st_size == 0:
+        item.error("empty file", name)
+        return
+    item.audio_path = item.path / name
+
+    gold_end = max((s.end for s in item.corrected), default=None) if item.corrected else None
+    audio_end = item.meta.get("audio_end")
+    if isinstance(audio_end, (int, float)) and not isinstance(audio_end, bool) and audio_end > 0:
+        item.audio_end = float(audio_end)
+        if gold_end is not None and item.audio_end < gold_end:
+            item.error(f"audio_end {item.audio_end:g} s is before the end of corrected.md "
+                       f"({_format_seconds(gold_end)})", "meta.yaml")
+    elif audio_end is None and gold_end is not None:
+        item.audio_end = gold_end + AUDIO_END_MARGIN_S
+    elif audio_end is None and required:
+        item.error("cannot set the audio span: no 'audio_end' in meta.yaml and no corrected.md", name)
 
 
 def _load_transcript(item: LessonItem, name: str) -> Optional[list[Segment]]:
@@ -318,7 +382,8 @@ def _load_points(item: LessonItem, name: str, recommended: tuple[int, int],
                            f"1 <= start <= end, got {start!r} / {end!r}", name)
             elif n_paragraphs is not None and end > n_paragraphs:
                 item.error(f"{where}: paragraph_end {end} > {n_paragraphs} (paragraphs of edited.md)", name)
-        unknown = set(entry) - {"id", "text", "importance", "timestamp", "paragraph_start", "paragraph_end"}
+        unknown = set(entry) - {"id", "text", "importance", "elements", "timestamp", "paragraph_start",
+                                "paragraph_end"}
         if unknown:
             item.warn(f"{where}: unknown keys {sorted(unknown)}", name)
         valid.append(entry)
@@ -348,7 +413,8 @@ def load_lesson(path: Path, kind: str, tasks: Optional[set[str]] = None) -> Less
         return item
 
     present = {p.name for p in path.iterdir() if p.is_file()}
-    known = set(REQUIRED_FILES[kind]) | set(OPTIONAL_FILES[kind])
+    audio_files = sorted(name for name in present if is_audio_file(name))
+    known = set(REQUIRED_FILES[kind]) | set(OPTIONAL_FILES[kind]) | set(audio_files)
     for name in required_files(kind, tasks):
         if name not in present:
             item.error("missing file", name)
@@ -365,6 +431,7 @@ def load_lesson(path: Path, kind: str, tasks: Optional[set[str]] = None) -> Less
     if has("corrected.md"):
         item.corrected = _load_transcript(item, "corrected.md")
     _compare_segments(item)
+    _resolve_audio(item, audio_files, needs_audio(kind, tasks))
     if has("edited.md"):
         item.edited = _load_text(item, "edited.md")
     if has("edited_ideas.yaml"):
@@ -428,4 +495,7 @@ def describe(item: LessonItem) -> str:
         parts.append(f"{len(item.ideas)} ideas")
     if item.keypoints is not None:
         parts.append(f"{len(item.keypoints)} keypoints")
+    if item.audio_path is not None:
+        span = f" [0 - {_format_seconds(int(item.audio_end))}]" if item.audio_end else ""
+        parts.append(f"{item.audio_path.name}{span}")
     return ", ".join(parts)

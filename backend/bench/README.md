@@ -31,13 +31,14 @@ backend/bench/
   dataset.py               # loading + validation of the lesson folders
   db.py                    # SQLite storage (results/bench.sqlite)
   gold.py                  # LLM drafts of the gold files of a lesson
+  audio.py                 # audio of the lessons: validation, cut to [0, audio_end] (transcription)
   steps.py                 # adapters between the bench and the app code
   run.py                   # validation, generation with cache, budget (+ scoring)
   score.py                 # metrics computation
   judge.py                 # LLM-judge metrics: planning, cost, calls, cached judgments
   sefaria.py               # Sefaria texts (reference checks of faithfulness)
   review_app/              # local FastAPI + Vue.js UI to browse the results
-  results/                 # SQLite database, Sefaria cache (git-ignored)
+  results/                 # SQLite database, Sefaria cache, audio cuts (git-ignored)
 ```
 
 `data/`, `prompts/`, `configs/`, `results/` and `reports/` are **not** versioned in git (root
