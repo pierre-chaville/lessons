@@ -202,6 +202,65 @@ def test_chunk_failing_all_retries_fails_the_transcription(tmp_path: Path, monke
         asyncio.run(mt.transcribe_chunks(_FakeLLM(fail_first=100), "p", _chunks(tmp_path, 1)))
 
 
+def test_max_retries_is_respected(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0.0)
+    llm = _FakeLLM(fail_first=100)
+    with pytest.raises(mt.MultimodalTranscriptionError, match="failed after 1 attempts"):
+        asyncio.run(mt.transcribe_chunks(llm, "p", _chunks(tmp_path, 1), max_retries=1))
+    assert llm.calls == 1
+
+    llm = _FakeLLM(fail_first=2)
+    segments, _ = asyncio.run(mt.transcribe_chunks(llm, "p", _chunks(tmp_path, 1), max_retries=3))
+    assert llm.calls == 3 and len(segments) == 1
+
+
+def test_max_retries_must_be_positive(tmp_path: Path) -> None:
+    with pytest.raises(mt.MultimodalTranscriptionError, match="max_retries"):
+        asyncio.run(mt.transcribe_chunks(_FakeLLM(), "p", _chunks(tmp_path, 1), max_retries=0))
+
+
+def _fake_ffmpeg(monkeypatch, duration: float, silences: list[tuple[float, float]]) -> list[list[tuple[float, float]]]:
+    """Replace the ffmpeg steps; returns the list of plans given to split_audio."""
+    plans: list[list[tuple[float, float]]] = []
+
+    def split(source: Path, plan: list[tuple[float, float]], out_dir: Path) -> list[AudioChunk]:
+        plans.append(plan)
+        chunks = []
+        for index, (start, end) in enumerate(plan):
+            path = out_dir / f"chunk_{index:04d}.mp3"
+            path.write_bytes(b"audio")
+            chunks.append(AudioChunk(index, start, end, path))
+        return chunks
+
+    monkeypatch.setattr(mt, "analyze_audio", lambda _path: (duration, silences))
+    monkeypatch.setattr(mt, "split_audio", split)
+    return plans
+
+
+def test_transcribe_audio_file_forwards_chunk_lengths(tmp_path: Path, monkeypatch) -> None:
+    silences = [(25.0 + 26 * k, 26.0 + 26 * k) for k in range(7)]  # midpoints 25.5, 51.5, ...
+    plans = _fake_ffmpeg(monkeypatch, 200.0, silences)
+    source = tmp_path / "lesson.mp3"
+    source.write_bytes(b"audio")
+
+    default = asyncio.run(mt.transcribe_audio_file(source, _FakeLLM(), "p", work_dir=tmp_path))
+    short = asyncio.run(
+        mt.transcribe_audio_file(
+            source, _FakeLLM(), "p", work_dir=tmp_path, min_seconds=10, target_seconds=25, max_seconds=30
+        )
+    )
+
+    assert plans[0] == mt.plan_chunks(200.0, silences)[0]
+    assert plans[1] == mt.plan_chunks(200.0, silences, 10, 25, 30)[0]
+    assert short.chunks == len(plans[1]) > default.chunks
+    assert [(s["start"], s["end"]) for s in default.segments] == plans[0]
+
+
+def test_transcribe_audio_file_rejects_inconsistent_chunk_lengths(tmp_path: Path) -> None:
+    with pytest.raises(mt.MultimodalTranscriptionError, match="min <= target <= max"):
+        asyncio.run(mt.transcribe_audio_file(tmp_path / "x.mp3", _FakeLLM(), "p", min_seconds=70, target_seconds=60))
+
+
 def test_correction_skip_reason() -> None:
     assert mt.correction_skip_reason(Lesson(transcript_metadata={"mode": "multimodal", "skip_correction": True}))
     assert mt.correction_skip_reason(Lesson(transcript_metadata={"mode": "multimodal", "skip_correction": False})) is None
@@ -244,6 +303,28 @@ def test_analyze_and_split_real_audio(tmp_path: Path) -> None:
     for chunk in chunks:
         chunk_duration, _ = mt.analyze_audio(chunk.path)
         assert chunk_duration == pytest.approx(chunk.duration, abs=0.3)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_transcribe_audio_file_real_audio(tmp_path: Path) -> None:
+    source = tmp_path / "lesson.mp3"
+    _make_test_audio(source)
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+
+    result = asyncio.run(mt.transcribe_audio_file(source, _FakeLLM(silent_chunks=1), "p", work_dir=work_dir, max_concurrency=2))
+
+    assert result.duration == pytest.approx(200, abs=0.2)
+    assert (result.silences_detected, result.hard_cuts, result.chunks, result.chunks_without_speech) == (7, 0, 4, 1)
+    assert [round(s["start"]) for s in result.segments] == [52, 104, 156]  # first chunk silent
+    assert result.report() == {
+        "audio_duration_seconds": round(result.duration, 2),
+        "silences_detected": 7,
+        "hard_cuts": 0,
+        "chunks": 4,
+        "chunks_without_speech": 1,
+    }
+    assert list(work_dir.iterdir()) == []  # chunk files removed
 
 
 # ── Full lesson pipeline (SQLite, fake LLM and storage) ───────────────────────
@@ -304,6 +385,13 @@ def test_transcribe_lesson_multimodal_saves_transcript_and_glossary_terms(
     entries = session.exec(select(GlossaryEntry)).all()
     assert [entry.hebrew for entry in entries] == ["תְּשׁוּבָה"]
     assert report["new_glossary_entries"] == 1
+    # Report format unchanged by the transcribe_audio_file refactor.
+    assert {
+        "audio_duration_seconds", "silences_detected", "hard_cuts", "chunks", "chunks_without_speech",
+        "segments_before_merge", "segments", "elapsed_seconds",
+    } <= report.keys()
+    assert (report["silences_detected"], report["hard_cuts"], report["chunks_without_speech"]) == (5, 0, 0)
+    assert lesson.transcript_metadata["chunks"] == 2
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")

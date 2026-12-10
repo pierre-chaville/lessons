@@ -338,6 +338,9 @@ async def transcribe_chunk(llm: Any, prompt: str, chunk: AudioChunk) -> str:
 async def transcribe_chunk_with_retry(
     llm: Any, prompt: str, chunk: AudioChunk, max_retries: int = MAX_RETRIES
 ) -> str:
+    """Transcribe one chunk, with up to ``max_retries`` attempts (1 = no retry)."""
+    if max_retries < 1:
+        raise MultimodalTranscriptionError(f"max_retries must be >= 1, got {max_retries}")
     for attempt in range(max_retries):
         try:
             return await transcribe_chunk(llm, prompt, chunk)
@@ -371,11 +374,12 @@ async def transcribe_chunks(
     prompt: str,
     chunks: list[AudioChunk],
     max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
+    max_retries: int = MAX_RETRIES,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Transcribe all chunks concurrently: one segment per chunk with speech.
 
-    Any chunk still failing after its retries fails the whole transcription,
-    rather than leaving a silent gap in the transcript.
+    Any chunk still failing after its ``max_retries`` attempts fails the whole
+    transcription, rather than leaving a silent gap in the transcript.
     """
     semaphore = asyncio.Semaphore(max(1, max_concurrency))
     completed = 0
@@ -383,7 +387,7 @@ async def transcribe_chunks(
     async def _run(chunk: AudioChunk) -> str:
         nonlocal completed
         async with semaphore:
-            text = await transcribe_chunk_with_retry(llm, prompt, chunk)
+            text = await transcribe_chunk_with_retry(llm, prompt, chunk, max_retries=max_retries)
         completed += 1
         if completed % 10 == 0 or completed == len(chunks):
             logger.info("Multimodal transcription: %s/%s chunks done", completed, len(chunks))
@@ -397,6 +401,82 @@ async def transcribe_chunks(
     ]
     stats = {"chunks": len(chunks), "chunks_without_speech": len(chunks) - len(segments)}
     return segments, stats
+
+
+# ── Audio file → transcript ───────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class AudioTranscription:
+    """Result of the transcription of one audio file (before glossary and merge)."""
+
+    segments: list[dict[str, Any]]
+    duration: float
+    silences_detected: int
+    hard_cuts: int
+    chunks: int
+    chunks_without_speech: int
+
+    def report(self) -> dict[str, Any]:
+        """Statistics in the format of the task report / transcript metadata."""
+        return {
+            "audio_duration_seconds": round(self.duration, 2),
+            "silences_detected": self.silences_detected,
+            "hard_cuts": self.hard_cuts,
+            "chunks": self.chunks,
+            "chunks_without_speech": self.chunks_without_speech,
+        }
+
+
+async def transcribe_audio_file(
+    source: Path,
+    llm: Any,
+    prompt: str,
+    *,
+    work_dir: Path | None = None,
+    min_seconds: float = MIN_CHUNK_SECONDS,
+    target_seconds: float = TARGET_CHUNK_SECONDS,
+    max_seconds: float = MAX_CHUNK_SECONDS,
+    max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
+    max_retries: int = MAX_RETRIES,
+) -> AudioTranscription:
+    """Transcribe a local audio file: silence analysis, cut into chunks, one LLM call per chunk.
+
+    Independent of the DB and of the storage, so the bench runs exactly this
+    code. The chunk files are written to a temporary directory (inside
+    ``work_dir`` when given) and removed afterwards. Segments are timed by the
+    chunk cut points; glossary rules and Hebrew merging are left to the caller.
+    """
+    if not 0 < min_seconds <= target_seconds <= max_seconds:
+        raise MultimodalTranscriptionError(
+            "Chunk lengths must satisfy 0 < min <= target <= max, got "
+            f"{min_seconds} / {target_seconds} / {max_seconds}"
+        )
+    duration, silences = await asyncio.to_thread(analyze_audio, source)
+    plan, hard_cuts = plan_chunks(duration, silences, min_seconds, target_seconds, max_seconds)
+    with tempfile.TemporaryDirectory(prefix="chunks_", dir=work_dir) as chunk_dir:
+        chunks = await asyncio.to_thread(split_audio, source, plan, Path(chunk_dir))
+        logger.info(
+            "Multimodal transcription of %s: %.1f min of audio, %s silences, %s chunks "
+            "(%s hard cuts), concurrency %s",
+            source.name,
+            duration / 60,
+            len(silences),
+            len(chunks),
+            hard_cuts,
+            max_concurrency,
+        )
+        segments, stats = await transcribe_chunks(
+            llm, prompt, chunks, max_concurrency=max_concurrency, max_retries=max_retries
+        )
+    return AudioTranscription(
+        segments=segments,
+        duration=duration,
+        silences_detected=len(silences),
+        hard_cuts=hard_cuts,
+        chunks=stats["chunks"],
+        chunks_without_speech=stats["chunks_without_speech"],
+    )
 
 
 # ── Lesson pipeline ───────────────────────────────────────────────────────────
@@ -491,30 +571,20 @@ def transcribe_lesson_multimodal(
         audio_size_mb = len(audio_bytes) / (1024 * 1024)
         del audio_bytes
 
-        duration, silences = analyze_audio(source)
-        plan, hard_cuts = plan_chunks(duration, silences)
-        chunk_dir = tmp_dir / "chunks"
-        chunk_dir.mkdir()
-        chunks = split_audio(source, plan, chunk_dir)
         logger.info(
-            "Lesson %s: %.1f min of audio (%.1f MB), %s silences, %s chunks (%s hard cuts), "
-            "model %s/%s, concurrency %s",
+            "Lesson %s: %.1f MB of audio, model %s/%s",
             lesson_id,
-            duration / 60,
             audio_size_mb,
-            len(silences),
-            len(chunks),
-            hard_cuts,
             preset.provider,
             preset.model_id,
-            max_concurrency,
         )
-        segments, chunk_stats = asyncio.run(
-            transcribe_chunks(llm, prompt, chunks, max_concurrency=max_concurrency)
+        result = asyncio.run(
+            transcribe_audio_file(source, llm, prompt, work_dir=tmp_dir, max_concurrency=max_concurrency)
         )
 
+    duration = result.duration
     glossary_rules = load_glossary_rules(session)
-    segments, glossary_report = apply_glossary_to_segments_with_report(segments, glossary_rules)
+    segments, glossary_report = apply_glossary_to_segments_with_report(result.segments, glossary_rules)
     segments_before_merge = len(segments)
     if hebrew_mode == HebrewMode.NATIVE:
         segments = merge_hebrew_segments(segments)
@@ -531,10 +601,7 @@ def transcribe_lesson_multimodal(
         "hebrew_mode": hebrew_mode.value,
         "skip_correction": skip_correction,
         "add_glossary_terms": add_glossary_terms,
-        "audio_duration_seconds": round(duration, 2),
-        "silences_detected": len(silences),
-        "hard_cuts": hard_cuts,
-        **chunk_stats,
+        **result.report(),
         "segments_before_merge": segments_before_merge,
         "segments": len(segments),
         "elapsed_seconds": round(time.time() - started, 1),
@@ -580,7 +647,7 @@ def transcribe_lesson_multimodal(
         "Lesson %s multimodal transcription done: %s segments from %s chunks in %.1fs",
         lesson_id,
         len(segments),
-        len(chunks),
+        result.chunks,
         time.time() - started,
     )
     return report

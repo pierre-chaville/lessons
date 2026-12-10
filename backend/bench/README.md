@@ -2,7 +2,9 @@
 
 ## Context
 
-Several steps of the lesson workflow rely on LLMs: transcript correction, edited version and summary.
+Several steps of the lesson workflow rely on LLMs: transcription with a multimodal model (audio →
+text, *planned*, see [Transcription](#transcription-multimodal-planned)), transcript correction,
+edited version and summary.
 The "right" output is partly subjective and LLM calls are non-deterministic, so choosing a model or
 a prompt by eye is unreliable. This bench runs these steps **locally** (never on Render) on a fixed
 sample of annotated lessons, for several models and prompt versions, and compares the outputs with
@@ -18,6 +20,7 @@ Typical questions it answers:
 ```
 backend/bench/
   README.md
+  PLAN_transcription.md    # implementation plan of the transcription step
   configs/                 # one YAML file per campaign
   data/
     extracts/<lesson_id>/  # 10-15 min extracts  -> correction, edition
@@ -37,7 +40,10 @@ backend/bench/
   results/                 # SQLite database, Sefaria cache (git-ignored)
 ```
 
-`data/`, `prompts/`, `rubrics/` and `configs/` are versioned in git; `results/` is not.
+`data/`, `prompts/`, `configs/`, `results/` and `reports/` are **not** versioned in git (root
+`.gitignore`): the lessons (transcripts, audio), the prompts and the campaigns are private data
+and must never reach the public repository. Keep them in a private backup of your own. Only the
+code, `rubrics/` and this README are versioned.
 
 ## Datasets
 
@@ -53,8 +59,9 @@ idea of a lesson is built over its whole length.
 | File | Role | Needed in |
 |---|---|---|
 | `meta.yaml` | Metadata: source lesson, speaker, topic, start/end in the audio, audio quality, notes | all |
-| `initial.md` | Raw transcript = **input** of the correction step | extracts (and full, optional) |
-| `corrected.md` | Hand-corrected transcript = **gold** of the correction, and **input** of edition in `gold` mode | all |
+| `audio.<ext>` | (planned) Audio of the lesson, added by hand (`mp3`, `m4a`, `wav`, `ogg`, `flac`) = **input** of the transcription step. For an extract, either the extract itself or the whole lesson: only `[0, audio_end]` is used | extracts, full, when `transcription` is used |
+| `initial.md` | Raw transcript (ASR) = **input** of the correction step, baseline of the transcription step | extracts (and full, optional) |
+| `corrected.md` | Hand-corrected transcript = **gold** of the correction and of the transcription, and **input** of edition in `gold` mode | all |
 | `edited.md` | Reference edited version, used in A/B comparison; in full lessons, **input** of the summary in `gold` mode | all |
 | `edited_ideas.yaml` | Ideas expected in the edited version (for `idea_coverage`) | extracts |
 | `summary.md` | Reference summary, used in A/B comparison | full |
@@ -76,6 +83,8 @@ course: Midrash
 duration: "01:12:30"
 audio_quality: good        # good | medium | poor
 notes: "many Hebrew quotations"
+audio_end: 842.3           # optional (planned, transcription): seconds of audio used, [0, audio_end];
+                           # default: end of the last segment of corrected.md + 1 s
 ```
 
 `edited_ideas.yaml` / `summary_keypoints.yaml` format:
@@ -121,7 +130,9 @@ the range exists.
 2. Add `meta.yaml` and `initial.md`, then `corrected.md`.
 3. Add the step-specific gold files (see table above).
 4. Add the lesson to the `dataset` of the campaign(s) and bump `dataset_version`.
-5. Run `python -m bench.run <config> --check` to validate the folder (missing files, format errors).
+5. For the transcription step (planned): copy the lesson audio as `audio.<ext>` in the folder
+   (the extract or the whole lesson); `--check` verifies that it covers `corrected.md`.
+6. Run `python -m bench.run <config> --check` to validate the folder (missing files, format errors).
 
 ### Drafting the gold files with an LLM
 
@@ -196,6 +207,7 @@ The steps evaluated are part of the app workflow:
 
 | Step | Dataset | Input (`gold` mode) | References | Metrics |
 |---|---|---|---|---|
+| `transcription` (planned) | extracts, full | `audio.<ext>` | `corrected.md` (baseline row: `initial.md`) | hebrew_identification (transliteration = half error), hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge), chunk_integrity |
 | `correction` | extracts | `initial.md` | `corrected.md` | Hebrew script: hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge); transliterated Hebrew: wer, wer_norm, wer_fold, hebrew_term_accuracy, cer; both: edit_precision_recall, overcorrection_rate |
 | `edition` | extracts | `corrected.md` | `edited_ideas.yaml`, `edited.md` | idea_coverage, faithfulness, length_ratio, hebrew_quotes_preserved, hebrew_expression_format, judge_rubric, judge_pairwise |
 | `summary` | full | `edited.md` | `summary_keypoints.yaml`, `summary.md` | keypoint_coverage, faithfulness, length_words, judge_pairwise |
@@ -240,6 +252,59 @@ merged (they must stay aligned with the gold); the merge only gives each express
 cache key: a cached generation is not extracted again. Warning: the Hebrew metrics read this
 glossary, so each spelling a model writes becomes an entry (see "Hebrew metrics").
 
+#### Transcription (multimodal, planned)
+
+Implementation plan: [PLAN_transcription.md](PLAN_transcription.md).
+
+`transcription` evaluates the multimodal transcription of the app
+(`services.multimodal_transcribe`, Preferences > Transcription, mode `multimodal`): the model
+listens to the audio and writes the transcript directly, Hebrew included, and **no correction
+step follows** (`skip_correction`: the bench does not evaluate a correction of its output). It is
+therefore compared with the same gold as `correction` (`corrected.md`), and the two steps can be
+read side by side: ASR + LLM correction vs multimodal transcription.
+
+- Input: the `audio.<ext>` file of the lesson folder (input source `raw`, the only one allowed),
+  extracts and full lessons. Only `[0, audio_end]` is used (`meta.yaml`, default: end of the last
+  segment of `corrected.md` + 1 s): when the file is longer (whole lesson in an extract folder),
+  it is cut with ffmpeg and the cut is cached in `results/audio/`. The cache key uses the hash
+  of the audio file and `audio_end` instead of the input text.
+- It runs the app code on the file: silence detection and cut into chunks of 20–80 s (target
+  60 s, ffmpeg), one LLM call per chunk with the prompt + the fixed output instructions of the
+  app, then the legacy glossary rules. Output = one segment per chunk with speech,
+  `- [start - end] text`. Unlike the app, Hebrew segments are not merged (`merge_hebrew_segments`):
+  the chunk boundaries are kept for the alignment with the gold.
+- Providers: `openai` and `openrouter` only (audio input), as the app.
+- Step params: `min_chunk_s`, `target_chunk_s`, `max_chunk_s` (defaults of the app: 20 / 60 /
+  80), `max_concurrency` (default 10), `glossary` (default `true`), `extract_glossary` (default
+  `false`, cache-neutral, as `correction`). `max_tokens` defaults to 8000 per chunk, as the app.
+- `meta`: audio duration, silences, chunks, hard cuts, chunks without speech, LLM calls, glossary
+  replacements.
+- Hebrew must be written in Hebrew script (native mode, the only mode evaluated; prompts
+  `prompts/transcription/*_he_*`). Metrics: the Hebrew-script metrics of `correction`
+  (hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered,
+  correction_judge) plus chunk_integrity; not the transliterated ones (wer, wer_fold,
+  hebrew_term_accuracy, cer), nor `edit_precision_recall` / `overcorrection_rate` (they measure
+  edits of a text input).
+- A right Hebrew word written in Latin script (`latin_correct`) is a **half error**: option
+  `latin_weight` of hebrew_identification (default 1 = counted right, as in `correction`; 0.5 in
+  transcription campaigns), value = (exact + spelling_variant + prefix_variant + latin_weight ×
+  latin_correct) / Hebrew words of the gold. hebrew_script_rate reports the compliance on its own.
+- Since the output segments are chunks, not the ASR segments of `corrected.md`, the gold segments
+  are grouped by time into the output chunks (a gold segment goes to the chunk containing its
+  middle): the per-segment analyses (Hebrew words, judge, review app) then work on chunks.
+- **chunk_integrity**: the failure modes of a multimodal model are per chunk (chunk skipped or
+  answered `NONE` while the gold has speech, text summarized or translated, repetition loop,
+  invented text). Per chunk: share of the gold words deleted and share of the output words
+  inserted; value = share of the chunks under both thresholds (`max_deleted`, `max_inserted`,
+  default 0.3); details list the failing chunks with their time range.
+- Grey baseline row: "ASR (initial.md)", the raw transcript scored with the same metrics.
+- `pipeline` mode: `edition` can start from it with `from_step: transcription`, for the
+  end-to-end audio → edited version evaluation (and, on full lessons, `summary` after it).
+
+Caveat: `corrected.md` was made by correcting the ASR transcript. Words the ASR dropped may be
+missing from the gold, and the model is then penalized for hearing them: check the
+`correction_judge` gold suspects (`who_is_right: model`) by listening to the chunk in the review app.
+
 `edition` runs `services.edition.edit_segment_group_with_retry` on groups of segments built as in
 the app (by word count), then the app paragraph post-processing (oversized paragraphs split). The
 output is markdown. Step params: `words_per_group` (default 1000, as the app worker),
@@ -275,7 +340,8 @@ correction_chunked:
 
 ### Input source
 
-- `raw`: the step starts from `initial.md` (correction).
+- `raw`: the step starts from `initial.md` (correction), or from `audio.<ext>` (transcription,
+  planned).
 - `gold` (default): the step starts from the hand-corrected `corrected.md`. Each step is then
   evaluated **independently**, without errors propagating from the previous step.
 - `pipeline`: the step starts from the output of the previous step of the campaign, or of the
@@ -311,9 +377,10 @@ to **aliases**.
 Prices are not in the campaigns: they are maintained in a single file, `configs/pricing.yaml`,
 shared by all campaigns (see Budget).
 
-One campaign = one file, kept in git (e.g. `campaign-2026-11_models.yaml`,
-`campaign-2026-12_summary_prompts.yaml`), so that every result can be traced back to its exact
-configuration.
+One campaign = one file (e.g. `campaign-2026-11_models.yaml`,
+`campaign-2026-12_summary_prompts.yaml`), never reused for another campaign, so that every
+result can be traced back to its exact configuration (each run also stores the config hash).
+Campaign files are private and not in git (see [Folder structure](#folder-structure)).
 
 ## Prompts
 
@@ -377,7 +444,8 @@ sh, `ʿ` `ʾ` `‘` removed).
   script), `latin_uncorrected` (Latin word left as in `initial.md`: `Amalek`, `Amara`),
   `wrong_word`, `missing`. Counterparts are found in the word alignment of the segment (a block of
   differences is searched for the best counterpart; a French word of the sentence is never one).
-  Value = (exact + spelling_variant + prefix_variant + latin_correct) / Hebrew words of the gold.
+  Value = (exact + spelling_variant + prefix_variant + latin_correct) / Hebrew words of the gold
+  (planned: option `latin_weight`, weight of `latin_correct`, default 1; 0.5 for transcription).
   Details: count per category, `top_differences` (`הַשֵּׁם → ה' [spelling_variant] (×6)`). Replaces
   hebrew_term_accuracy.
 - **hebrew_script_rate** (A) – share of the gold Hebrew words (with a counterpart) written in
@@ -693,6 +761,12 @@ estimated and actual costs use the flex price. The other models keep the standar
 lists them). Flex calls are cheaper but can be slower or refused when capacity is short (then
 retried like any error): raise `timeout_s` if needed. Flex does not change the cache key, so cached
 generations are reused; the generations record `use_flex: true` in their params.
+
+Audio input (transcription step, planned) is priced separately: optional `audio_price` (USD per
+million audio input tokens, defaults to the input price) and `audio_tokens_per_second` (used
+for the estimate, default 32), e.g. `audio_price: 40`, `audio_tokens_per_second: 10`. The actual
+cost comes from the provider when it reports it (OpenRouter), else from the audio / text token
+counts of the response.
 
 A model is priced by the entry with its id and provider, else by the entry with its id and no
 provider. `--check` reports an error for a model used by a step without a price, and a warning
