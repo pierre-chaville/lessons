@@ -23,7 +23,7 @@ from bench.dataset import _SEGMENT_RE, BENCH_DIR, _format_seconds, format_transc
 from bench.db import BenchDB, options_json
 from bench.metrics.correction_judge import segment_label
 from bench.metrics.hebrew import load_glossary
-from bench.metrics.text import strip_doubt_tags
+from bench.metrics.text import strip_doubt_tags, strip_speaker_tag, time_units
 from bench.metrics import get_metric_module
 from bench.review_app import segment_view
 from bench.review_app.correction_diff import Comparator
@@ -34,7 +34,9 @@ from bench.score import REFERENCE_FILES, metric_specs, reference_text
 
 CONFIG_DIR = BENCH_DIR / "configs"
 UTF8_BOM = b"\xef\xbb\xbf"
-INPUT_FILES = {"correction": "initial.md", "edition": "corrected.md", "summary": "edited.md"}
+INPUT_FILES = {"correction": "initial.md", "transcription": "initial.md", "edition": "corrected.md",
+               "summary": "edited.md"}
+GOLD_EDIT_TASKS = ("correction", "transcription")  # steps whose gold is corrected.md (editable in the segment view)
 SATURATION_RATE = 0.95  # idea_coverage: share of present ideas above which the metric no longer discriminates
 CLUSTER_SHARE, CLUSTER_MIN_SCORES = 0.7, 8  # judge_rubric: share of identical judge scores flagged
 LENGTH_BIAS_RHO, LENGTH_BIAS_MIN_OUTPUTS = 0.7, 5  # judge_rubric: rank correlation grade / length_ratio flagged
@@ -519,8 +521,17 @@ def lesson_detail(stem: str, step_name: str, lesson_id: str, candidates: Optiona
         "input": input_text, "gold": reference_text(task, item),
         "ideas": item.ideas, "keypoints": item.keypoints,
         "outputs": outputs,
+        "audio": item.audio_path is not None,
     }
-    if task == "correction":
+    if task == "transcription":
+        texts = {o["key"]: o["output"] for o in outputs if o["output"] is not None}
+        judgments = None
+        if any(metric == "correction_judge" for metric, _ in metric_specs(step)):
+            judgments = {o["key"]: next((s["details"] for s in o["scores"] if s["metric"] == "correction_judge"), None)
+                         for o in outputs if o["output"] is not None}
+        result.update(_transcription_rows(item, texts, step, judgments))
+        result["input"] = format_transcript(item.initial or [])  # the ASR transcript, for comparison
+    elif task == "correction":
         texts = {o["key"]: o["output"] for o in outputs if o["output"] is not None}
         if any(metric in HEBREW_METRICS for metric, _ in metric_specs(step)):
             judgments = None
@@ -554,20 +565,104 @@ def _segment_verdicts(details: Optional[dict]) -> dict[str, dict[tuple, list[dic
     return by_segment
 
 
-def _hebrew_correction_rows(item, outputs: dict[str, str], step: dict,
-                            judgments: Optional[dict[str, Optional[dict]]] = None) -> dict:
-    """Segment view with the categories of metrics.hebrew.compare_unit, run with the options of
-    the step metrics, so that the counters equal the details of hebrew_identification / wer_french.
-    `judgments`: {output key: correction_judge details or None} when the step has the judge: the
-    cells also get their levels after the judge (counters equal to the correction_judge details)."""
+def _view_options(step: dict) -> tuple[segment_view.RenderOptions, bool, bool]:
+    """(render options, case_sensitive, one_letter_variants) of the segment view: those of the
+    step metrics, so that the counters equal their details."""
     rendered = _metric_options(step, "wer_rendered")
     identification = _metric_options(step, "hebrew_identification") or _metric_options(step, "wer_french")
     options = segment_view.RenderOptions(
         load_glossary(bool(identification.get("glossary", rendered.get("glossary", True)))),
         rendered.get("primary", "translit"), bool(rendered.get("quotations_in_hebrew", True)))
     french = _metric_options(step, "wer_french")
-    case_sensitive = bool(french.get("case_sensitive", False))
-    one_letter = bool(french.get("one_letter_variants", True))
+    return options, bool(french.get("case_sensitive", False)), bool(french.get("one_letter_variants", True))
+
+
+def _add_counts(total: dict[str, int], counts: Optional[dict[str, int]]) -> None:
+    for name, n in (counts or {}).items():
+        total[name] = total.get(name, 0) + n
+
+
+def _transcription_rows(item, outputs: dict[str, str], step: dict,
+                        judgments: Optional[dict[str, Optional[dict]]] = None) -> dict:
+    """Segment view of a multimodal transcription: one row per audio chunk (the units of the
+    metrics, text.time_units: the gold segments whose middle falls in the chunk), so that the
+    counters equal the details of the metrics (input text empty, as for the metrics). Rows are
+    matched across models by their gold segments (a chunk answered NONE by one model is the row
+    of the same gold segments, with "no text" for that model), else by their time span. The ASR
+    column holds the segments of initial.md whose middle falls in the row span, as the gold (for
+    comparison only)."""
+    options, case_sensitive, one_letter = _view_options(step)
+    gold_segments = list(item.corrected or [])
+    gold_text = format_transcript(gold_segments)
+    initial = list(item.initial or [])
+    verdicts = ({key: _segment_verdicts(judgments.get(key)) for key in outputs} if judgments is not None else None)
+    rows: dict[tuple, dict] = {}
+    for key, text in outputs.items():
+        for unit in time_units(gold_text, text) or []:
+            row_key = unit.gold_indices or ("span", unit.start, unit.end)
+            row = rows.setdefault(row_key, {"start": unit.start, "end": unit.end, "gold_indices": unit.gold_indices,
+                                            "chunk": False, "units": {}})
+            if unit.texts[1]:  # a real chunk of this model: its span is the row span
+                if not row["chunk"]:
+                    row["start"], row["end"], row["chunk"] = unit.start, unit.end, True
+            row["units"][key] = unit
+    totals: dict[str, dict[str, int]] = {key: {} for key in outputs}
+    judge_totals: dict[str, dict[str, int]] = {key: {} for key in outputs}
+    result_rows, doubts, changes = [], 0, 0
+    for row in sorted(rows.values(), key=lambda r: (r["start"], r["end"])):
+        members = [gold_segments[i] for i in row["gold_indices"]]
+        gold_raw = " ".join(strip_speaker_tag(s.text) for s in members)
+        pieces = []
+        for segment in members:
+            segment_pieces, n_doubts = segment_view.gold_column(segment.text)
+            doubts += n_doubts
+            pieces.append({"start": segment.start, "end": segment.end, "raw": segment.text,
+                           "time": f"{_format_seconds(segment.start)} – {_format_seconds(segment.end)}",
+                           "initial": next((s.text for s in initial if (s.start, s.end) == (segment.start, segment.end)), ""),
+                           "pieces": segment_pieces})
+        asr_raw = " ".join(strip_speaker_tag(s.text) for s in initial if row["start"] <= (s.start + s.end) / 2 < row["end"])
+        asr_pieces, n_changes = segment_view.initial_column(asr_raw, gold_raw)
+        changes += n_changes
+        cells = {}
+        for key in outputs:
+            unit = row["units"].get(key)
+            if unit is None:
+                cells[key] = {"other_chunk": True}  # this model cut the audio elsewhere: see its own rows
+                continue
+            unit_verdicts = (verdicts[key].get(segment_label(unit.start, unit.end), {})
+                             if verdicts is not None else None)
+            cell = segment_view.output_cell(unit.start, gold_raw, unit.texts[1], "", options, case_sensitive,
+                                            one_letter, unit_verdicts)
+            if not unit.texts[1]:
+                cell["no_text"] = True  # chunk answered NONE, or outside every chunk
+            _add_counts(totals[key], cell["counts"])
+            _add_counts(judge_totals[key], cell.get("judge_counts"))
+            cells[key] = cell
+        result_rows.append({
+            "start": row["start"], "end": row["end"], "chunk": row["chunk"],
+            "time": f"{_format_seconds(row['start'])} – {_format_seconds(row['end'])}",
+            "gold": strip_doubt_tags(gold_raw), "gold_raw": gold_raw, "gold_segments": pieces,
+            "doubts": sum(segment_view.gold_column(s.text)[1] for s in members),
+            "initial": {"pieces": asr_pieces, "changed": n_changes, "text": strip_doubt_tags(asr_raw), "raw": asr_raw},
+            "cells": cells,
+        })
+    result = {"segment_view": "hebrew", "row_unit": "chunk", "segments": result_rows,
+              "segment_legend": segment_view.legend(),
+              "segment_totals": {"models": totals, "gold_doubts": doubts, "initial_changes": changes,
+                                 "glossary_entries": options.glossary.size}}
+    if judgments is not None:
+        result["judge"] = {"legend": segment_view.JUDGE_LEGEND, "totals": judge_totals,
+                           "judged": {key: judgments.get(key) is not None for key in outputs}}
+    return result
+
+
+def _hebrew_correction_rows(item, outputs: dict[str, str], step: dict,
+                            judgments: Optional[dict[str, Optional[dict]]] = None) -> dict:
+    """Segment view with the categories of metrics.hebrew.compare_unit, run with the options of
+    the step metrics, so that the counters equal the details of hebrew_identification / wer_french.
+    `judgments`: {output key: correction_judge details or None} when the step has the judge: the
+    cells also get their levels after the judge (counters equal to the correction_judge details)."""
+    options, case_sensitive, one_letter = _view_options(step)
     initial = {(s.start, s.end): s.text for s in item.initial or []}
     parsed = {key: {(s.start, s.end): s.text for s in parse_transcript(text)[0]} for key, text in outputs.items()}
     totals: dict[str, dict[str, int]] = {key: {} for key in outputs}
@@ -613,6 +708,29 @@ def _hebrew_correction_rows(item, outputs: dict[str, str], step: dict,
 
 
 # --------------------------------------------------------------------------- #
+# Audio
+# --------------------------------------------------------------------------- #
+
+
+def lesson_audio(stem: str, step_name: str, lesson_id: str) -> Path:
+    """The audio the step uses for a lesson: the source, or its cut to [0, audio_end] (made and
+    cached in results/audio/ by bench.audio.prepare_audio). Times are those of the transcripts."""
+    from bench.audio import AudioError, prepare_audio
+
+    campaign = load_campaign(stem)
+    jobs = [j for j in campaign.step_jobs(step_name) if j.item.id == lesson_id]
+    if not jobs:
+        raise NotFound(f"no job for lesson {lesson_id!r} in step {step_name!r}")
+    item = jobs[0].item
+    if item.audio_path is None:
+        raise NotFound(f"no audio file in the folder of {lesson_id!r}")
+    try:
+        return prepare_audio(item).path
+    except AudioError as exc:
+        raise NotFound(f"audio of {lesson_id!r} not available: {exc}")
+
+
+# --------------------------------------------------------------------------- #
 # Gold edition
 # --------------------------------------------------------------------------- #
 
@@ -626,8 +744,8 @@ def update_gold_segment(stem: str, step_name: str, lesson_id: str, start: int, e
     jobs = [j for j in campaign.step_jobs(step_name) if j.item.id == lesson_id]
     if not jobs:
         raise NotFound(f"no job for lesson {lesson_id!r} in step {step_name!r}")
-    if jobs[0].task != "correction":
-        raise ValueError("only the gold of a correction step (corrected.md) can be edited here")
+    if jobs[0].task not in GOLD_EDIT_TASKS:
+        raise ValueError("only the gold of a correction or transcription step (corrected.md) can be edited here")
     path = jobs[0].item.path / "corrected.md"
     raw = path.read_bytes()
     bom = raw.startswith(UTF8_BOM)

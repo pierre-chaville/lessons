@@ -172,13 +172,12 @@ def time_units(reference: str, output: str) -> Optional[list[Unit]]:
     if gold_segments is None or out_segments is None:
         return None
     order = sorted(range(len(out_segments)), key=lambda i: (out_segments[i].start, out_segments[i].end))
-    last = order[-1]
 
     def chunk_of(segment: Segment) -> Optional[int]:
         middle = _midpoint(segment)
         for i in order:
             chunk = out_segments[i]
-            if chunk.start <= middle < chunk.end or (i == last and middle == chunk.end):
+            if chunk.start <= middle < chunk.end:
                 return i
         return None
 

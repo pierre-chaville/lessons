@@ -381,9 +381,55 @@ const Pieces = {
   template: `<template v-for="(it, i) in items" :key="i"><bdi v-if="it.rtl" dir="rtl"><Piece v-for="(p, j) in it.rtl" :key="j" :p="p" :judged="judged" /></bdi><Piece v-else :p="it" :judged="judged" /></template>`,
 };
 
+/** The lesson audio (backend /audio, served with HTTP Range): one player per page, `playSpan` plays [start, end]. */
+const player = reactive({ el: null, src: null, stopAt: null, span: null });
+
+function playSpan(start, end) {
+  const el = player.el;
+  if (!el) return;
+  if (player.span === `${start}-${end}` && !el.paused) { el.pause(); return; }  // second click: stop
+  player.stopAt = end;
+  player.span = `${start}-${end}`;
+  el.currentTime = start;
+  el.play().catch(() => {});
+}
+
+const AudioBar = {
+  props: ["data"],
+  setup(props) {
+    const audio = ref(null);
+    const src = computed(() => `/api/campaigns/${enc(route.params.c)}/steps/${enc(route.params.s)}/lessons/${enc(props.data.lesson)}/audio`);
+    const error = ref(null);
+    onMounted(() => { player.el = audio.value; });
+    const tick = () => {
+      if (player.stopAt !== null && audio.value.currentTime >= player.stopAt) {
+        audio.value.pause();
+        player.stopAt = null;
+      }
+    };
+    const paused = () => { if (player.stopAt === null) player.span = null; };
+    return { audio, src, error, tick, paused };
+  },
+  template: `
+  <div class="audiobar">
+    <audio ref="audio" :src="src" controls preload="metadata" @timeupdate="tick" @pause="paused" @error="error = 'audio not available'"></audio>
+    <span class="muted small">▶ on a row plays its span (click again to stop) · audio as the step uses it ([0, audio_end])</span>
+    <span v-if="error" class="error small">{{ error }}</span>
+  </div>`,
+};
+
+const PlayButton = {
+  props: ["start", "end"],
+  setup(props) {
+    const on = computed(() => player.span === `${props.start}-${props.end}`);
+    return { on, play: () => playSpan(props.start, props.end) };
+  },
+  template: `<button class="play" :class="{ on }" :title="on ? 'stop' : 'play this span'" @click.stop="play">{{ on ? "■" : "▶" }}</button>`,
+};
+
 /** Modal to edit the gold text of one segment, with the texts of the initial transcript and of the models to copy from. */
 const GoldEditor = {
-  components: { Pieces },
+  components: { Pieces, PlayButton },
   props: ["data", "row"],
   emits: ["close", "saved"],
   setup(props, { emit }) {
@@ -393,13 +439,14 @@ const GoldEditor = {
     const state = reactive({ saving: false, error: null });
     const sources = computed(() => [
       { key: "initial", name: "initial", detail: "initial.md", text: props.row.initial.text, raw: props.row.initial.raw, html: props.row.initial.html,
-        severity: props.row.initial.severity, pieces: props.row.initial.pieces, same: props.row.initial.changed === 0 },
+        severity: props.row.initial.severity, pieces: props.row.initial.pieces, same: props.row.initial.changed === 0,
+        plain: props.row.plain_sources },
       ...props.data.outputs.map((o) => {
         const cell = props.row.cells[o.key];
         const missing = !cell || cell.missing;
         return { key: o.key, name: o.model, detail: `${o.prompt} · r${o.repeat}`, text: missing ? null : cell.text, raw: missing ? null : cell.raw,
                  html: cell?.html ?? null, severity: cell?.severity ?? null, pieces: cell?.pieces ?? null, worst: cell?.worst ?? null,
-                 same: cell?.pieces ? !cell.worst : !cell?.severity };
+                 same: cell?.pieces ? !cell.worst : !cell?.severity, plain: props.row.plain_sources };
       }),
     ]);
     const changed = computed(() => draft.value.split(/\s+/).join(" ").trim() !== props.row.gold_raw);
@@ -424,7 +471,8 @@ const GoldEditor = {
   template: `
   <div class="modal-backdrop" @mousedown.self="close" @keydown.esc="close">
     <div class="modal" role="dialog" aria-modal="true">
-      <header><span class="name">corrected (gold)</span> <span class="muted small">{{ row.time }} · {{ data.gold_file }}</span></header>
+      <header><PlayButton v-if="data.audio" :start="row.start" :end="row.end" /> <span class="name">corrected (gold)</span> <span class="muted small">{{ row.time }} · {{ data.gold_file }}</span></header>
+      <p v-if="row.plain_sources" class="muted small" style="margin:.2rem 0">One segment of the audio chunk {{ row.chunk_time }}: the model texts below are the whole chunk.</p>
       <textarea ref="box" v-model="draft" rows="4" @keydown.ctrl.enter="save" @keydown.meta.enter="save"></textarea>
       <div class="toolbar" style="margin:.4rem 0 .8rem">
         <button class="primary" :disabled="!changed || state.saving" @click="save">{{ state.saving ? "Saving…" : "Save" }}</button>
@@ -440,6 +488,7 @@ const GoldEditor = {
           <span class="muted small">{{ src.detail }}</span>
           <div class="text">
             <em v-if="src.text === null" class="muted">no segment</em>
+            <span v-else-if="src.plain">{{ src.text }}</span>
             <span v-else-if="src.pieces" class="seg-text"><Pieces :items="src.pieces" /><span v-if="src.same" class="muted small"> (= gold)</span></span>
             <span v-else-if="src.html" v-html="src.html"></span>
             <span v-else>{{ src.text }} <span class="muted small">(= gold)</span></span>
@@ -505,7 +554,7 @@ const CorrectionSegments = {
 /** Segments of a correction in Hebrew script: colors and counters from the categories of the metrics
  * (backend metrics/hebrew.py compare_unit), so they match hebrew_identification / wer_french. */
 const HebrewSegments = {
-  components: { GoldEditor, Pieces },
+  components: { GoldEditor, Pieces, AudioBar, PlayButton },
   props: ["data"],
   emits: ["changed"],
   setup(props, { emit }) {
@@ -531,12 +580,23 @@ const HebrewSegments = {
       if (!judged.value) return "seg-text worst--" + worst;
       return "seg-text " + (worst === "unjudged" ? "worst--" + cell.worst : "jworst--" + worst);
     };
+    // Transcription: one row per audio chunk (several gold segments), the ASR column for comparison only.
+    const chunks = props.data.row_unit === "chunk";
+    const unit = chunks ? "audio chunks" : "segments";
     const rows = computed(() => props.data.segments.filter((r) => {
       const worst = Math.min(...Object.values(r.cells).map((c) => (c.missing ? 0 : rank(cellWorst(c)))));
       if (minimum.value === "all") return true;
-      if (minimum.value === "any") return worst < Infinity || r.initial.changed > 0 || r.doubts > 0;
+      if (minimum.value === "any") return worst < Infinity || (!chunks && r.initial.changed > 0) || r.doubts > 0;
       return worst <= rank(minimum.value);
     }));
+    /** Editor row of one gold segment of a chunk: its ASR segment and the chunk texts of the models as sources. */
+    const editSegment = (r, g) => {
+      editing.value = {
+        start: g.start, end: g.end, time: g.time, gold_raw: g.raw, plain_sources: true, chunk_time: r.time,
+        initial: { text: g.initial, raw: g.initial, changed: null },
+        cells: Object.fromEntries(Object.entries(r.cells).filter(([, c]) => c.text).map(([k, c]) => [k, { text: c.text, raw: c.raw }])),
+      };
+    };
     const totals = props.data.segment_totals;
     const countsOf = (key) => (judged.value ? judge.value.totals[key] : totals.models[key]) || {};
     const count = (key, level) => level.parts.reduce((n, p) => n + (countsOf(key)[p.key] || 0), 0);
@@ -547,21 +607,22 @@ const HebrewSegments = {
     const acceptable = (key) => countsOf(key).both_acceptable || 0;
     const notJudged = computed(() => (judge.value ? outputs.value.filter((o) => o.output !== null && !judge.value.judged[o.key]).map((o) => o.model) : []));
     return { minimum, editing, saved, outputs, judge, view, judged, levels, visibleLevels, rows, totals, count, breakdown,
-      partsOf, cellClass, cellWorst, suspects, acceptable, notJudged };
+      partsOf, cellClass, cellWorst, suspects, acceptable, notJudged, chunks, unit, editSegment };
   },
   template: `
+  <AudioBar v-if="data.audio" :data="data" />
   <div class="toolbar">
     <span v-if="judge" class="seg-toggle" title="Colors and counters before / after the judge (correction_judge)">
       <button :class="{ on: view === 'before' }" @click="view = 'before'">before judge</button><button :class="{ on: view === 'after' }" @click="view = 'after'">after judge</button>
     </span>
     <label>show <select v-model="minimum">
-      <option value="any">segments with a difference</option>
+      <option value="any">{{ unit }} with a difference</option>
       <option v-for="l in visibleLevels" :value="l.key">{{ l.label }} or worse</option>
-      <option value="all">all segments</option>
+      <option value="all">all {{ unit }}</option>
     </select></label>
-    <span class="small muted">{{ rows.length }} / {{ data.segments.length }} segments</span>
+    <span class="small muted">{{ rows.length }} / {{ data.segments.length }} {{ unit }}</span>
     <span class="small"><span class="tok tok--gold_doubt sev--doubt">questionable gold (&lt;d&gt;)</span>: {{ totals.gold_doubts }}</span>
-    <span class="small"><span class="tok tok--gold_changed sev--cosmetic">changed by the gold</span> (initial): {{ totals.initial_changes }}</span>
+    <span class="small"><span class="tok tok--gold_changed sev--cosmetic">{{ chunks ? 'differs from the gold' : 'changed by the gold' }}</span> ({{ chunks ? 'ASR' : 'initial' }}): {{ totals.initial_changes }}</span>
     <span class="small muted">glossary: {{ totals.glossary_entries }} entries</span>
   </div>
   <p v-if="judged && notJudged.length" class="small muted">Not judged yet: {{ notJudged.join(", ") }} (run the scoring with the judge: <code>python -m bench.run &lt;campaign&gt; --only score</code>).</p>
@@ -579,20 +640,27 @@ const HebrewSegments = {
     </tbody>
   </table>
   <div class="tablewrap"><table class="segments">
-    <thead><tr><th class="l">time</th><th class="l">initial</th><th class="l">corrected (gold)</th><th class="l" v-for="o in outputs">{{ o.model }}<div class="muted small">{{ o.prompt }} · r{{ o.repeat }}</div></th></tr></thead>
+    <thead><tr><th class="l">{{ chunks ? 'audio chunk' : 'time' }}</th><th class="l">{{ chunks ? 'ASR (initial.md)' : 'initial' }}</th><th class="l">corrected (gold)</th><th class="l" v-for="o in outputs">{{ o.model }}<div class="muted small">{{ o.prompt }} · r{{ o.repeat }}</div></th></tr></thead>
     <tbody>
-      <tr v-for="r in rows" :key="r.start">
-        <td class="ts">{{ r.time }}</td>
+      <tr v-for="r in rows" :key="r.start + '-' + r.end">
+        <td class="ts"><PlayButton v-if="data.audio" :start="r.start" :end="r.end" /> {{ r.time }}<div v-if="chunks && !r.chunk" class="muted small">no chunk</div></td>
         <td class="seg-text"><Pieces :items="r.initial.pieces" /></td>
-        <td class="gold editable seg-text" title="Click to edit the gold" @click="editing = r"><Pieces :items="r.gold_pieces" /></td>
-        <td v-for="o in outputs" :class="o.output === null || !r.cells[o.key] ? 'na' : (r.cells[o.key].missing ? 'worst--error' : cellClass(r.cells[o.key]))">
+        <td v-if="chunks" class="gold seg-text">
+          <span v-for="g in r.gold_segments" :key="g.start + '-' + g.end" class="gold-seg" :title="g.time + ' · click to edit this segment of the gold'" @click="editSegment(r, g)"><Pieces :items="g.pieces" /></span>
+        </td>
+        <td v-else class="gold editable seg-text" title="Click to edit the gold" @click="editing = r"><Pieces :items="r.gold_pieces" /></td>
+        <td v-for="o in outputs" :class="o.output === null || !r.cells[o.key] || r.cells[o.key].other_chunk ? 'na' : (r.cells[o.key].missing ? 'worst--error' : cellClass(r.cells[o.key]))">
           <em v-if="r.cells[o.key]?.missing" class="muted">missing segment</em>
-          <Pieces v-else-if="r.cells[o.key]?.worst" :items="r.cells[o.key].pieces" :judged="judged" />
+          <em v-else-if="r.cells[o.key]?.other_chunk" class="muted">cut into other chunks</em>
+          <template v-else>
+            <em v-if="r.cells[o.key]?.no_text" class="muted">no text for this chunk (NONE or skipped) </em>
+            <Pieces v-if="r.cells[o.key]?.worst" :items="r.cells[o.key].pieces" :judged="judged" />
+          </template>
         </td>
       </tr>
     </tbody>
   </table></div>
-  <p class="small muted">Model cells: empty = same words as corrected.md; grey = no output. Hover a marked word for its category, the gold form and the rendering of both forms<template v-if="judged">, and the verdict of the judge (blue outline: gold suspect; red / purple with a "?" : not judged)</template>. Click a gold cell to edit corrected.md.</p>
+  <p class="small muted">Model cells: empty = same words as corrected.md; grey = no output. Hover a marked word for its category, the gold form and the rendering of both forms<template v-if="judged">, and the verdict of the judge (blue outline: gold suspect; red / purple with a "?" : not judged)</template>. <template v-if="chunks">One row per audio chunk of the models (the gold segments whose middle falls in it, as the metrics); the ASR column is the raw transcript of the same span, for comparison. Click a gold segment to edit it in corrected.md.</template><template v-else>Click a gold cell to edit corrected.md.</template></p>
   <GoldEditor v-if="editing" :data="data" :row="editing" @close="editing = null" @saved="saved" />`,
 };
 
@@ -1011,6 +1079,7 @@ const LessonView = {
     const tabsOf = (d) => {
       const has = (metric) => d.outputs.some((o) => o.scores.some((s) => s.metric === metric)) || d.columns.some((c) => c.metric === metric);
       if (d.task === "correction") return [{ id: "segments", label: "Segments" }, { id: "texts", label: "Full texts" }, { id: "scores", label: "Scores" }];
+      if (d.task === "transcription") return [{ id: "segments", label: "Audio chunks" }, { id: "texts", label: "Full texts" }, { id: "scores", label: "Scores" }];
       const tabs = [{ id: "texts", label: "Gold vs outputs" }];
       if (d.ideas?.length && has("idea_coverage")) {
         tabs.push({ id: "ideas", label: "Ideas (matrix)" }, { id: "idea_details", label: "Ideas (details)" });

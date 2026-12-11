@@ -257,9 +257,8 @@ glossary, so each spelling a model writes becomes an entry (see "Hebrew metrics"
 
 #### Transcription (multimodal)
 
-Status: dataset, generation, cache, cost and metrics are implemented; the review app (lesson view
-by audio chunk, audio player, "ASR (initial.md)" baseline row) is **planned**. Plan:
-[PLAN_transcription.md](PLAN_transcription.md).
+Status: implemented (dataset, generation, cache, cost, metrics, review app). Plan and remaining
+steps (prompts, campaign, first full run): [PLAN_transcription.md](PLAN_transcription.md).
 
 `transcription` evaluates the multimodal transcription of the app
 (`services.multimodal_transcribe`, Preferences > Transcription, mode `multimodal`): the model
@@ -334,7 +333,21 @@ read side by side: ASR + LLM correction vs multimodal transcription.
   the audio, and there is no raw transcription. Option `asr_context` (default false, so as not to
   bias the judge towards the ASR): show the ASR transcript (`initial.md`) of the same time span
   as a hint; `initial.md` then enters the judgment signature.
-- Grey baseline row: "ASR (initial.md)", the raw transcript scored with the same metrics.
+- Grey baseline row: "ASR (initial.md)", the raw transcript scored with the same metrics and
+  options (judge excepted; lessons without `initial.md` left out). It only means something when
+  `initial.md` is the raw ASR transcript and `corrected.md` its human correction.
+- Review app, lesson page, tab **Audio chunks**: one row per audio chunk (the units of the
+  metrics: the gold segments whose middle falls in the chunk), columns ASR (`initial.md`
+  segments of the same span, by their middle too, differences with the gold in gray), gold,
+  models; same colors, counters and before / after judge toggle as the correction (the counters
+  equal the metric details). Rows are matched across models by their gold segments: a chunk a
+  model answered `NONE` is "no text for this chunk" in that model's column; a model that cut the
+  audio elsewhere (other chunk params) shows "cut into other chunks" and has its own rows. Each
+  gold segment of a chunk is editable on its own (click it: `corrected.md`, as for the
+  correction). An audio player (sticky at the top) plays the audio the step used (the cut, or
+  the source): ▶ on a row plays its span, ▶ in the gold editor plays the segment being edited;
+  click again to stop. The audio is served by `.../lessons/<lesson>/audio` with HTTP Range
+  (seeking), read-only.
 - `pipeline` mode: `edition` can start from it with `from_step: transcription`, for the
   end-to-end audio → edited version evaluation (and, on full lessons, `summary` after it).
   `correction` cannot (`--check` error): a multimodal transcription is not corrected.
@@ -848,6 +861,7 @@ starts a FastAPI server and opens a Vue.js page:
   of the mean over repeats ± the spread between repeats, the best value per column in green, calls
   OK / planned, cost and latency per call, the calls without output, and a grey row scoring a
   non-model text: "input, unchanged" for correction (the raw transcript, i.e. the level to beat),
+  "ASR (initial.md)" for transcription (the other way of transcribing, before its correction),
   "reference (edited.md / summary.md)" for edition and summary (the level of the hand-made
   reference; judge metrics are not computed on it);
 - **step**: the same table with the models to compare ticked, and a lesson × model matrix for a
@@ -875,6 +889,9 @@ starts a FastAPI server and opens a Vue.js page:
   difference without verdict (not judged yet, or the gold changed since: verdicts are matched on
   the segment and the texts of the discrepancy) keeps its color with a "?". The counters after
   the judge (critical, significant, gold suspects...) equal the correction_judge details.
+  Transcription: the same view by audio chunk, with an audio player (see
+  [Transcription](#transcription-multimodal)). Lessons with an audio file also get the player
+  and ▶ buttons in the Hebrew-script correction view.
   Otherwise (transliterated Hebrew): red = still counted by wer_fold,
   orange = transliteration variant counted by wer_norm only, yellow = case, accents, apostrophes or
   hyphens; punctuation and spacing are
@@ -889,7 +906,8 @@ keys), so it shows what the campaign would use; it reloads a campaign when its f
 database changes. Vue and marked are served from `frontend/node_modules` when installed, else
 from a CDN. JSON API: `/api/campaigns`, `/api/campaigns/<campaign file>`,
 `.../steps/<step>`, `.../steps/<step>/lessons/<lesson>?candidates=<model>|<prompt>,...&repeat=0`
-(docs at `/api/docs`).
+`.../lessons/<lesson>/audio` (audio of the lesson as the step uses it, HTTP Range), `PUT
+.../lessons/<lesson>/gold-segment` (edit one segment of corrected.md) (docs at `/api/docs`).
 
 Planned:
 - matrix model × step: mean score with confidence interval (bootstrap), cost per lesson, latency;

@@ -218,3 +218,14 @@ td.worst--drift, .source.worst--drift { background: rgba(142, 68, 173, .07); }
 td.worst--form, .source.worst--form { background: rgba(251, 140, 0, .07); }
 td.worst--variant, .source.worst--variant { background: rgba(253, 216, 53, .1); }
 td.worst--cosmetic, .source.worst--cosmetic { background: rgba(128, 128, 128, .06); }
+
+/* Audio player (transcription, lessons with an audio file) */
+.audiobar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  background: var(--bg); padding: .4rem 0; margin-bottom: .4rem; border-bottom: 1px solid var(--border); }
+.audiobar audio { height: 2rem; min-width: 22rem; }
+button.play { padding: 0 .35rem; font-size: .75rem; line-height: 1.3; cursor: pointer; }
+button.play.on { background: var(--accent); color: #fff; }
+/* Gold segments of an audio chunk: each one editable */
+.gold-seg { cursor: pointer; border-radius: 3px; }
+.gold-seg + .gold-seg::before { content: " · "; color: var(--muted); }
+.gold-seg:hover { outline: 2px solid var(--accent); outline-offset: 1px; }

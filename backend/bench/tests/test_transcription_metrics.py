@@ -149,7 +149,7 @@ def test_chunk_integrity_options():
 # ── correction_judge by audio chunk ───────────────────────────────────────────
 
 WRONG = transcript((0, 25, CHUNK_1), (25, 41, CHUNK_2.replace("תּוֹרָה", "מִצְוָה")))
-ASR = ("- [21s - 29s] le verset dit que la Torah est donnée\n"
+ASR = ("- [15s - 29s] le verset dit que la Torah est donnée\n"
        "- [30s - 39s] au mont Sinaï devant tout le peuple\n")
 TRANSCRIPTION_OPTIONS = {"align": "time", "task": "transcription"}
 
@@ -191,7 +191,7 @@ def test_judge_prompt_of_a_transcription_with_asr_context():
     prompt = fake.prompts[0]
     assert "made by a\nmultimodal model directly from the audio" in prompt and "grouped by audio chunk" in prompt
     assert "ASR transcription (another speech-to-text system, may be wrong): au mont Sinaï" in prompt
-    assert "le verset dit que la Torah" not in prompt  # starts at 21 s: before the chunk [25 - 41]
+    assert "le verset dit que la Torah" not in prompt  # middle at 22 s: before the chunk [25 - 41]
     assert result.details["missing_verdicts"] == [2] and result.details["critical_errors"] > 0
 
 

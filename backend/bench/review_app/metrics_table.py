@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from statistics import mean, pstdev
 from typing import Any, Callable, Optional
 
+from bench.dataset import format_transcript
 from bench.metrics import get_metric_module
 from bench.score import REFERENCE_FILES, metric_specs, reference_text
 
 INPUT_BASELINE_LABEL = "input, unchanged"
+ASR_BASELINE_LABEL = "ASR (initial.md)"
 
 
 @dataclass
@@ -52,6 +54,8 @@ def aggregate(values_by_lesson: dict[str, list[float]]) -> tuple[Optional[float]
 def baseline_row(jobs: list[Any], step_columns) -> Optional[tuple[str, list[tuple[Optional[float], Optional[float]]]]]:
     """(label, cells) of the row scoring a non-model text with the same metrics:
     - correction: the input itself, i.e. what the model has to improve on;
+    - transcription: the raw ASR transcript (initial.md), i.e. the other way of transcribing, before
+      its correction (lessons without initial.md are left out);
     - edition / summary: the hand-made reference (edited.md / summary.md), i.e. the expected level.
     Judge metrics are not computed (it would cost calls)."""
     if not jobs:
@@ -59,6 +63,8 @@ def baseline_row(jobs: list[Any], step_columns) -> Optional[tuple[str, list[tupl
     task = jobs[0].task
     if task == "correction":
         label = INPUT_BASELINE_LABEL
+    elif task == "transcription":
+        label = ASR_BASELINE_LABEL
     elif task in REFERENCE_FILES:
         label = f"reference ({REFERENCE_FILES[task]})"
     else:
@@ -76,7 +82,12 @@ def baseline_row(jobs: list[Any], step_columns) -> Optional[tuple[str, list[tupl
             continue
         for lesson_id, job in lessons.items():
             reference = reference_text(job.task, job.item)
-            text = job.input_text if task == "correction" else reference
+            if task == "correction":
+                text = job.input_text
+            elif task == "transcription":
+                text = format_transcript(job.item.initial) if job.item.initial else None
+            else:
+                text = reference
             if text is None:
                 continue
             key = (lesson_id, metric)

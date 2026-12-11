@@ -169,17 +169,38 @@ So that the bench runs the same code as the app (rule of `steps.py`), without th
    planned chunk boundary (silence detection on the cut audio): the cost of the midpoint grouping
    is a few words per lesson.
 
-## Phase 4 – Review app
+## Phase 4 – Review app (done)
 
-1. `review_app/data.py`: `INPUT_FILES["transcription"] = "initial.md"` (column "ASR"),
-   grey row "ASR (initial.md)" in `metrics_table.baseline_row` (when `initial.md` exists).
-2. Lesson view: the Hebrew-script segment view of correction, on the time units (one block per
-   chunk). `latin_correct` keeps its orange color (instruction not respected).
-3. Audio player: endpoint `/api/.../lessons/<lesson>/audio` (the cut audio, served with HTTP
-   Range, read-only), a ▶ button per unit plays `[start, end]`. Essential to settle the gold
-   suspects (who heard right: the gold or the model?).
-4. Dashboard: same metric columns for `transcription` and `correction` (same gold) so the two
-   tables can be read side by side.
+1. `review_app/metrics_table.baseline_row`: grey row "ASR (initial.md)" for `transcription`, the
+   raw transcript scored with the same metrics and options (judge excepted; lessons without
+   `initial.md` left out). `data.INPUT_FILES["transcription"] = "initial.md"`; the lesson payload
+   gives the ASR transcript as `input` (Full texts tab).
+2. `data._transcription_rows`: one row per audio chunk, built from each model's
+   `text.time_units` (the units of the metrics) and matched across models by their gold segments
+   (else by span); cells from `segment_view.output_cell` with an empty input, so the counters
+   equal the metric details (checked on the real lesson: wrong_word, missing and the judge levels
+   per model); judge verdicts found by the chunk label; `no_text` (chunk answered `NONE`) and
+   `other_chunk` cells; ASR column = `initial.md` segments whose middle falls in the span; each gold
+   segment of the row carried with its raw text and its ASR segment. `_view_options` shared with
+   the correction view. Frontend `HebrewSegments`: `row_unit: "chunk"` (labels, filter, tab
+   "Audio chunks"), each gold segment clickable (GoldEditor with the ASR segment and the chunk
+   texts of the models as plain sources). `update_gold_segment` accepts `transcription` steps.
+3. Audio: `data.lesson_audio` (`prepare_audio`: the cut or the source, made once) and
+   `GET .../lessons/<lesson>/audio` with HTTP Range written by hand (Starlette 0.35 `FileResponse`
+   has no Range: 206 / 416, suffix ranges). Frontend: one `<audio>` per page (sticky bar), ▶ per row
+   and in the gold editor plays `[start, end]` (stops at `end`, second click stops). Lessons with
+   audio get it in the Hebrew-script correction view too.
+4. Dashboard: nothing specific; the columns are the step metrics, so a campaign with a
+   `transcription` step and a `correction` step with the same Hebrew metrics shows two tables with
+   the same columns.
+5. Fixed on the way (phase 3 code): a gold segment whose middle is the end of the last chunk went
+   into that chunk (now: outside every chunk); the ASR segments shown to the judge
+   (`asr_context`) and the input of a time unit are grouped by their middle, as the gold.
+6. Tests (`bench/tests/test_transcription_review.py`, 18): chunk rows matched across models
+   (`NONE` chunk), counters = metric details, judge verdicts by chunk, ASR baseline (half credit for
+   transliterated words), `byte_range`, audio endpoint (200 / 206 / 416 / 404), gold edition from
+   a transcription step. Checked in headless Chrome on the real lesson (chunk view, player,
+   dashboard with the ASR row) and the correction view unchanged.
 
 ## Phase 5 – Prompts, campaign, first run
 

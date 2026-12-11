@@ -284,7 +284,8 @@ def _time_block(own: list[Discrepancy], unit, gold_segments, asr: Optional[str],
         after = [s for s in gold_segments if s.start >= unit.end][:context]
     lines += [f"previous (gold): {segment_text(s.text)}" for s in before]
     if asr is not None:
-        heard = " ".join(segment_text(s.text) for s in parse_transcript(asr)[0] if unit.start <= s.start < unit.end)
+        heard = " ".join(segment_text(s.text) for s in parse_transcript(asr)[0]
+                         if unit.start <= (s.start + s.end) / 2 < unit.end)  # grouped as the gold
         if heard:
             lines.append(f"ASR transcription (another speech-to-text system, may be wrong): {heard}")
     in_chunk = [gold_segments[g] for g in unit.gold_indices]

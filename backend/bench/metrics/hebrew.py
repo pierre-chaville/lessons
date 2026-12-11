@@ -649,10 +649,10 @@ def _input_texts(input_text: str) -> tuple[dict[int, str], str]:
 
 
 def _input_in_span(input_text: str, start: Optional[int], end: Optional[int]) -> str:
-    """Input segments starting within [start, end) (a time unit)."""
+    """Input segments whose middle falls within [start, end) (a time unit, grouped as the gold)."""
     if start is None or end is None:
         return ""
-    return " ".join(s.text for s in parse_transcript(input_text)[0] if start <= s.start < end)
+    return " ".join(s.text for s in parse_transcript(input_text)[0] if start <= (s.start + s.end) / 2 < end)
 
 
 @lru_cache(maxsize=32)

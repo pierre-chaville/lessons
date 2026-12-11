@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import mimetypes
+import re
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -56,6 +58,51 @@ def lesson(stem: str, step: str, lesson: str, candidates: Optional[str] = Query(
            repeat: Optional[int] = Query(None)):
     keys = [c for c in candidates.split(",") if c] if candidates else None
     return _call(data.lesson_detail, stem, step, lesson, keys, repeat)
+
+
+_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)$")
+AUDIO_TYPES = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
+               ".flac": "audio/flac"}
+
+
+def byte_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:
+    """(first, last) byte of a single `Range: bytes=a-b` header (suffix `bytes=-n` included); None
+    without a header. ValueError when it cannot be satisfied (416)."""
+    if not header:
+        return None
+    match = _RANGE_RE.match(header.strip())
+    if not match or match.groups() == ("", ""):
+        raise ValueError(header)
+    first, last = match.groups()
+    if first == "":  # the last n bytes
+        start, end = max(0, size - int(last)), size - 1
+    else:
+        start, end = int(first), min(int(last), size - 1) if last else size - 1
+    if start > end or start >= size:
+        raise ValueError(header)
+    return start, end
+
+
+@app.get("/api/campaigns/{stem}/steps/{step}/lessons/{lesson}/audio")
+def audio(stem: str, step: str, lesson: str, request: Request):
+    """The audio of the lesson as the step uses it (read-only), with HTTP Range: the player seeks
+    to the start of a chunk or segment without downloading the whole file."""
+    path: Path = _call(data.lesson_audio, stem, step, lesson)
+    size = path.stat().st_size
+    media_type = AUDIO_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-cache"}
+    try:
+        requested = byte_range(request.headers.get("range"), size)
+    except ValueError:
+        return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+    if requested is None:
+        return FileResponse(path, media_type=media_type, headers=headers)
+    start, end = requested
+    with path.open("rb") as file:
+        file.seek(start)
+        body = file.read(end - start + 1)
+    return Response(body, status_code=206, media_type=media_type,
+                    headers={**headers, "Content-Range": f"bytes {start}-{end}/{size}"})
 
 
 class GoldSegment(BaseModel):
