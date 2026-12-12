@@ -583,6 +583,8 @@ const HebrewSegments = {
     // Transcription: one row per audio chunk (several gold segments), the ASR column for comparison only.
     const chunks = props.data.row_unit === "chunk";
     const unit = chunks ? "audio chunks" : "segments";
+    // The ASR column is only for comparison in transcription: hidden by default (always shown in correction).
+    const showAsr = ref(!chunks);
     const rows = computed(() => props.data.segments.filter((r) => {
       const worst = Math.min(...Object.values(r.cells).map((c) => (c.missing ? 0 : rank(cellWorst(c)))));
       if (minimum.value === "all") return true;
@@ -607,7 +609,7 @@ const HebrewSegments = {
     const acceptable = (key) => countsOf(key).both_acceptable || 0;
     const notJudged = computed(() => (judge.value ? outputs.value.filter((o) => o.output !== null && !judge.value.judged[o.key]).map((o) => o.model) : []));
     return { minimum, editing, saved, outputs, judge, view, judged, levels, visibleLevels, rows, totals, count, breakdown,
-      partsOf, cellClass, cellWorst, suspects, acceptable, notJudged, chunks, unit, editSegment };
+      partsOf, cellClass, cellWorst, suspects, acceptable, notJudged, chunks, unit, editSegment, showAsr };
   },
   template: `
   <AudioBar v-if="data.audio" :data="data" />
@@ -622,7 +624,8 @@ const HebrewSegments = {
     </select></label>
     <span class="small muted">{{ rows.length }} / {{ data.segments.length }} {{ unit }}</span>
     <span class="small"><span class="tok tok--gold_doubt sev--doubt">questionable gold (&lt;d&gt;)</span>: {{ totals.gold_doubts }}</span>
-    <span class="small"><span class="tok tok--gold_changed sev--cosmetic">{{ chunks ? 'differs from the gold' : 'changed by the gold' }}</span> ({{ chunks ? 'ASR' : 'initial' }}): {{ totals.initial_changes }}</span>
+    <label v-if="chunks" class="small" title="Raw ASR transcript (initial.md) of the same span, for comparison"><input type="checkbox" v-model="showAsr"> show ASR (initial.md)</label>
+    <span v-if="showAsr" class="small"><span class="tok tok--gold_changed sev--cosmetic">{{ chunks ? 'differs from the gold' : 'changed by the gold' }}</span> ({{ chunks ? 'ASR' : 'initial' }}): {{ totals.initial_changes }}</span>
     <span class="small muted">glossary: {{ totals.glossary_entries }} entries</span>
   </div>
   <p v-if="judged && notJudged.length" class="small muted">Not judged yet: {{ notJudged.join(", ") }} (run the scoring with the judge: <code>python -m bench.run &lt;campaign&gt; --only score</code>).</p>
@@ -640,11 +643,11 @@ const HebrewSegments = {
     </tbody>
   </table>
   <div class="tablewrap"><table class="segments">
-    <thead><tr><th class="l">{{ chunks ? 'audio chunk' : 'time' }}</th><th class="l">{{ chunks ? 'ASR (initial.md)' : 'initial' }}</th><th class="l">corrected (gold)</th><th class="l" v-for="o in outputs">{{ o.model }}<div class="muted small">{{ o.prompt }} · r{{ o.repeat }}</div></th></tr></thead>
+    <thead><tr><th class="l">{{ chunks ? 'audio chunk' : 'time' }}</th><th v-if="showAsr" class="l">{{ chunks ? 'ASR (initial.md)' : 'initial' }}</th><th class="l">corrected (gold)</th><th class="l" v-for="o in outputs">{{ o.model }}<div class="muted small">{{ o.prompt }} · r{{ o.repeat }}</div></th></tr></thead>
     <tbody>
       <tr v-for="r in rows" :key="r.start + '-' + r.end">
         <td class="ts"><PlayButton v-if="data.audio" :start="r.start" :end="r.end" /> {{ r.time }}<div v-if="chunks && !r.chunk" class="muted small">no chunk</div></td>
-        <td class="seg-text"><Pieces :items="r.initial.pieces" /></td>
+        <td v-if="showAsr" class="seg-text"><Pieces :items="r.initial.pieces" /></td>
         <td v-if="chunks" class="gold seg-text">
           <span v-for="g in r.gold_segments" :key="g.start + '-' + g.end" class="gold-seg" :title="g.time + ' · click to edit this segment of the gold'" @click="editSegment(r, g)"><Pieces :items="g.pieces" /></span>
         </td>
@@ -660,7 +663,7 @@ const HebrewSegments = {
       </tr>
     </tbody>
   </table></div>
-  <p class="small muted">Model cells: empty = same words as corrected.md; grey = no output. Hover a marked word for its category, the gold form and the rendering of both forms<template v-if="judged">, and the verdict of the judge (blue outline: gold suspect; red / purple with a "?" : not judged)</template>. <template v-if="chunks">One row per audio chunk of the models (the gold segments whose middle falls in it, as the metrics); the ASR column is the raw transcript of the same span, for comparison. Click a gold segment to edit it in corrected.md.</template><template v-else>Click a gold cell to edit corrected.md.</template></p>
+  <p class="small muted">Model cells: empty = same words as corrected.md; grey = no output. Hover a marked word for its category, the gold form and the rendering of both forms<template v-if="judged">, and the verdict of the judge (blue outline: gold suspect; red / purple with a "?" : not judged)</template>. <template v-if="chunks">One row per audio chunk of the models (the gold segments whose middle falls in it, as the metrics); the ASR column ("show ASR") is the raw transcript of the same span, for comparison. Click a gold segment to edit it in corrected.md.</template><template v-else>Click a gold cell to edit corrected.md.</template></p>
   <GoldEditor v-if="editing" :data="data" :row="editing" @close="editing = null" @saved="saved" />`,
 };
 
