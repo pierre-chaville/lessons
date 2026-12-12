@@ -50,7 +50,7 @@ class FakeAudioLLM:
     """Answers each chunk like OpenRouter: text, usage with audio tokens, optional reported cost."""
 
     def __init__(self, *, text: str = "Bonjour, on parle de שָׁלוֹם", cost: float | None = 0.001,
-                 fail_on: int | None = None, finish_reason: str = "stop") -> None:
+                 fail_on: int | set[int] | None = None, finish_reason: str = "stop") -> None:
         self.text, self.cost, self.fail_on, self.finish_reason = text, cost, fail_on, finish_reason
         self.calls = 0
         self.messages = []
@@ -58,7 +58,7 @@ class FakeAudioLLM:
     async def ainvoke(self, messages, **_kwargs):
         self.calls += 1
         await asyncio.sleep(0)
-        if self.calls == self.fail_on:
+        if self.calls == self.fail_on or (isinstance(self.fail_on, set) and self.calls in self.fail_on):
             raise RuntimeError("502 upstream error")
         self.messages.append(messages)
         token_usage = {"prompt_tokens": 1000, "completion_tokens": 20}
@@ -74,6 +74,9 @@ class FakeAudioLLM:
 
 @pytest.fixture
 def fake_llm(monkeypatch):
+    import services.multimodal_transcribe as mt
+
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0.0)  # chunk retries without waiting
     holder = {}
 
     def install(**kwargs) -> FakeAudioLLM:
@@ -141,10 +144,24 @@ def test_cost_is_none_when_the_provider_does_not_report_it(tmp_path: Path, fake_
 
 
 @needs_ffmpeg
-def test_failed_chunk_fails_the_generation_with_its_tokens(tmp_path: Path, fake_llm) -> None:
-    fake_llm(fail_on=2)
+def test_failed_chunk_is_retried_alone(tmp_path: Path, fake_llm) -> None:
+    llm = fake_llm(fail_on=2)
+    result = transcribe(audio_item(tmp_path), max_concurrency=1)
+    assert llm.calls == 5  # 4 chunks + 1 retry of the failed one, not the whole audio again
+    assert len(result["output"].splitlines()) == 4
+    assert result["meta"]["chunk_retries"] == 1
+    assert "502 upstream error" in result["meta"]["chunk_retry_errors"][0]
+    assert result["tokens_in"] == 4000
+
+
+@needs_ffmpeg
+def test_chunk_failing_every_attempt_fails_the_generation_with_its_tokens(tmp_path: Path, fake_llm) -> None:
+    from services.multimodal_transcribe import MAX_RETRIES
+
+    llm = fake_llm(fail_on=set(range(2, 2 + MAX_RETRIES)))  # every attempt of chunk 2
     with pytest.raises(StepError, match="LLM call") as info:
         transcribe(audio_item(tmp_path), max_concurrency=1)
+    assert llm.calls == 1 + MAX_RETRIES
     assert info.value.retryable
     assert info.value.tokens_in == 1000 and info.value.audio_tokens_in == 900  # first chunk answered
 

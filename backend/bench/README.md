@@ -202,7 +202,7 @@ prints the entries added for each lesson.
   no `summary.md` for an extract.
 - Options: `--steps`, `--lessons` (subsets), `--dry-run`, `--yes`, `--flex` (OpenRouter flex
   tier and flex prices, see [Budget](#budget)), `--timeout` (per LLM call,
-  default 600 s), `--retries` (default 2), `--verbose`.
+  default 180 s for transcription, one ~1 min chunk per call, 600 s for the other steps), `--retries` (default 2), `--verbose`.
 - `edited_ideas` calls the model in structured output mode (LangChain `with_structured_output`:
   list of ideas with `text`, `elements`, `importance`, `timestamp`), then numbers the ideas and
   writes them in the YAML format of the dataset. A timestamp that is not the start of a segment is
@@ -297,10 +297,13 @@ read side by side: ASR + LLM correction vs multimodal transcription.
 - Step params: `min_chunk_s`, `target_chunk_s`, `max_chunk_s` (defaults of the app: 20 / 60 /
   80), `max_concurrency` (default 10), `glossary` (default `true`), `extract_glossary` (default
   `false`, cache-neutral, as `correction`). `max_tokens` defaults to 8000 per chunk, as the app.
-  The retries inside the app function are disabled: one failed chunk fails the generation, which
-  the bench retries whole (`max_retries`). A truncated chunk is not retried; a lesson where every
-  chunk answered `NONE` is a failure.
+  A failed chunk call (timeout, provider error) is retried alone, as in the app (5 attempts per
+  chunk, its backoff): only a chunk failing every attempt fails the generation, which the bench
+  then retries whole (`max_retries`, `gold.py --retries`). A truncated chunk is not retried; a
+  lesson where every chunk answered `NONE` is a failure.
 - `meta`: audio duration, silences, chunks, hard cuts, chunks without speech, segments, LLM calls,
+  `chunk_retries` (chunk calls that failed then succeeded on a retry, first errors in
+  `chunk_retry_errors`),
   audio file / cut / `audio_end`, `audio_tokens_in`, `cost_reported_by_provider`, glossary
   replacements.
 - Cost: the cost reported by OpenRouter (`usage.cost`) when every chunk call reports one, else
@@ -387,7 +390,8 @@ The glossary is read from the app DB once per run. Its content is not in the cac
 glossary changes, bump the step `version` (or `VERSIONS` in `steps.py`) to regenerate.
 
 The retries inside the app functions are disabled (`max_retries=1`): the bench retries whole calls
-itself (`defaults.max_retries`).
+itself (`defaults.max_retries`). Transcription is the exception: its chunks are retried one by one
+(see above), so a timeout on one chunk does not send the whole audio again.
 
 By convention, step `correction` calls `steps.correction`. A step can override this with
 `function:` (e.g. to point directly to an app function) and declare a `version:` that must be bumped

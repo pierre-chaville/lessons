@@ -257,6 +257,12 @@ GOLD_STEPS = (
 PROXY_FILES = {"edited.md": "corrected.md", "corrected.md": "initial.md"}
 
 DEFAULT_TIMEOUT_S = 600
+# Per-step default timeouts (--timeout overrides them all): a transcription call is one ~1 min chunk.
+STEP_TIMEOUT_S = {"transcription": 180}
+
+
+def step_timeout(step: "GoldStep", timeout: Optional[float]) -> float:
+    return timeout if timeout is not None else STEP_TIMEOUT_S.get(step.name, DEFAULT_TIMEOUT_S)
 DEFAULT_RETRIES = 2
 # Steps writing the same file: a run uses one of them.
 EXCLUSIVE_STEPS = ("transcription", "correction")
@@ -560,7 +566,8 @@ def print_plan(tasks: list[Task], lessons: list[LessonItem], selected: list[Gold
 # --------------------------------------------------------------------------- #
 
 
-def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, retries: int) -> int:
+def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: Optional[float], retries: int) -> int:
+    """`timeout`: of each LLM call, for every step; None = the step default (step_timeout)."""
     failed = generated = 0
     total_cost = 0.0
     current = None
@@ -586,7 +593,8 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, r
         source = "" if step.audio else source_path.read_text(encoding="utf-8-sig")
         started = time.perf_counter()
         try:
-            result, attempts = call_with_retries(step, source, item, spec, timeout, retries, flex=task.flex)
+            result, attempts = call_with_retries(step, source, item, spec, step_timeout(step, timeout), retries,
+                                                 flex=task.flex)
         except Exception as exc:
             failed += 1
             print(f"    FAILED: {type(exc).__name__}: {exc}")
@@ -611,7 +619,8 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, r
         meta = result.get("meta") or {}
         if step.audio:
             print(f"    {meta.get('segments', 0)} segment(s) from {meta.get('chunks', '?')} chunk(s)"
-                  + (f", {meta['chunks_without_speech']} without speech" if meta.get("chunks_without_speech") else ""))
+                  + (f", {meta['chunks_without_speech']} without speech" if meta.get("chunks_without_speech") else "")
+                  + (f", {meta['chunk_retries']} chunk call(s) retried" if meta.get("chunk_retries") else ""))
         if "new_glossary_entries" in meta:
             entries = meta["new_glossary_entries"]
             task_id = meta.get("glossary_completion_task")
@@ -638,7 +647,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--yes", "-y", action="store_true", help="do not ask for confirmation")
     parser.add_argument("--flex", action="store_true",
                         help="OpenRouter flex tier for the models with a flex ratio in configs/pricing.yaml")
-    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="timeout of each LLM call (s)")
+    parser.add_argument("--timeout", type=float,
+                        help=f"timeout of each LLM call (s), for every step (default: {STEP_TIMEOUT_S['transcription']} "
+                             f"for transcription, {DEFAULT_TIMEOUT_S} for the others)")
     parser.add_argument("--retries", type=int, default=DEFAULT_RETRIES, help="retries of a failed step")
     parser.add_argument("--verbose", action="store_true", help="show the logs of the app code")
     args = parser.parse_args(argv)

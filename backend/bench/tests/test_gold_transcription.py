@@ -106,7 +106,7 @@ def test_run_writes_corrected(lesson, tmp_path, capsys):
         calls.append((text, item.audio_end, provider, model, prompt, params))
         return {"output": "- [0s - 60s] Bonjour\n- [60s - 118s] la suite\n", "tokens_in": 1000,
                 "tokens_out": 100, "audio_tokens_in": 600, "cost_usd": None,
-                "meta": {"segments": 2, "chunks": 3, "chunks_without_speech": 1,
+                "meta": {"segments": 2, "chunks": 3, "chunks_without_speech": 1, "chunk_retries": 1,
                          "new_glossary_entries": ["תורה"]}}
 
     step = transcription_step(fake)
@@ -120,10 +120,17 @@ def test_run_writes_corrected(lesson, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "audio.mp3 -> corrected.md" in out
     assert f"${(400 * 1.0 + 600 * 10.0 + 100 * 2.0) / 1e6:.4f}" in out
-    assert "2 segment(s) from 3 chunk(s), 1 without speech" in out
+    assert "2 segment(s) from 3 chunk(s), 1 without speech, 1 chunk call(s) retried" in out
     assert "glossary: 1 new entry" in out
 
 
 def test_sanity_warning_on_unparsed_lines():
     warnings = gold.sanity_warnings(transcription_step(), "", "- [0s - 60s] ok\nnot a segment\n")
     assert warnings and "1 line(s)" in warnings[0]
+
+
+def test_step_timeouts():
+    correction = next(s for s in gold.GOLD_STEPS if s.name == "correction")
+    assert gold.step_timeout(transcription_step(), None) == 180
+    assert gold.step_timeout(correction, None) == gold.DEFAULT_TIMEOUT_S == 600
+    assert gold.step_timeout(transcription_step(), 60) == gold.step_timeout(correction, 60) == 60

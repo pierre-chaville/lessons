@@ -311,13 +311,17 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
     - extract_glossary (default False): add the new Hebrew words and expressions of the output to
       the app DB glossary, as the app does with add_glossary_terms (see `_extract_glossary`).
     max_tokens defaults to the app's CHUNK_MAX_TOKENS (per chunk). Only `openai` and `openrouter`.
+
+    A failed chunk call (timeout, provider error) is retried alone, as in the app (MAX_RETRIES
+    attempts per chunk, its backoff); only a chunk still failing after them fails the step, which
+    the runner may then retry whole. The recovered failures are reported in meta (`chunk_retries`).
     """
     import tempfile
     from pathlib import Path
 
     from bench.audio import AudioError, prepare_audio
     from services.multimodal_transcribe import (
-        CHUNK_MAX_TOKENS, ChunkOutputTruncatedError, MultimodalTranscriptionError, transcribe_audio_file,
+        CHUNK_MAX_TOKENS, MAX_RETRIES, ChunkOutputTruncatedError, MultimodalTranscriptionError, transcribe_audio_file,
     )
 
     _check_params(params, _TRANSCRIPTION_PARAMS)
@@ -337,8 +341,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
                 transcribe_audio_file(
                     audio.path, llm, prompt, work_dir=Path(work_dir), min_seconds=min_s, target_seconds=target_s,
                     max_seconds=max_s, max_concurrency=int(params.get("max_concurrency", 10)),
-                    # The bench retries whole calls itself: no retry inside the app function.
-                    max_retries=1,
+                    max_retries=MAX_RETRIES,  # per chunk, as the app: a failed chunk is retried alone
                 ),
                 llm,
             )
@@ -349,7 +352,10 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
             # No LLM error: ffmpeg or the audio file, retrying cannot help.
             retryable = not isinstance(exc, MultimodalTranscriptionError)
             raise StepError(f"{type(exc).__name__}: {exc}", retryable=retryable, **llm.usage()) from exc
-    llm.raise_if_failed()
+    # Every chunk answered: the errors recorded are chunk calls that succeeded on a retry.
+    retried = list(llm.errors)
+    llm.errors.clear()
+    llm.raise_if_failed()  # truncation
 
     segments = [Segment(round(s["start"]), round(s["end"]), s["text"], index)
                 for index, s in enumerate(result.segments, start=1)]
@@ -372,6 +378,8 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
         "cost_usd": llm.reported_cost,
         "meta": {
             "llm_calls": llm.calls,
+            "chunk_retries": len(retried),
+            "chunk_retry_errors": retried[:5],
             **result.report(),
             "segments": len(segments),
             "audio_file": item.audio_path.name,
