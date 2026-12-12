@@ -177,3 +177,14 @@ def test_missing_ffmpeg_is_reported(tmp_path: Path, monkeypatch) -> None:
     item = load_lesson(make_lesson(tmp_path), "extracts", TRANSCRIPTION)
     audio.validate_audio(item)
     assert "ffmpeg is required" in errors(item)
+
+
+def test_segments_compared_only_for_correction(tmp_path):
+    folder = make_lesson(tmp_path)
+    (folder / "initial.md").write_text(CORRECTED, encoding="utf-8")
+    (folder / "corrected.md").write_text("- [0s - 60s] tout le chunk\n", encoding="utf-8")
+    mismatch = lambda item: [m for m in errors(item) if "initial.md" in m]
+    assert not mismatch(load_lesson(folder, "extracts", TRANSCRIPTION))
+    assert mismatch(load_lesson(folder, "extracts", {"correction"}))
+    assert mismatch(load_lesson(folder, "extracts", TRANSCRIPTION | {"correction"}))
+    assert mismatch(load_lesson(folder, "extracts"))

@@ -36,6 +36,9 @@ TASK_FILES = {
     "edition": ("corrected.md", "edited.md", "edited_ideas.yaml"),
     "summary": ("corrected.md", "edited.md", "summary.md", "summary_keypoints.yaml"),
 }
+# Tasks that score corrected.md segment by segment against initial.md: they need both files to
+# have the same segments. Others (transcription: chunks of ~1 min) accept any segmentation.
+SAME_SEGMENT_TASKS = {"correction"}
 # Tasks whose input is the audio of the lesson: `audio.<ext>`, one of AUDIO_EXTENSIONS.
 AUDIO_TASKS = {"transcription"}
 AUDIO_STEM = "audio"
@@ -430,7 +433,8 @@ def load_lesson(path: Path, kind: str, tasks: Optional[set[str]] = None) -> Less
         item.initial = _load_transcript(item, "initial.md")
     if has("corrected.md"):
         item.corrected = _load_transcript(item, "corrected.md")
-    _compare_segments(item)
+    if tasks is None or tasks & SAME_SEGMENT_TASKS:
+        _compare_segments(item)
     _resolve_audio(item, audio_files, needs_audio(kind, tasks))
     if has("edited.md"):
         item.edited = _load_text(item, "edited.md")
@@ -485,7 +489,9 @@ def load_dataset(config: dict, tasks: Optional[set[str]] = None) -> tuple[list[L
 
 def describe(item: LessonItem) -> str:
     parts = []
-    if item.initial is not None:
+    if item.initial is not None and item.corrected is not None and len(item.initial) != len(item.corrected):
+        parts.append(f"{len(item.corrected)} segments ({len(item.initial)} in initial.md)")
+    elif item.initial is not None:
         parts.append(f"{len(item.initial)} segments")
     elif item.corrected is not None:
         parts.append(f"{len(item.corrected)} segments")

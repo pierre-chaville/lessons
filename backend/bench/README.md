@@ -157,6 +157,9 @@ steps:                         # per step: prompt, model (id, provider, params),
     prompt: prompts/correction/standard_V1.md
     model: { id: openai/gpt-6.1-sol, provider: openrouter, params: { temperature: 1.0 } }
     params: { extract_glossary: true }  # optional: new Hebrew terms -> app glossary (see correction)
+  # transcription:             # instead of correction: audio.<ext> -> corrected.md (multimodal LLM)
+  #   prompt: prompts/transcription/standard.md
+  #   model: { id: qwen/qwen3.8-omni-flash, provider: openrouter, params: { temperature: 1.0 } }
 ```
 
 The step params are those of the bench adapters: with `extract_glossary: true` on `correction`,
@@ -172,6 +175,16 @@ prints the entries added for each lesson.
 - Only the steps present in `steps:` are run (e.g. keep only `correction` to review
   `corrected.md` by hand before drafting the next files); `--steps` narrows them further.
 - A lesson folder listed in the config but not found is skipped with a warning.
+- `transcription` drafts `corrected.md` from the audio file of the lesson (`audio.<ext>`) with the
+  bench adapter (the app's multimodal transcription, one segment per ~1 min chunk, glossary rules
+  applied; `extract_glossary` as for correction). It writes the same file as `correction`, so a
+  config or `--steps` selection with both is refused. The audio span is `[0, audio_end]` of
+  `meta.yaml`, else the **whole file** (there is no `corrected.md` yet to set it from): when the
+  folder holds the whole lesson for an extract, set `audio_end` first. The plan prints the span of
+  each lesson, and the estimate includes the audio tokens (`audio_tokens_per_second` and
+  `audio_price` of `configs/pricing.yaml`). Only `openai` and `openrouter` providers accept audio.
+  The drafted chunks are long segments: reviewing them against the audio is the point (the review
+  app's ▶ plays each one), and a gold made this way favours the model that drafted it.
 
 | Step | Input | Output | Dataset |
 |---|---|---|---|

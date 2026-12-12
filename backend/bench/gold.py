@@ -6,13 +6,19 @@ Usage (from backend/):
     python -m bench.gold --config configs/gold_v1.yaml --steps summary --lessons Parashah.Bo
 
 Only the steps of `steps:` in the config are run (e.g. correction only, to review corrected.md
-before the next steps), in this order for each lesson (correction, edition and summary through the same
-adapters as the bench, bench/steps.py; edited_ideas and summary_keypoints with a structured output):
+before the next steps), in this order for each lesson (transcription, correction, edition and summary
+through the same adapters as the bench, bench/steps.py; edited_ideas and summary_keypoints with a
+structured output):
+    transcription:     audio.<ext>  -> corrected.md   (multimodal LLM, chunks of ~1 min)
     correction:        initial.md   -> corrected.md
     edition:           corrected.md -> edited.md
     edited_ideas:      corrected.md -> edited_ideas.yaml
     summary:           edited.md    -> summary.md
     summary_keypoints: edited.md    -> summary_keypoints.yaml
+
+transcription and correction both write corrected.md: a run uses one of them. The audio span of
+transcription is [0, audio_end of meta.yaml], or the whole file without audio_end (there is no
+corrected.md yet to set it from).
 
 Only the files used by the dataset of the lesson are generated (`extracts`: corrected.md,
 edited.md, edited_ideas.yaml; `full`: corrected.md, edited.md, summary.md, summary_keypoints.yaml).
@@ -32,6 +38,10 @@ Config (`params` = model params + step params, as in the campaigns):
         params: { segments_per_group: 10 }      # optional
         # params: { extract_glossary: true }    # add the new Hebrew terms to the app glossary
                                                 # (as the app correction in native Hebrew mode)
+      transcription:                            # instead of correction
+        prompt: prompts/transcription/standard.md
+        model: { id: qwen/qwen3.8-omni-flash, provider: openrouter, params: { temperature: 1.0 } }
+        params: { extract_glossary: true }      # optional, as for correction
 """
 
 from __future__ import annotations
@@ -39,6 +49,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import math
 import sys
 import time
 from dataclasses import dataclass
@@ -49,8 +60,9 @@ import yaml
 from pydantic import BaseModel, Field
 
 from bench import steps
+from bench.audio import AudioError, audio_duration
 from bench.dataset import (
-    BENCH_DIR, OPTIONAL_FILES, REQUIRED_FILES, LessonItem, Segment, _format_seconds, paragraphs,
+    BENCH_DIR, OPTIONAL_FILES, REQUIRED_FILES, LessonItem, Segment, _format_seconds, is_audio_file, paragraphs,
     parse_duration, parse_transcript,
 )
 from bench.run import RETRY_DELAY_S, Pricing, compute_cost, confirm, load_pricing, print_flex
@@ -224,10 +236,15 @@ class GoldStep:
     source: str
     target: str
     func: Callable[..., dict]
-    estimate: Callable[[str, str, dict], tuple[int, int]]
+    estimate: Callable[..., tuple[int, int]]
+    audio: bool = False  # input = the audio file of the lesson (`source` is only a label)
 
+
+AUDIO_SOURCE = "audio"
 
 GOLD_STEPS = (
+    GoldStep("transcription", AUDIO_SOURCE, "corrected.md", steps.transcription, steps.estimate_transcription,
+             audio=True),
     GoldStep("correction", "initial.md", "corrected.md", steps.correction, steps.estimate_correction),
     GoldStep("edition", "corrected.md", "edited.md", steps.edition, steps.estimate_edition),
     GoldStep("edited_ideas", "corrected.md", "edited_ideas.yaml", edited_ideas,
@@ -241,6 +258,46 @@ PROXY_FILES = {"edited.md": "corrected.md", "corrected.md": "initial.md"}
 
 DEFAULT_TIMEOUT_S = 600
 DEFAULT_RETRIES = 2
+# Steps writing the same file: a run uses one of them.
+EXCLUSIVE_STEPS = ("transcription", "correction")
+
+
+def load_audio(item: LessonItem) -> Optional[str]:
+    """Set item.audio_path and item.audio_end for the transcription step. Returns a problem, or None.
+
+    audio_end = `audio_end` of meta.yaml, else the duration of the file (the whole file is
+    transcribed: there is no corrected.md to set the span from, as dataset.py does).
+    """
+    meta_path = item.path / "meta.yaml"
+    if meta_path.is_file() and not item.meta:
+        try:
+            meta = yaml.safe_load(meta_path.read_text(encoding="utf-8-sig"))
+        except yaml.YAMLError as exc:
+            return f"meta.yaml is not valid YAML: {exc}".splitlines()[0]
+        item.meta = meta if isinstance(meta, dict) else {}
+    files = sorted(p for p in item.path.iterdir() if p.is_file() and is_audio_file(p.name))
+    if not files:
+        return "no audio file"
+    if len(files) > 1:
+        return f"several audio files ({', '.join(p.name for p in files)}): keep only one"
+    item.audio_path = files[0]
+    try:
+        duration = audio_duration(item.audio_path)
+    except AudioError as exc:
+        item.audio_path = None
+        return str(exc)
+    audio_end = item.meta.get("audio_end")
+    if isinstance(audio_end, (int, float)) and not isinstance(audio_end, bool) and audio_end > 0:
+        item.audio_end = min(float(audio_end), duration)
+    else:
+        item.audio_end = duration
+    return None
+
+
+def audio_span_text(item: LessonItem) -> str:
+    whole = not isinstance(item.meta.get("audio_end"), (int, float))
+    return (f"{item.audio_path.name}, 0 - {_format_seconds(int(item.audio_end))}"
+            + (" (whole file: set audio_end in meta.yaml to transcribe less)" if whole else " (audio_end)"))
 
 
 def dataset_files(kind: str) -> set[str]:
@@ -296,6 +353,9 @@ def check_config(config: dict, selected: list[GoldStep]) -> list[str]:
             continue
         if str(model.get("provider", "")).lower() not in steps.PROVIDERS:
             problems.append(f"{step.name}: 'provider' must be one of {list(steps.PROVIDERS)}, got {model.get('provider')!r}")
+        elif step.audio and str(model.get("provider")).lower() not in steps.AUDIO_PROVIDERS:
+            problems.append(f"{step.name}: provider {model.get('provider')!r} does not accept audio input "
+                            f"(use {', '.join(sorted(steps.AUDIO_PROVIDERS))})")
         for key, value in (("model.params", model.get("params")), ("params", spec.get("params"))):
             if value is not None and not isinstance(value, dict):
                 problems.append(f"{step.name}: '{key}' must be a mapping")
@@ -347,6 +407,11 @@ def write_file(path: Path, text: str) -> None:
 
 
 def sanity_warnings(step: GoldStep, source: str, output: str) -> list[str]:
+    if step.name == "transcription":
+        _, problems = parse_transcript(output)
+        if problems:
+            return [f"{len(problems)} line(s) of the output are not `- [start - end] text` lines"]
+        return []
     if step.name != "correction":
         return []
     before, _ = parse_transcript(source)
@@ -373,9 +438,11 @@ class Task:
     status: str
     chained: bool = False                # input generated by an earlier step of the run
     flex: bool = False                   # OpenRouter flex tier (--flex)
-    est_tokens_in: int = 0
+    est_tokens_in: int = 0               # audio tokens included
     est_tokens_out: int = 0
+    est_audio_tokens: int = 0            # audio part of est_tokens_in (transcription)
     est_cost: Optional[float] = None     # None: no price in pricing.yaml
+    problem: Optional[str] = None        # why the input is missing (audio)
 
 
 def plan(lessons: list[LessonItem], selected: list[GoldStep], step_specs: dict, pricing: Pricing,
@@ -390,6 +457,15 @@ def plan(lessons: list[LessonItem], selected: list[GoldStep], step_specs: dict, 
                 tasks.append(Task(item, step, UNUSED))
             elif (item.path / step.target).exists():
                 tasks.append(Task(item, step, EXISTS))
+            elif step.audio:
+                problem = load_audio(item)
+                if problem:
+                    tasks.append(Task(item, step, NO_INPUT, problem=problem))
+                    continue
+                task = Task(item, step, RUN, flex=flex_for(step_specs[step.name], pricing, flex))
+                estimate(task, step_specs[step.name], pricing)
+                tasks.append(task)
+                generated.add(step.target)
             elif source_path.is_file() or step.source in generated:
                 task = Task(item, step, RUN, chained=not source_path.is_file(),
                             flex=flex_for(step_specs[step.name], pricing, flex))
@@ -403,6 +479,15 @@ def plan(lessons: list[LessonItem], selected: list[GoldStep], step_specs: dict, 
 
 def estimate(task: Task, spec: dict, pricing: Pricing) -> None:
     """Tokens and cost of a task; a chained input is approximated by the closest existing file."""
+    model_id, provider = spec["model"]["id"], spec["model"].get("provider")
+    if task.step.audio:
+        tokens_in, task.est_tokens_out = task.step.estimate("", read_prompt(spec), step_params(spec), item=task.item)
+        task.est_audio_tokens = math.ceil(float(task.item.audio_end) * pricing.audio_tokens_per_second(model_id, provider))
+        task.est_tokens_in = tokens_in + task.est_audio_tokens
+        price = pricing.price(model_id, provider, flex=task.flex)
+        task.est_cost = (compute_cost(price, task.est_tokens_in, task.est_tokens_out, task.est_audio_tokens,
+                                      pricing.audio_price(model_id, provider, flex=task.flex)) if price else None)
+        return
     name = task.step.source
     while not (task.item.path / name).is_file() and name in PROXY_FILES:
         name = PROXY_FILES[name]
@@ -430,6 +515,11 @@ def print_plan(tasks: list[Task], lessons: list[LessonItem], selected: list[Gold
             cells.append(f"{marks[task.status] + ('*' if task.chained else ''):{w}}")
         print(f"{item.id:{width}}  " + "  ".join(cells))
     print("RUN = generated, exists = kept, - = not used by the dataset, no input = input file missing")
+    for task in tasks:
+        if task.step.audio and task.status == RUN:
+            print(f"  {task.item.id}: audio {audio_span_text(task.item)}")
+        elif task.problem:
+            print(f"  {task.item.id}: {task.step.name}: {task.problem}")
 
     todo = [t for t in tasks if t.status == RUN]
     if not todo:
@@ -456,6 +546,10 @@ def print_plan(tasks: list[Task], lessons: list[LessonItem], selected: list[Gold
     print(f"{len(todo)} calls -- estimated cost ${total:.4f}" + (" + unknown (? = no price in configs/pricing.yaml)" if unknown else ""))
     if any(t.chained for t in todo):
         print("* input generated by an earlier step of this run: estimated from the closest existing file")
+    audio_tokens = sum(t.est_audio_tokens for t in todo)
+    if audio_tokens:
+        print(f"Audio: tokens in include {audio_tokens:,} audio tokens (duration x audio_tokens_per_second "
+              f"of configs/pricing.yaml, at its audio_price).")
     print("Estimates use ~3.5 characters/token and do not include reasoning tokens.")
     print_flex(flex, {step_specs[t.step.name]["model"]["id"]: t.flex for t in todo})
     return total
@@ -478,17 +572,18 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, r
             current = item.path
             print(f"\n== {item.kind}/{item.id}")
         source_path, target_path = item.path / step.source, item.path / step.target
-        label = f"{step.name:17} {step.source} -> {step.target}"
+        source_name = item.audio_path.name if step.audio else step.source
+        label = f"{step.name:17} {source_name} -> {step.target}"
         if target_path.exists():
             print(f"{label}: exists, skipped")
             continue
-        if not source_path.is_file():
+        if not step.audio and not source_path.is_file():
             print(f"{label}: SKIPPED, {step.source} not found (previous step failed)")
             continue
         spec = step_specs[step.name]
         model = spec["model"]
         print(f"{label}: generating with {model['id']} ({model['provider']}{', flex' if task.flex else ''})...")
-        source = source_path.read_text(encoding="utf-8-sig")
+        source = "" if step.audio else source_path.read_text(encoding="utf-8-sig")
         started = time.perf_counter()
         try:
             result, attempts = call_with_retries(step, source, item, spec, timeout, retries, flex=task.flex)
@@ -501,10 +596,12 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, r
         generated += 1
 
         tokens_in, tokens_out = int(result.get("tokens_in") or 0), int(result.get("tokens_out") or 0)
+        audio_tokens = int(result.get("audio_tokens_in") or 0)
         price = pricing.price(model["id"], model.get("provider"), flex=task.flex)
         cost = result.get("cost_usd")
         if cost is None and price is not None:
-            cost = compute_cost(price, tokens_in, tokens_out)
+            cost = compute_cost(price, tokens_in, tokens_out, audio_tokens,
+                                pricing.audio_price(model["id"], model.get("provider"), flex=task.flex))
         total_cost += cost or 0.0
         cost_text = f"${cost:.4f}" if cost is not None else "cost unknown (no price in configs/pricing.yaml)"
         print(f"    written: {target_path}  ({time.perf_counter() - started:.0f}s, {attempts} attempt(s), "
@@ -512,6 +609,9 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: float, r
         for warning in sanity_warnings(step, source, text):
             print(f"    WARNING: {warning}")
         meta = result.get("meta") or {}
+        if step.audio:
+            print(f"    {meta.get('segments', 0)} segment(s) from {meta.get('chunks', '?')} chunk(s)"
+                  + (f", {meta['chunks_without_speech']} without speech" if meta.get("chunks_without_speech") else ""))
         if "new_glossary_entries" in meta:
             entries = meta["new_glossary_entries"]
             task_id = meta.get("glossary_completion_task")
@@ -574,6 +674,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"ERROR --steps: not in the config: {', '.join(sorted(not_configured))}")
         return 2
     selected = [s for s in GOLD_STEPS if s.name in step_specs and (not args.steps or s.name in args.steps)]
+    if all(name in {s.name for s in selected} for name in EXCLUSIVE_STEPS):
+        print(f"ERROR steps: {' and '.join(EXCLUSIVE_STEPS)} both write corrected.md: run one of them "
+              f"(remove one from the config, or use --steps)")
+        return 2
     used = {s.name for item in lessons for s in selected
             if not dataset_files(item.kind) or s.target in dataset_files(item.kind)}
     problems = check_config(step_specs, [s for s in selected if s.name in used])
