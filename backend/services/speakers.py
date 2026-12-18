@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 
 from models import Speaker
 from schemas.speaker import SpeakerResponse
+from services.lesson_speakers import delete_speaker_links
 from services.multimodal_transcribe import (
     CHUNK_AUDIO_ARGS,
     CHUNK_AUDIO_FORMAT,
@@ -160,6 +161,8 @@ def update_speaker(session: Session, speaker_id: int, name: str | None) -> Speak
 
 def delete_speaker(session: Session, speaker_id: int) -> None:
     speaker = get_speaker(session, speaker_id)
+    # Lessons that only had this speaker go back to the default speaker.
+    delete_speaker_links(session, speaker_id)
     session.delete(speaker)
     session.commit()
 

@@ -11,6 +11,7 @@ from schemas.common import DEFAULT_HEBREW_MODE, HebrewMode
 from schemas.source import Source, LessonSourceResponse
 from schemas.theme import ThemeResponse
 from schemas.course import CourseResponse
+from schemas.speaker import SpeakerSummary
 from hashid_utils import encode_id
 
 
@@ -83,6 +84,8 @@ class LessonCreate(BaseModel):
     legacy_url: Optional[str] = None
     theme_ids: Optional[List[int]] = None
     editor_ids: Optional[List[str]] = None
+    # Speakers of the lesson; empty or missing uses the default speaker.
+    speaker_ids: Optional[List[int]] = None
 
 
 class LessonUpdate(BaseModel):
@@ -103,6 +106,8 @@ class LessonUpdate(BaseModel):
     step_statuses: Optional[Dict[str, str]] = None
     theme_ids: Optional[List[int]] = None
     editor_ids: Optional[List[str]] = None
+    # Replaces the lesson's speakers; an empty list goes back to the default speaker.
+    speaker_ids: Optional[List[int]] = None
     transcript_metadata: Optional[Dict[str, Any]] = None
     correction_metadata: Optional[Dict[str, Any]] = None
     summary_metadata: Optional[Dict[str, Any]] = None
@@ -270,6 +275,10 @@ class LessonResponse(BaseModel):
     course: Optional[CourseResponse] = None
     sources: List[LessonSourceResponse] = []
     editors: List[LessonEditorResponse] = []
+    # Speakers in display order; when speakers_is_default, the lesson has no
+    # explicit speakers and uses the default one (first in display order).
+    speakers: List[SpeakerSummary] = []
+    speakers_is_default: bool = True
     transcript_metadata: Optional[Dict[str, Any]] = None
     correction_metadata: Optional[Dict[str, Any]] = None
     summary_metadata: Optional[Dict[str, Any]] = None

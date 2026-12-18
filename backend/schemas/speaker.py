@@ -35,6 +35,14 @@ class SpeakerReorderRequest(BaseModel):
     direction: Literal["up", "down"]
 
 
+class SpeakerSummary(BaseModel):
+    """A speaker as listed on a lesson."""
+
+    id: int
+    name: str
+    has_voice_sample: bool
+
+
 class SpeakerResponse(BaseModel):
     """A speaker without its audio bytes (fetched from /speakers/{id}/voice-sample)."""
 

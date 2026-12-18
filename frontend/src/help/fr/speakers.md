@@ -19,3 +19,9 @@ Les intervenants sont les personnes qui parlent dans les sessions (le rav, un in
 ## Ordre d'affichage
 
 - Le premier intervenant de la liste est l'intervenant par défaut d'une session
+
+## Intervenants d'une session
+
+- À la création d'une session, ou dans son formulaire de modification, choisissez ses intervenants (par exemple le rav et le public)
+- Une session sans intervenant choisi utilise l'intervenant par défaut, et le suit si l'ordre change : c'est le cas de toutes les sessions créées avant les intervenants
+- Supprimer un intervenant le retire des sessions où il était choisi

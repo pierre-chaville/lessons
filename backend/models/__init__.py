@@ -4,6 +4,7 @@ from models.app_config import AppConfig
 from models.course import Course
 from models.theme import Theme
 from models.speaker import Speaker
+from models.lesson_speaker import LessonSpeaker
 from models.lesson import Lesson
 from models.lesson_editor import LessonEditor
 from models.lesson_source import LessonSource
@@ -30,6 +31,7 @@ __all__ = [
     "Course",
     "Theme",
     "Speaker",
+    "LessonSpeaker",
     "Lesson",
     "LessonEditor",
     "LessonSource",

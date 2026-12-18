@@ -19,6 +19,7 @@ import { useToast } from '@/composables/useToast'
 import type { Course, CourseTreeNode, LessonDetail, Theme } from '@/api/types'
 import { hierarchyLabel } from '@/utils/hierarchyLabel'
 import MultiSelectDropdown from '@/components/MultiSelectDropdown.vue'
+import { useSpeakerOptions } from '@/composables/useSpeakerOptions'
 
 const props = defineProps<{
   isOpen: boolean
@@ -33,6 +34,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id ?? null)
+const { speakerOptions, speakersPlaceholder, fetchSpeakers } = useSpeakerOptions()
 
 const selectedFile = ref<File | null>(null)
 const title = ref('')
@@ -47,6 +49,8 @@ const courseTree = ref<CourseTreeNode[]>([])
 const themes = ref<Theme[]>([])
 const users = ref<ClerkUser[]>([])
 const editorIds = ref<string[]>([])
+// Empty = the lesson uses the default speaker.
+const speakerIds = ref<number[]>([])
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const audioDuration = ref<number | null>(null)
@@ -259,6 +263,7 @@ const createLesson = async () => {
       duration: audioDuration.value,
       theme_ids: themeIds.value.length > 0 ? themeIds.value : null,
       editor_ids: editorIds.value.length > 0 ? editorIds.value : null,
+      speaker_ids: speakerIds.value.length > 0 ? speakerIds.value : null,
     })
     // Automatically create a transcription task for the new lesson
     await tasksApi.create({
@@ -283,6 +288,7 @@ const resetForm = () => {
   courseId.value = props.defaultCourseId ?? null
   themeIds.value = []
   editorIds.value = getDefaultEditorIds()
+  speakerIds.value = []
   audioDuration.value = null
   if (fileInput.value) fileInput.value.value = ''
 }
@@ -299,7 +305,7 @@ watch(
   async (isOpen) => {
     if (isOpen) {
       courseId.value = props.defaultCourseId ?? null
-      await Promise.all([fetchCourses(), fetchThemes(), fetchUsers()])
+      await Promise.all([fetchCourses(), fetchThemes(), fetchUsers(), fetchSpeakers()])
       ensureDefaultEditorSelected()
     }
   },
@@ -483,6 +489,20 @@ watch(date, (nextDate) => {
                   accent="sky"
                   :disabled="isUploading"
                 />
+              </div>
+
+              <!-- Speakers -->
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {{ t('lessons.speakers') }}
+                </label>
+                <MultiSelectDropdown
+                  v-model="speakerIds"
+                  :options="speakerOptions"
+                  :placeholder="speakersPlaceholder"
+                  :disabled="isUploading"
+                />
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('lessons.speakersHint') }}</p>
               </div>
             </div>
           </div>

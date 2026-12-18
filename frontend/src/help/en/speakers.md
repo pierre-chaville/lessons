@@ -19,3 +19,9 @@ Speakers are the people who speak in lessons (the rav, a guest, the audience...)
 ## Display order
 
 - The first speaker in the list is the default speaker of a lesson
+
+## Speakers of a lesson
+
+- When creating a lesson, or in its edit form, choose its speakers (e.g. the rav and the audience)
+- A lesson with no speakers chosen uses the default speaker, and follows it if the order changes: this is the case of all lessons created before speakers existed
+- Deleting a speaker removes it from the lessons where it was chosen

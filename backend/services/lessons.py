@@ -27,11 +27,18 @@ from schemas.lesson import (
 from schemas.source import LessonSourceResponse
 from schemas.course import CourseResponse
 from schemas.theme import ThemeResponse
+from schemas.speaker import SpeakerSummary
 from storage import rename_audio_object, s3_enabled
 from config import load_config
 from hashid_utils import encode_id
 from models.versioning import ContentType, VersionSource, parse_hebrew_mode
 from services.audit import log_event
+from services.lesson_speakers import (
+    UnknownSpeakerError,
+    get_lesson_speakers,
+    set_lesson_speakers,
+    validate_speaker_ids,
+)
 from services.edited_transcript import (
     build_edited_transcript_payload,
     edited_transcript_markdown,
@@ -197,6 +204,7 @@ def build_lesson_response(lesson: Lesson, session: Session) -> LessonResponse:
     themes = crud.get_themes_by_ids(session, theme_ids) if theme_ids else []
     db_sources = crud.get_lesson_sources(session, lesson.id)
     db_editors = crud.get_lesson_editors(session, lesson.id)
+    speakers, speakers_is_default = get_lesson_speakers(session, lesson.id)
     edited_payload = None
     if lesson.edited_transcript:
         try:
@@ -231,6 +239,11 @@ def build_lesson_response(lesson: Lesson, session: Session) -> LessonResponse:
         course=_build_course_resp(lesson.course),
         sources=_build_source_resps(db_sources),
         editors=_build_editor_resps(db_editors),
+        speakers=[
+            SpeakerSummary(id=s.id, name=s.name, has_voice_sample=s.voice_sample_size is not None)
+            for s in speakers
+        ],
+        speakers_is_default=speakers_is_default,
         transcript_metadata=lesson.transcript_metadata,
         correction_metadata=lesson.correction_metadata,
         summary_metadata=lesson.summary_metadata,
@@ -534,6 +547,12 @@ def create_lesson_with_audio(
         if len(themes) != len(lesson_data.theme_ids):
             raise HTTPException(status_code=404, detail="One or more themes not found")
 
+    if lesson_data.speaker_ids:
+        try:
+            validate_speaker_ids(session, lesson_data.speaker_ids)
+        except UnknownSpeakerError:
+            raise HTTPException(status_code=404, detail="One or more speakers not found")
+
     if not s3_enabled():
         raise HTTPException(status_code=500, detail="S3 is not configured")
 
@@ -597,6 +616,8 @@ def create_lesson_with_audio(
 
     if lesson_data.editor_ids:
         crud.set_lesson_editors(session, lesson.id, lesson_data.editor_ids, assigned_by=assigned_by)
+    if lesson_data.speaker_ids:
+        set_lesson_speakers(session, lesson.id, lesson_data.speaker_ids)
 
     session.commit()
     session.refresh(lesson)
@@ -631,6 +652,12 @@ def update_lesson_data(
         themes = crud.get_themes_by_ids(session, lesson_data.theme_ids)
         if len(themes) != len(lesson_data.theme_ids):
             raise HTTPException(status_code=404, detail="One or more themes not found")
+
+    if lesson_data.speaker_ids is not None:
+        try:
+            validate_speaker_ids(session, lesson_data.speaker_ids)
+        except UnknownSpeakerError:
+            raise HTTPException(status_code=404, detail="One or more speakers not found")
 
     transcript_data = None
     if lesson_data.transcript is not None:
@@ -727,6 +754,8 @@ def update_lesson_data(
 
     if lesson_data.editor_ids is not None:
         crud.set_lesson_editors(session, lesson.id, lesson_data.editor_ids, assigned_by=assigned_by)
+    if lesson_data.speaker_ids is not None:
+        set_lesson_speakers(session, lesson.id, lesson_data.speaker_ids)
     # Persist all versioned-content updates and optional editor changes.
     session.commit()
     session.refresh(lesson)

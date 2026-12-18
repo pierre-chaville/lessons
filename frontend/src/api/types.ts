@@ -366,6 +366,10 @@ export interface LessonDetail {
   course: Course | null
   sources: LessonSource[]
   editors: LessonEditorAssignment[]
+  /** Speakers in display order (see speakers_is_default). */
+  speakers: LessonSpeaker[]
+  /** True when the lesson has no explicit speakers and uses the default (first) speaker. */
+  speakers_is_default: boolean
   transcript_metadata: Record<string, unknown> | null
   correction_metadata: Record<string, unknown> | null
   summary_metadata: Record<string, unknown> | null
@@ -383,6 +387,8 @@ export interface LessonCreate {
   duration?: number | null
   theme_ids?: number[] | null
   editor_ids?: string[] | null
+  /** Speakers of the lesson; empty or missing uses the default speaker. */
+  speaker_ids?: number[] | null
   pdf_files?: string[] | null
   legacy_url?: string | null
 }
@@ -403,6 +409,8 @@ export interface LessonUpdate {
   step_statuses?: Record<LessonWorkflowStep, LessonWorkflowStepStatus> | null
   theme_ids?: number[] | null
   editor_ids?: string[] | null
+  /** Replaces the lesson's speakers; [] goes back to the default speaker. */
+  speaker_ids?: number[] | null
   transcript_metadata?: Record<string, unknown> | null
   correction_metadata?: Record<string, unknown> | null
   summary_metadata?: Record<string, unknown> | null
@@ -975,4 +983,11 @@ export interface SpeakerCreate {
 
 export interface SpeakerUpdate {
   name?: string
+}
+
+/** A speaker as listed on a lesson. */
+export interface LessonSpeaker {
+  id: number
+  name: string
+  has_voice_sample: boolean
 }

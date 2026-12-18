@@ -28,12 +28,14 @@ import {
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   ClockIcon as HistoryIcon,
+  MicrophoneIcon,
 } from '@heroicons/vue/24/outline'
 import { SpeakerWaveIcon } from '@heroicons/vue/24/solid'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
 import { lessonsApi } from '@/api/lessons'
 import { coursesApi } from '@/api/courses'
 import { themesApi } from '@/api/themes'
+import { useSpeakerOptions } from '@/composables/useSpeakerOptions'
 import { tasksApi } from '@/api/tasks'
 import { configApi } from '@/api/config'
 import { sourcesApi } from '@/api/sources'
@@ -115,6 +117,7 @@ const currentSegment = ref<{ start: number; end: number } | null>(null)
 const courses = ref<Course[]>([])
 const courseTree = ref<CourseTreeNode[]>([])
 const themes = ref<Theme[]>([])
+const { speakers, speakerOptions, speakersPlaceholder, fetchSpeakers } = useSpeakerOptions()
 const users = ref<ClerkUser[]>([])
 
 type LessonTabExportView = 'summary' | 'edited' | 'transcript'
@@ -310,6 +313,7 @@ const editedLesson = ref<{
   course_id: number | null
   theme_ids: number[]
   editor_ids: string[]
+  speaker_ids: number[]
   brief: string
   legacy_url: string
 }>({
@@ -319,6 +323,7 @@ const editedLesson = ref<{
   course_id: null,
   theme_ids: [],
   editor_ids: [],
+  speaker_ids: [],
   brief: '',
   legacy_url: '',
 })
@@ -1922,6 +1927,7 @@ const toggleWorkflowPayload = (id: number) => {
 const startEditLesson = async () => {
   if (!courses.value.length) await fetchCourses()
   if (!themes.value.length) await fetchThemes()
+  if (!speakers.value.length) await fetchSpeakers()
   if (!users.value.length) await fetchUsers()
   editedLesson.value = {
     title: props.lesson.title,
@@ -1930,6 +1936,8 @@ const startEditLesson = async () => {
     course_id: props.lesson.course_id ?? null,
     theme_ids: props.lesson.theme_ids ?? [],
     editor_ids: props.lesson.editors?.map((e) => e.user_id) ?? [],
+    // Empty while the lesson uses the default speaker, so it keeps following it.
+    speaker_ids: props.lesson.speakers_is_default ? [] : (props.lesson.speakers ?? []).map((s) => s.id),
     brief: props.lesson.brief ?? '',
     legacy_url: props.lesson.legacy_url ?? '',
   }
@@ -1949,6 +1957,7 @@ const saveLesson = async () => {
       course_id: editedLesson.value.course_id,
       theme_ids: editedLesson.value.theme_ids,
       editor_ids: editedLesson.value.editor_ids,
+      speaker_ids: editedLesson.value.speaker_ids,
       brief: editedLesson.value.brief || null,
       legacy_url: editedLesson.value.legacy_url.trim(),
     })
@@ -3051,6 +3060,19 @@ const saveParagraph = async () => {
                   accent="sky"
                 />
               </div>
+
+              <!-- Speakers -->
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {{ t('lessons.speakers') }}
+                </label>
+                <MultiSelectDropdown
+                  v-model="editedLesson.speaker_ids"
+                  :options="speakerOptions"
+                  :placeholder="speakersPlaceholder"
+                />
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('lessons.speakersHint') }}</p>
+              </div>
             </div>
           </div>
 
@@ -3340,6 +3362,21 @@ const saveParagraph = async () => {
                   class="lesson-audio-player w-full sm:max-w-md"
                 />
               </div>
+            </div>
+
+            <div v-if="lesson.speakers && lesson.speakers.length > 0" class="flex flex-wrap items-center gap-2 mb-2">
+              <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('lessons.speakers') }}:</span>
+              <span
+                v-for="speaker in lesson.speakers"
+                :key="speaker.id"
+                class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300"
+              >
+                <MicrophoneIcon class="h-3.5 w-3.5" />
+                {{ speaker.name }}
+              </span>
+              <span v-if="lesson.speakers_is_default" class="text-xs italic text-gray-400 dark:text-gray-500">
+                {{ t('lessons.defaultSpeaker') }}
+              </span>
             </div>
 
             <div v-if="lesson.themes && lesson.themes.length > 0" class="flex flex-wrap items-center gap-2 mb-4">
