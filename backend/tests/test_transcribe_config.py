@@ -12,6 +12,7 @@ DEFAULT_ENTRY = {
     "model": "nova-3",
     "audience_segment_prefix": "[audience]",
     "model_preset_id": None,
+    "fallback_model_preset_id": None,
     "text": "",
     "hebrew_mode": "native",
     "skip_correction": True,

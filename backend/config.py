@@ -41,6 +41,8 @@ DEFAULT_TRANSCRIBE_PROMPT: Dict[str, Any] = {
     "model": "nova-3",
     "audience_segment_prefix": "[audience]",
     "model_preset_id": None,
+    # Multimodal: preset used for chunks the main model refuses (content moderation).
+    "fallback_model_preset_id": None,
     "text": "",
     "hebrew_mode": HebrewMode.NATIVE.value,
     "skip_correction": True,
@@ -737,14 +739,15 @@ def _normalize_transcribe_prompt(prompt: Dict[str, Any]) -> Dict[str, Any]:
             entry[key] = defaults[key]
     if not isinstance(entry.get("text"), str):
         entry["text"] = defaults["text"]
-    raw_model_preset_id = entry.get("model_preset_id")
-    if raw_model_preset_id in (None, ""):
-        entry["model_preset_id"] = None
-    else:
-        try:
-            entry["model_preset_id"] = int(raw_model_preset_id)
-        except (TypeError, ValueError):
-            entry["model_preset_id"] = None
+    for key in ("model_preset_id", "fallback_model_preset_id"):
+        raw_preset_id = entry.get(key)
+        if raw_preset_id in (None, ""):
+            entry[key] = None
+        else:
+            try:
+                entry[key] = int(raw_preset_id)
+            except (TypeError, ValueError):
+                entry[key] = None
     if entry.get("hebrew_mode") not in {mode.value for mode in HebrewMode}:
         entry["hebrew_mode"] = defaults["hebrew_mode"]
     for flag in ("skip_correction", "add_glossary_terms"):

@@ -297,6 +297,7 @@
     "statusUpdating": "Mise à jour...",
     "editors": "Éditeurs",
     "speakers": "Intervenants",
+    "audienceIntervention": "Intervention du public",
     "speakersHint": "Laissez vide pour utiliser l'intervenant par défaut (le premier de la page Intervenants).",
     "defaultSpeaker": "(intervenant par défaut)",
     "defaultSpeakerPlaceholder": "Intervenant par défaut ({name})",
@@ -1121,6 +1122,9 @@
       "multimodal": "Transcription par un modèle LLM multimodal qui reçoit directement l'audio."
     },
     "multimodalModelPresetDesc": "Seuls les presets de modèle acceptant l'audio sont proposés.",
+    "multimodalFallbackPreset": "Preset de modèle de secours",
+    "multimodalFallbackPresetNone": "Aucun",
+    "multimodalFallbackPresetDesc": "Utilisé pour les extraits audio que le modèle principal refuse par modération de contenu (après 2 refus). Sans lui, un tel extrait fait échouer la transcription.",
     "multimodalNoAudioPresets": "Aucun preset de modèle n'accepte l'audio : activez « Entrée audio » sur un preset.",
     "multimodalPresetNoAudio": "Ce preset n'accepte plus l'audio : choisissez un autre preset.",
     "multimodalPromptDesc": "Instructions envoyées au modèle avec l'audio de la leçon.",

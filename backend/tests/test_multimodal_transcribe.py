@@ -22,6 +22,8 @@ from models import Lesson, ModelPreset
 from models.glossary import GlossaryEntry
 from services import multimodal_transcribe as mt
 from services.multimodal_transcribe import AudioChunk
+from services import speakers as speaker_service
+from services.lesson_speakers import set_lesson_speakers
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None or bool(os.environ.get("FFMPEG_BINARY"))
 
@@ -122,6 +124,41 @@ def test_audio_is_sent_as_input_audio_on_the_wire(tmp_path: Path) -> None:
     assert text_block["type"] == "text"
 
 
+def test_speaker_references_are_sent_before_the_chunk(tmp_path: Path) -> None:
+    """Each reference voice is labelled and sent as input_audio before the chunk."""
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "id": "x", "object": "chat.completion", "created": 0, "model": "m",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "Bonjour"}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        })
+
+    llm = ChatOpenAI(
+        api_key="test", base_url="https://openrouter.ai/api/v1", model="m",
+        temperature=0, max_retries=0, http_async_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    (path := tmp_path / "c.mp3").write_bytes(b"audio")
+    blocks = mt.speaker_reference_blocks(
+        [mt.SpeakerReference("Rav A", b"rav"), mt.SpeakerReference("Invité", b"guest")]
+    )
+
+    asyncio.run(mt.transcribe_chunk(llm, "Transcris", AudioChunk(0, 0.0, 60.0, path), blocks))
+
+    content = sent[0]["messages"][0]["content"]
+    assert [block["type"] for block in content] == [
+        "text", "input_audio", "text", "input_audio", "text", "input_audio", "text",
+    ]
+    assert "locuteur principal" in content[0]["text"] and "Rav A" in content[0]["text"]
+    assert content[1]["input_audio"] == {"data": "cmF2", "format": "mp3"}
+    assert "autre locuteur" in content[2]["text"] and "Invité" in content[2]["text"]
+    assert content[4]["text"] == "Extrait à transcrire :"
+    assert content[5]["input_audio"]["data"] == "YXVkaW8="
+    assert content[6]["text"].startswith("Transcris")
+
+
 class _FakeLLM:
     """Answers each chunk with a short French text containing a Hebrew word."""
 
@@ -170,7 +207,7 @@ def test_transcribe_chunks_one_segment_per_chunk_with_bounded_concurrency(tmp_pa
         {"start": 0.0, "end": 60.0, "text": "On parle de la תְּשׁוּבָה gedola"},
         {"start": 60.0, "end": 120.0, "text": "On parle de la תְּשׁוּבָה gedola"},
     ]
-    assert stats == {"chunks": 12, "chunks_without_speech": 0}
+    assert stats == {"chunks": 12, "chunks_without_speech": 0, "fallback_chunks": []}
     audio_block, text_block = llm.messages[0][0].content
     assert audio_block == {"type": "input_audio", "input_audio": {"data": "YXVkaW8=", "format": "mp3"}}
     assert text_block["text"] == f"Transcris\n\n{mt.OUTPUT_INSTRUCTIONS}"
@@ -179,7 +216,7 @@ def test_transcribe_chunks_one_segment_per_chunk_with_bounded_concurrency(tmp_pa
 def test_chunks_without_speech_give_no_segment(tmp_path: Path) -> None:
     segments, stats = asyncio.run(mt.transcribe_chunks(_FakeLLM(silent_chunks=1), "p", _chunks(tmp_path, 3), max_concurrency=1))
     assert [s["start"] for s in segments] == [60.0, 120.0]
-    assert stats == {"chunks": 3, "chunks_without_speech": 1}
+    assert stats == {"chunks": 3, "chunks_without_speech": 1, "fallback_chunks": []}
 
 
 def test_truncated_output_is_not_retried(tmp_path: Path) -> None:
@@ -323,6 +360,7 @@ def test_transcribe_audio_file_real_audio(tmp_path: Path) -> None:
         "hard_cuts": 0,
         "chunks": 4,
         "chunks_without_speech": 1,
+        "fallback_chunks": [],
     }
     assert list(work_dir.iterdir()) == []  # chunk files removed
 
@@ -423,3 +461,204 @@ def test_rejects_missing_preset(session: Session, monkeypatch) -> None:
     monkeypatch.setattr(mt, "s3_enabled", lambda: True)
     with pytest.raises(mt.MultimodalTranscriptionError, match="No model preset"):
         mt.transcribe_lesson_multimodal(lesson.id, session)
+
+
+def _add_speaker(session: Session, name: str, sample: bytes | None) -> int:
+    speaker = speaker_service.create_speaker(session, name)
+    if sample is not None:
+        speaker.voice_sample, speaker.voice_sample_format, speaker.voice_sample_size = sample, "mp3", len(sample)
+        session.add(speaker)
+        session.commit()
+    return speaker.id
+
+
+def _reference_audio(messages) -> list[str]:
+    """Base64 data of the reference audio blocks of one call (all but the last audio)."""
+    audio = [b["input_audio"]["data"] for b in messages[0].content if b["type"] == "input_audio"]
+    return audio[:-1]
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_lesson_speakers_voice_samples_are_sent_with_every_chunk(
+    session: Session, tmp_path: Path, monkeypatch
+) -> None:
+    lesson, preset = _setup_lesson(session)
+    _add_speaker(session, "Default", b"default")
+    rav = _add_speaker(session, "Rav", b"rav")
+    no_sample = _add_speaker(session, "Public", None)
+    set_lesson_speakers(session, lesson.id, [no_sample, rav])
+    session.commit()
+    llm = _FakeLLM()
+    _patch_pipeline(monkeypatch, tmp_path, preset.id, llm)
+
+    report = mt.transcribe_lesson_multimodal(lesson.id, session, max_concurrency=1)
+
+    assert len(llm.messages) == 2
+    assert all(_reference_audio(m) == ["cmF2"] for m in llm.messages)  # b"rav"
+    assert report["speakers"] == ["Rav", "Public"]
+    assert report["speakers_is_default"] is False
+    assert report["speaker_references"] == ["Rav"]
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_lesson_without_speakers_uses_default_speaker_sample(
+    session: Session, tmp_path: Path, monkeypatch
+) -> None:
+    lesson, preset = _setup_lesson(session)
+    _add_speaker(session, "Rav", b"rav")
+    llm = _FakeLLM()
+    _patch_pipeline(monkeypatch, tmp_path, preset.id, llm)
+
+    report = mt.transcribe_lesson_multimodal(lesson.id, session, max_concurrency=1)
+
+    assert all(_reference_audio(m) == ["cmF2"] for m in llm.messages)
+    assert report["speakers_is_default"] is True
+    assert report["speaker_references"] == ["Rav"]
+
+
+def test_describe_llm_error_includes_openrouter_provider_details() -> None:
+    import openai
+
+    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    error = openai.BadRequestError(
+        "Error code: 400 - Provider returned error",
+        response=httpx.Response(400, request=request),
+        body={
+            "message": "Provider returned error",
+            "code": 400,
+            "metadata": {"provider_name": "Alibaba", "raw": '{"error": {"message": "audio\n decode failed"}}'},
+        },
+    )
+    assert mt.describe_llm_error(error) == (
+        'Error code: 400 - Provider returned error (provider=Alibaba, raw={"error": {"message": "audio decode failed"}})'
+    )
+    assert mt.describe_llm_error(RuntimeError("boom")) == "boom"
+
+
+# ── Content-moderation fallback ───────────────────────────────────────────────
+
+
+def _moderation_error() -> Exception:
+    import openai
+
+    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    return openai.BadRequestError(
+        "Error code: 400 - Provider returned error",
+        response=httpx.Response(400, request=request),
+        body={
+            "message": "Provider returned error",
+            "metadata": {
+                "provider_name": "Alibaba",
+                "raw": 'data: {"error":{"code":"data_inspection_failed","message":"Input audio data may contain inappropriate content."}}',
+            },
+        },
+    )
+
+
+class _RefusingLLM:
+    """Refuses every call (or a given error) and counts the calls."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls = 0
+        self.error = error
+
+    async def ainvoke(self, messages):
+        self.calls += 1
+        raise self.error or _moderation_error()
+
+
+def test_is_content_refusal() -> None:
+    assert mt.is_content_refusal(_moderation_error())
+    assert not mt.is_content_refusal(RuntimeError("Error code: 400 - Provider returned error"))
+
+
+def test_refused_chunk_goes_to_the_fallback_model(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0)
+    refusing, fallback = _RefusingLLM(), _FakeLLM()
+    fallbacks = []
+
+    text = asyncio.run(mt.transcribe_chunk_with_retry(
+        refusing, "p", _chunks(tmp_path, 1)[0], fallback_llm=fallback,
+        on_fallback=lambda chunk, reason: fallbacks.append((chunk.index, reason)),
+    ))
+
+    assert refusing.calls == mt.MODERATION_REFUSALS_BEFORE_FALLBACK
+    assert fallback.calls == 1 and text.startswith("On parle de la")
+    assert fallbacks[0][0] == 0 and "data_inspection_failed" in fallbacks[0][1]
+
+
+def test_other_errors_do_not_use_the_fallback(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0)
+    failing, fallback = _RefusingLLM(RuntimeError("upstream timeout")), _FakeLLM()
+    with pytest.raises(mt.MultimodalTranscriptionError, match="upstream timeout"):
+        asyncio.run(mt.transcribe_chunk_with_retry(failing, "p", _chunks(tmp_path, 1)[0], fallback_llm=fallback))
+    assert failing.calls == mt.MAX_RETRIES and fallback.calls == 0
+
+
+def test_refusal_without_fallback_fails_with_a_hint(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0)
+    with pytest.raises(mt.MultimodalTranscriptionError, match="set a fallback model preset"):
+        asyncio.run(mt.transcribe_chunk_with_retry(_RefusingLLM(), "p", _chunks(tmp_path, 1)[0]))
+
+
+def test_transcribe_chunks_reports_fallback_chunks(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0)
+
+    class _RefusesChunk1(_FakeLLM):
+        async def ainvoke(self, messages):
+            audio = [b for b in messages[0].content if b["type"] == "input_audio"][-1]["input_audio"]["data"]
+            if audio == "Y2h1bmsx":  # b"chunk1"
+                raise _moderation_error()
+            return await super().ainvoke(messages)
+
+    chunks = _chunks(tmp_path, 3)
+    chunks[1].path.write_bytes(b"chunk1")
+    segments, stats = asyncio.run(mt.transcribe_chunks(_RefusesChunk1(), "p", chunks, fallback_llm=_FakeLLM()))
+
+    assert len(segments) == 3
+    assert [(c["index"], c["start"], c["end"]) for c in stats["fallback_chunks"]] == [(1, 60.0, 120.0)]
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_lesson_pipeline_uses_the_fallback_preset(session: Session, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0)
+    lesson, preset = _setup_lesson(session)
+    fallback_preset = crud.create_model_preset(
+        session, name="Gemini fallback", provider="openrouter", model_id="google/gemini-3-flash",
+        supports_audio_input=True,
+    )
+    _patch_pipeline(monkeypatch, tmp_path, preset.id, None, fallback_model_preset_id=fallback_preset.id)
+    fallback_llm = _FakeLLM()
+    monkeypatch.setattr(
+        mt, "get_llm_model",
+        lambda **kwargs: fallback_llm if kwargs["model"] == "google/gemini-3-flash" else _RefusingLLM(),
+    )
+
+    report = mt.transcribe_lesson_multimodal(lesson.id, session, max_concurrency=1)
+
+    assert report["fallback_model_preset_id"] == fallback_preset.id
+    assert [c["index"] for c in report["fallback_chunks"]] == [0, 1]
+    assert fallback_llm.calls == 2
+    session.refresh(lesson)
+    assert len(lesson.transcript) == 2
+
+
+def test_fallback_preset_must_accept_audio(session: Session, tmp_path: Path, monkeypatch) -> None:
+    lesson, preset = _setup_lesson(session)
+    text_only = crud.create_model_preset(session, name="Text", provider="openrouter", model_id="x")
+    config = normalize_config({"transcribe": {"prompts": [
+        {"mode": "multimodal", "model_preset_id": preset.id, "fallback_model_preset_id": text_only.id},
+    ]}})
+    monkeypatch.setattr(mt, "load_config", lambda: config)
+    monkeypatch.setattr(mt, "s3_enabled", lambda: True)
+    with pytest.raises(mt.MultimodalTranscriptionError, match="'Text' does not accept audio"):
+        mt.transcribe_lesson_multimodal(lesson.id, session)
+
+
+def test_config_normalizes_fallback_preset_id() -> None:
+    prompts = normalize_config({"transcribe": {"prompts": [
+        {"mode": "multimodal", "fallback_model_preset_id": "7"},
+        {"mode": "multimodal", "fallback_model_preset_id": "bad"},
+        {"mode": "multimodal"},
+    ]}})["transcribe"]["prompts"]
+    assert [p["fallback_model_preset_id"] for p in prompts] == [7, None, None]

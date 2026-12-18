@@ -44,6 +44,7 @@ const defaultTranscribePrompt = (name = ''): TranscribePrompt => ({
   model: 'nova-3',
   audience_segment_prefix: '[audience]',
   model_preset_id: null,
+  fallback_model_preset_id: null,
   text: '',
   hebrew_mode: 'native',
   skip_correction: true,
@@ -159,6 +160,7 @@ const normalizeConfigShape = () => {
     if (!entry.model) entry.model = 'nova-3'
     if (!entry.audience_segment_prefix) entry.audience_segment_prefix = '[audience]'
     if (typeof entry.model_preset_id !== 'number') entry.model_preset_id = null
+    if (typeof entry.fallback_model_preset_id !== 'number') entry.fallback_model_preset_id = null
     if (typeof entry.text !== 'string') entry.text = ''
     if (!HEBREW_MODES.includes(entry.hebrew_mode)) entry.hebrew_mode = 'native'
     if (typeof entry.skip_correction !== 'boolean') entry.skip_correction = true
@@ -733,6 +735,19 @@ const audioCapablePresets = computed(() => modelPresets.value.filter((preset) =>
 const audioModelPresetsFor = (prompt: TranscribePrompt): ModelPreset[] =>
   modelPresets.value.filter((preset) => preset.supports_audio_input || preset.id === prompt.model_preset_id)
 
+/** Fallback presets: audio-capable ones other than the main preset, plus the current choice. */
+const fallbackModelPresetsFor = (prompt: TranscribePrompt): ModelPreset[] =>
+  modelPresets.value.filter(
+    (preset) =>
+      (preset.supports_audio_input && preset.id !== prompt.model_preset_id) ||
+      preset.id === prompt.fallback_model_preset_id,
+  )
+
+const fallbackPresetLacksAudio = (prompt: TranscribePrompt): boolean => {
+  const preset = modelPresets.value.find((item) => item.id === prompt.fallback_model_preset_id)
+  return !!preset && !preset.supports_audio_input
+}
+
 const transcribePresetLacksAudio = (prompt: TranscribePrompt): boolean => {
   const preset = modelPresets.value.find((item) => item.id === prompt.model_preset_id)
   return !!preset && !preset.supports_audio_input
@@ -1113,6 +1128,29 @@ watch(
                           </p>
                           <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                             {{ t('preferences.multimodalModelPresetDesc') }}
+                          </p>
+                        </div>
+
+                        <!-- Fallback model preset (chunks refused by content moderation) -->
+                        <div>
+                          <label :for="`transcribe-fallback-preset-${index}`" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            {{ t('preferences.multimodalFallbackPreset') }}
+                          </label>
+                          <select
+                            :id="`transcribe-fallback-preset-${index}`"
+                            v-model="prompt.fallback_model_preset_id"
+                            class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option :value="null">{{ t('preferences.multimodalFallbackPresetNone') }}</option>
+                            <option v-for="preset in fallbackModelPresetsFor(prompt)" :key="preset.id" :value="preset.id">
+                              {{ preset.name }}
+                            </option>
+                          </select>
+                          <p v-if="fallbackPresetLacksAudio(prompt)" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                            {{ t('preferences.multimodalPresetNoAudio') }}
+                          </p>
+                          <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {{ t('preferences.multimodalFallbackPresetDesc') }}
                           </p>
                         </div>
 

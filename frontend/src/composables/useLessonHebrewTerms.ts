@@ -4,6 +4,7 @@ import { lessonsApi } from '@/api/lessons'
 import type { HebrewMode, LessonHebrewTerm } from '@/api/types'
 import { useHebrewDisplay } from '@/composables/useHebrewDisplay'
 import { buildHebrewTermIndex, renderHebrewTerms } from '@/utils/hebrewText'
+import { escapePlainText } from '@/utils/transcriptText'
 
 export interface LessonHebrewSource {
   hashid: string
@@ -15,9 +16,6 @@ export interface LessonHebrewSource {
   transcript: unknown
   transcriptMode: HebrewMode
 }
-
-const PLAIN_TEXT_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
-const escapePlainText = (value: string): string => value.replace(/[&<>]/g, (char) => PLAIN_TEXT_ESCAPES[char])
 
 /**
  * Glossary terms of a lesson and a renderer applying the user's Hebrew display

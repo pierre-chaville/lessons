@@ -857,6 +857,8 @@ export interface TranscribePrompt {
   audience_segment_prefix: string
   /** Multimodal: audio-capable model preset */
   model_preset_id: number | null
+  /** Multimodal: audio-capable preset for chunks the main model refuses (content moderation) */
+  fallback_model_preset_id: number | null
   /** Multimodal prompt (empty: built-in default prompt) */
   text: string
   /** Multimodal: how Hebrew terms are written in the transcript (default: native). */

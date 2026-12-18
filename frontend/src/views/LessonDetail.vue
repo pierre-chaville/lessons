@@ -36,6 +36,7 @@ import { lessonsApi } from '@/api/lessons'
 import { coursesApi } from '@/api/courses'
 import { themesApi } from '@/api/themes'
 import { useSpeakerOptions } from '@/composables/useSpeakerOptions'
+import { escapePlainText, styleAudienceTags } from '@/utils/transcriptText'
 import { tasksApi } from '@/api/tasks'
 import { configApi } from '@/api/config'
 import { sourcesApi } from '@/api/sources'
@@ -538,8 +539,12 @@ const { renderHebrew, renderHebrewText, termsById: hebrewTermsById } = useLesson
 }))
 
 /** Transcript segment text as HTML in the user's Hebrew display mode, or null to show it as is. */
-const renderTranscriptHebrew = (text: string | null | undefined): string | null =>
-  renderHebrewText(text, props.lesson.corrected_transcript_hebrew_mode)
+/** HTML of a transcript segment: Hebrew terms in the user's display mode, audience interventions styled. */
+const renderTranscript = (text: string | null | undefined): string =>
+  styleAudienceTags(
+    renderHebrewText(text, props.lesson.corrected_transcript_hebrew_mode) ?? escapePlainText(text ?? ''),
+    t('lessons.audienceIntervention'),
+  )
 
 // Render markdown to HTML
 const renderMarkdown =(markdown: string | null | undefined): string => {
@@ -4068,8 +4073,7 @@ const saveParagraph = async () => {
                           <span v-if="segment.hasDiff" class="inline-block px-1.5 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-900/30 rounded mr-2 print:hidden">
                             {{ t('lessons.corrected') }}
                           </span>
-                          <span v-if="renderTranscriptHebrew(segment.correctedText) !== null" v-html="renderTranscriptHebrew(segment.correctedText)"></span>
-                          <template v-else>{{ segment.correctedText }}</template>
+                          <span v-html="renderTranscript(segment.correctedText)"></span>
                         </div>
                         
                         <!-- Original Text (if different) -->
@@ -4077,8 +4081,7 @@ const saveParagraph = async () => {
                           <span class="inline-block px-1.5 py-0.5 text-xs font-semibold text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 rounded mr-2">
                             {{ t('lessons.original') }}
                           </span>
-                          <span v-if="renderTranscriptHebrew(segment.originalText) !== null" v-html="renderTranscriptHebrew(segment.originalText)"></span>
-                          <template v-else>{{ segment.originalText }}</template>
+                          <span v-html="renderTranscript(segment.originalText)"></span>
                         </div>
                       </div>
                       
@@ -4523,7 +4526,7 @@ const saveParagraph = async () => {
                             : 'text-gray-700 dark:text-gray-300',
                         ]"
                       >
-                        <span class="text-xs font-mono text-indigo-500 dark:text-indigo-400 mr-2">{{ formatTimestamp(segment.start) }}</span><span v-if="renderTranscriptHebrew(segment.text) !== null" v-html="renderTranscriptHebrew(segment.text)"></span><template v-else>{{ segment.text }}</template>
+                        <span class="text-xs font-mono text-indigo-500 dark:text-indigo-400 mr-2">{{ formatTimestamp(segment.start) }}</span><span v-html="renderTranscript(segment.text)"></span>
                       </div>
                       <div v-if="row.transcriptSegments.length === 0" class="text-sm text-gray-400 dark:text-gray-500 italic py-2">
                         {{ t('lessons.noTranscripts') }}

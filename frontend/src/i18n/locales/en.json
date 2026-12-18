@@ -297,6 +297,7 @@
     "statusUpdating": "Updating...",
     "editors": "Editors",
     "speakers": "Speakers",
+    "audienceIntervention": "Audience intervention",
     "speakersHint": "Leave empty to use the default speaker (first in the Speakers page).",
     "defaultSpeaker": "(default speaker)",
     "defaultSpeakerPlaceholder": "Default speaker ({name})",
@@ -1121,6 +1122,9 @@
       "multimodal": "Transcription by a multimodal LLM that receives the audio directly."
     },
     "multimodalModelPresetDesc": "Only model presets that accept audio are listed.",
+    "multimodalFallbackPreset": "Fallback model preset",
+    "multimodalFallbackPresetNone": "None",
+    "multimodalFallbackPresetDesc": "Used for the audio chunks the main model refuses through content moderation (after 2 refusals). Without it, such a chunk makes the transcription fail.",
     "multimodalNoAudioPresets": "No model preset accepts audio: enable \"Audio input\" on a preset.",
     "multimodalPresetNoAudio": "This preset no longer accepts audio: choose another preset.",
     "multimodalPromptDesc": "Instructions sent to the model along with the lesson audio.",

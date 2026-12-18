@@ -20,6 +20,7 @@ Settings come from ``transcribe.multimodal`` in the configuration.
 
 import asyncio
 import base64
+import json
 import logging
 import os
 import re
@@ -27,8 +28,9 @@ import shutil
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from langchain_core.messages import HumanMessage
@@ -44,6 +46,7 @@ from schemas.common import HebrewMode, parse_hebrew_mode
 from services.correction import add_new_hebrew_terms
 from services.glossary_apply import apply_glossary_to_segments_with_report, load_glossary_rules
 from services.llm_utils import get_llm_model
+from services.lesson_speakers import get_lesson_speakers
 from services.versioning import update_content
 from storage import download_audio_bytes, get_audio_object_key, s3_enabled
 
@@ -66,11 +69,24 @@ CHUNK_AUDIO_FORMAT = "mp3"
 CHUNK_AUDIO_ARGS = ["-vn", "-map", "0:a:0", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "64k"]
 
 DEFAULT_MAX_CONCURRENCY = 10
+# Provider error details kept in logs and task errors.
+MAX_ERROR_DETAIL_CHARS = 500
 # Output budget per chunk: ~1 min of speech is a few hundred tokens; the rest
 # leaves room for reasoning tokens when the preset enables thinking.
 CHUNK_MAX_TOKENS = 8000
 
 MAX_RETRIES = 5
+# Content-moderation refusals of the main model before a chunk goes to the
+# fallback model preset (a refusal sometimes passes on a retry).
+MODERATION_REFUSALS_BEFORE_FALLBACK = 2
+# Markers of a content-moderation refusal in a provider error (Alibaba/Qwen:
+# data_inspection_failed; OpenAI/Azure: content_filter / content_policy).
+CONTENT_REFUSAL_MARKERS = (
+    "data_inspection_failed",
+    "content_filter",
+    "content_policy",
+    "inappropriate content",
+)
 INITIAL_RETRY_DELAY = 1.0
 MAX_RETRY_DELAY = 60.0
 
@@ -116,6 +132,15 @@ class MultimodalTranscriptionError(Exception):
 
 class ChunkOutputTruncatedError(MultimodalTranscriptionError):
     """The model stopped at max_tokens: retrying would give the same result."""
+
+
+@dataclass(frozen=True)
+class SpeakerReference:
+    """A voice sample sent with every chunk so the model can recognise a speaker."""
+
+    name: str
+    data: bytes
+    format: str = CHUNK_AUDIO_FORMAT
 
 
 @dataclass(frozen=True)
@@ -297,6 +322,34 @@ def _is_rate_limit(error: Exception) -> bool:
     )
 
 
+def describe_llm_error(error: Exception) -> str:
+    """The error message, plus the upstream provider's own message when available.
+
+    OpenRouter answers "Provider returned error" and puts the provider name and
+    its raw response in ``error.metadata``, which the OpenAI SDK exposes as
+    ``exc.body`` but leaves out of ``str(exc)``.
+    """
+    message = str(error)
+    body = getattr(error, "body", None)
+    metadata = body.get("metadata") if isinstance(body, dict) else None
+    if not isinstance(metadata, dict):
+        return message
+    details = []
+    if metadata.get("provider_name"):
+        details.append(f"provider={metadata['provider_name']}")
+    raw = metadata.get("raw")
+    if raw:
+        raw_text = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+        details.append(f"raw={' '.join(raw_text.split())[:MAX_ERROR_DETAIL_CHARS]}")
+    return f"{message} ({', '.join(details)})" if details else message
+
+
+def is_content_refusal(error: Exception) -> bool:
+    """True when the provider refused the input through content moderation."""
+    text = describe_llm_error(error).lower()
+    return any(marker in text for marker in CONTENT_REFUSAL_MARKERS)
+
+
 def _finish_reason(response: Any) -> str | None:
     metadata = getattr(response, "response_metadata", None) or {}
     reason = metadata.get("finish_reason") or metadata.get("stop_reason")
@@ -311,17 +364,53 @@ def clean_chunk_text(output: str) -> str:
     return text
 
 
-async def transcribe_chunk(llm: Any, prompt: str, chunk: AudioChunk) -> str:
-    """Send one audio chunk to the model and return its transcript text."""
+def speaker_reference_blocks(references: Sequence[SpeakerReference]) -> list[dict[str, Any]]:
+    """Content blocks introducing each reference voice, built once for all chunks.
+
+    The first reference is the main speaker of the lesson. Each sample is
+    preceded by a label naming the speaker, and the chunk itself is then
+    introduced as the excerpt to transcribe (see transcribe_chunk).
+    """
+    blocks: list[dict[str, Any]] = []
+    for index, reference in enumerate(references):
+        role = "locuteur principal" if index == 0 else "autre locuteur"
+        blocks.append(
+            {"type": "text", "text": f"Référence vocale ({role}) : {reference.name}. Ne pas transcrire."}
+        )
+        blocks.append(
+            {
+                "type": "input_audio",
+                "input_audio": {
+                    "data": base64.b64encode(reference.data).decode("ascii"),
+                    "format": reference.format,
+                },
+            }
+        )
+    return blocks
+
+
+async def transcribe_chunk(
+    llm: Any,
+    prompt: str,
+    chunk: AudioChunk,
+    reference_blocks: Sequence[dict[str, Any]] = (),
+) -> str:
+    """Send one audio chunk to the model and return its transcript text.
+
+    ``reference_blocks`` (from speaker_reference_blocks) go before the chunk;
+    without them the message is just the chunk audio and the prompt.
+    """
     if chunk.path is None:
         raise MultimodalTranscriptionError(f"Chunk {chunk.index} has no audio file")
     audio_b64 = base64.b64encode(await asyncio.to_thread(chunk.path.read_bytes)).decode("ascii")
-    message = HumanMessage(
-        content=[
-            {"type": "input_audio", "input_audio": {"data": audio_b64, "format": CHUNK_AUDIO_FORMAT}},
-            {"type": "text", "text": f"{prompt}\n\n{OUTPUT_INSTRUCTIONS}"},
-        ]
-    )
+    content: list[dict[str, Any]] = list(reference_blocks)
+    if reference_blocks:
+        content.append({"type": "text", "text": "Extrait à transcrire :"})
+    content += [
+        {"type": "input_audio", "input_audio": {"data": audio_b64, "format": CHUNK_AUDIO_FORMAT}},
+        {"type": "text", "text": f"{prompt}\n\n{OUTPUT_INSTRUCTIONS}"},
+    ]
+    message = HumanMessage(content=content)
     response = await llm.ainvoke([message])
     if _finish_reason(response) in {"length", "max_tokens"}:
         raise ChunkOutputTruncatedError(
@@ -336,21 +425,57 @@ async def transcribe_chunk(llm: Any, prompt: str, chunk: AudioChunk) -> str:
 
 
 async def transcribe_chunk_with_retry(
-    llm: Any, prompt: str, chunk: AudioChunk, max_retries: int = MAX_RETRIES
+    llm: Any,
+    prompt: str,
+    chunk: AudioChunk,
+    max_retries: int = MAX_RETRIES,
+    reference_blocks: Sequence[dict[str, Any]] = (),
+    fallback_llm: Any | None = None,
+    on_fallback: Callable[[AudioChunk, str], None] | None = None,
 ) -> str:
-    """Transcribe one chunk, with up to ``max_retries`` attempts (1 = no retry)."""
+    """Transcribe one chunk, with up to ``max_retries`` attempts (1 = no retry).
+
+    When the model refuses the chunk through content moderation
+    MODERATION_REFUSALS_BEFORE_FALLBACK times and a ``fallback_llm`` is given,
+    the chunk is transcribed by the fallback model instead (with its own
+    retries) and ``on_fallback`` is called with the refusal message.
+    """
     if max_retries < 1:
         raise MultimodalTranscriptionError(f"max_retries must be >= 1, got {max_retries}")
+    refusals = 0
     for attempt in range(max_retries):
         try:
-            return await transcribe_chunk(llm, prompt, chunk)
+            return await transcribe_chunk(llm, prompt, chunk, reference_blocks)
         except ChunkOutputTruncatedError:
             raise
         except Exception as exc:
+            if is_content_refusal(exc):
+                refusals += 1
+                if fallback_llm is not None and refusals >= MODERATION_REFUSALS_BEFORE_FALLBACK:
+                    reason = describe_llm_error(exc)
+                    logger.warning(
+                        "Chunk %s (%s-%s) refused by content moderation %s times, "
+                        "using the fallback model preset",
+                        chunk.index,
+                        _format_clock(chunk.start),
+                        _format_clock(chunk.end),
+                        refusals,
+                    )
+                    if on_fallback is not None:
+                        on_fallback(chunk, reason)
+                    return await transcribe_chunk_with_retry(
+                        fallback_llm, prompt, chunk, max_retries=max_retries, reference_blocks=reference_blocks
+                    )
             if attempt == max_retries - 1:
+                hint = (
+                    " The chunk was refused by content moderation: set a fallback model preset "
+                    "on the transcription configuration (Preferences > Transcription)."
+                    if refusals and fallback_llm is None
+                    else ""
+                )
                 raise MultimodalTranscriptionError(
                     f"Chunk {chunk.index} ({_format_clock(chunk.start)}-{_format_clock(chunk.end)}) "
-                    f"failed after {max_retries} attempts: {exc}"
+                    f"failed after {max_retries} attempts: {describe_llm_error(exc)}{hint}"
                 ) from exc
             if _is_rate_limit(exc):
                 delay = min(INITIAL_RETRY_DELAY * (2**attempt), MAX_RETRY_DELAY)
@@ -358,12 +483,14 @@ async def transcribe_chunk_with_retry(
             else:
                 delay = INITIAL_RETRY_DELAY
             logger.warning(
-                "Chunk %s attempt %s/%s failed, retrying in %.1fs: %s",
+                "Chunk %s (%s-%s) attempt %s/%s failed, retrying in %.1fs: %s",
                 chunk.index,
+                _format_clock(chunk.start),
+                _format_clock(chunk.end),
                 attempt + 1,
                 max_retries,
                 delay,
-                exc,
+                describe_llm_error(exc),
             )
             await asyncio.sleep(delay)
     raise MultimodalTranscriptionError(f"Chunk {chunk.index} failed")  # unreachable
@@ -375,19 +502,36 @@ async def transcribe_chunks(
     chunks: list[AudioChunk],
     max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
     max_retries: int = MAX_RETRIES,
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    speaker_references: Sequence[SpeakerReference] = (),
+    fallback_llm: Any | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Transcribe all chunks concurrently: one segment per chunk with speech.
 
     Any chunk still failing after its ``max_retries`` attempts fails the whole
     transcription, rather than leaving a silent gap in the transcript.
     """
     semaphore = asyncio.Semaphore(max(1, max_concurrency))
+    reference_blocks = speaker_reference_blocks(speaker_references)
+    fallback_chunks: list[dict[str, Any]] = []
     completed = 0
+
+    def _record_fallback(chunk: AudioChunk, reason: str) -> None:
+        fallback_chunks.append(
+            {"index": chunk.index, "start": round(chunk.start, 2), "end": round(chunk.end, 2), "reason": reason}
+        )
 
     async def _run(chunk: AudioChunk) -> str:
         nonlocal completed
         async with semaphore:
-            text = await transcribe_chunk_with_retry(llm, prompt, chunk, max_retries=max_retries)
+            text = await transcribe_chunk_with_retry(
+                llm,
+                prompt,
+                chunk,
+                max_retries=max_retries,
+                reference_blocks=reference_blocks,
+                fallback_llm=fallback_llm,
+                on_fallback=_record_fallback,
+            )
         completed += 1
         if completed % 10 == 0 or completed == len(chunks):
             logger.info("Multimodal transcription: %s/%s chunks done", completed, len(chunks))
@@ -399,7 +543,11 @@ async def transcribe_chunks(
         for chunk, text in zip(chunks, texts)
         if text
     ]
-    stats = {"chunks": len(chunks), "chunks_without_speech": len(chunks) - len(segments)}
+    stats = {
+        "chunks": len(chunks),
+        "chunks_without_speech": len(chunks) - len(segments),
+        "fallback_chunks": sorted(fallback_chunks, key=lambda item: item["index"]),
+    }
     return segments, stats
 
 
@@ -416,6 +564,8 @@ class AudioTranscription:
     hard_cuts: int
     chunks: int
     chunks_without_speech: int
+    # Chunks transcribed by the fallback model: {index, start, end, reason}.
+    fallback_chunks: list[dict[str, Any]] = field(default_factory=list)
 
     def report(self) -> dict[str, Any]:
         """Statistics in the format of the task report / transcript metadata."""
@@ -425,6 +575,7 @@ class AudioTranscription:
             "hard_cuts": self.hard_cuts,
             "chunks": self.chunks,
             "chunks_without_speech": self.chunks_without_speech,
+            "fallback_chunks": self.fallback_chunks,
         }
 
 
@@ -439,6 +590,8 @@ async def transcribe_audio_file(
     max_seconds: float = MAX_CHUNK_SECONDS,
     max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
     max_retries: int = MAX_RETRIES,
+    speaker_references: Sequence[SpeakerReference] = (),
+    fallback_llm: Any | None = None,
 ) -> AudioTranscription:
     """Transcribe a local audio file: silence analysis, cut into chunks, one LLM call per chunk.
 
@@ -467,7 +620,13 @@ async def transcribe_audio_file(
             max_concurrency,
         )
         segments, stats = await transcribe_chunks(
-            llm, prompt, chunks, max_concurrency=max_concurrency, max_retries=max_retries
+            llm,
+            prompt,
+            chunks,
+            max_concurrency=max_concurrency,
+            max_retries=max_retries,
+            speaker_references=speaker_references,
+            fallback_llm=fallback_llm,
         )
     return AudioTranscription(
         segments=segments,
@@ -476,6 +635,7 @@ async def transcribe_audio_file(
         hard_cuts=hard_cuts,
         chunks=stats["chunks"],
         chunks_without_speech=stats["chunks_without_speech"],
+        fallback_chunks=stats["fallback_chunks"],
     )
 
 
@@ -509,9 +669,21 @@ def _resolve_model_preset(session: Session, multimodal_config: dict[str, Any]) -
             "No model preset is configured for the transcription configuration "
             f"'{multimodal_config.get('name') or ''}' (Preferences > Transcription)"
         )
-    preset = session.get(ModelPreset, int(preset_id))
+    return _load_audio_preset(session, int(preset_id))
+
+
+def _resolve_fallback_preset(session: Session, multimodal_config: dict[str, Any]) -> ModelPreset | None:
+    """The preset for chunks refused by the main model, or None when not configured."""
+    preset_id = multimodal_config.get("fallback_model_preset_id")
+    if preset_id is None or preset_id == multimodal_config.get("model_preset_id"):
+        return None
+    return _load_audio_preset(session, int(preset_id), role="fallback ")
+
+
+def _load_audio_preset(session: Session, preset_id: int, role: str = "") -> ModelPreset:
+    preset = session.get(ModelPreset, preset_id)
     if preset is None:
-        raise MultimodalTranscriptionError(f"Model preset {preset_id} for multimodal transcription not found")
+        raise MultimodalTranscriptionError(f"{role.capitalize()}Model preset {preset_id} for multimodal transcription not found")
     if not preset.supports_audio_input:
         raise MultimodalTranscriptionError(f"Model preset '{preset.name}' does not accept audio input")
     if (preset.provider or "").lower() not in {"openai", "openrouter"}:
@@ -552,14 +724,29 @@ def transcribe_lesson_multimodal(
     skip_correction = bool(multimodal_config.get("skip_correction", True))
     add_glossary_terms = bool(multimodal_config.get("add_glossary_terms", True))
 
-    llm = get_llm_model(
-        provider=preset.provider,
-        model=preset.model_id,
-        temperature=preset.temperature,
-        max_tokens=CHUNK_MAX_TOKENS,
-        thinking_mode=preset.thinking_mode or None,
-        use_flex=use_flex,
-    )
+    fallback_preset = _resolve_fallback_preset(session, multimodal_config)
+
+    def _chunk_llm(model_preset: ModelPreset) -> Any:
+        return get_llm_model(
+            provider=model_preset.provider,
+            model=model_preset.model_id,
+            temperature=model_preset.temperature,
+            max_tokens=CHUNK_MAX_TOKENS,
+            thinking_mode=model_preset.thinking_mode or None,
+            use_flex=use_flex,
+        )
+
+    llm = _chunk_llm(preset)
+    fallback_llm = _chunk_llm(fallback_preset) if fallback_preset else None
+
+    speakers, speakers_is_default = get_lesson_speakers(session, lesson_id, with_voice_samples=True)
+    speaker_references = [
+        SpeakerReference(name=s.name, data=s.voice_sample, format=s.voice_sample_format or CHUNK_AUDIO_FORMAT)
+        for s in speakers
+        if s.voice_sample
+    ]
+    if speakers and not speaker_references:
+        logger.info("Lesson %s: no voice sample for its speakers, transcribing without references", lesson_id)
 
     started = time.time()
     with tempfile.TemporaryDirectory(prefix=f"lesson_{lesson_id}_") as tmp:
@@ -579,7 +766,15 @@ def transcribe_lesson_multimodal(
             preset.model_id,
         )
         result = asyncio.run(
-            transcribe_audio_file(source, llm, prompt, work_dir=tmp_dir, max_concurrency=max_concurrency)
+            transcribe_audio_file(
+                source,
+                llm,
+                prompt,
+                work_dir=tmp_dir,
+                max_concurrency=max_concurrency,
+                speaker_references=speaker_references,
+                fallback_llm=fallback_llm,
+            )
         )
 
     duration = result.duration
@@ -598,9 +793,13 @@ def transcribe_lesson_multimodal(
         "mode": "multimodal",
         "prompt_type": multimodal_config.get("name"),
         "model_preset_id": preset.id,
+        "fallback_model_preset_id": fallback_preset.id if fallback_preset else None,
         "hebrew_mode": hebrew_mode.value,
         "skip_correction": skip_correction,
         "add_glossary_terms": add_glossary_terms,
+        "speakers": [s.name for s in speakers],
+        "speakers_is_default": speakers_is_default,
+        "speaker_references": [r.name for r in speaker_references],
         **result.report(),
         "segments_before_merge": segments_before_merge,
         "segments": len(segments),
