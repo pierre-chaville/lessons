@@ -50,6 +50,10 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 |                | create | ❌     | ❌     | ✅        | ✅    |
 |                | update | ❌     | ❌     | ✅        | ✅    |
 |                | delete | ❌     | ❌     | ✅        | ✅    |
+| **Speakers**   | read   | ✅     | ✅     | ✅        | ✅    |
+|                | create | ❌     | ❌     | ✅        | ✅    |
+|                | update | ❌     | ❌     | ✅        | ✅    |
+|                | delete | ❌     | ❌     | ✅        | ✅    |
 | **Glossary**   | read   | ❌     | ✅     | ✅        | ✅    |
 |                | create | ❌     | ❌     | ✅        | ✅    |
 |                | update | ❌     | ❌     | ✅        | ✅    |
@@ -73,6 +77,8 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 † **Publishers manage users with restrictions**: they cannot grant the `admin` role (create, invite or role change), and cannot change the role of or delete a user who is `admin`. "Manage" covers creating, inviting, revoking invitations, changing roles and deleting users.
 
 **My preferences**: personal display settings of the signed-in user (e.g. how Hebrew is displayed in lessons). A user only ever reads and updates **their own** preferences, identified by the token's user id — no endpoint takes a user id, so nobody (admin included) reads or changes another user's preferences.
+
+**Speakers**: the people who may speak in lessons (name, voice sample, display order), used by multimodal transcription to tell speakers apart. Reading covers listing speakers and playing their voice samples; uploading or removing a voice sample is an *update*.
 
 **Glossary**: covers the Hebrew-keyed glossary and the read-only legacy glossary. YAML export (glossary and legacy) is a *read*; YAML import is a *create/update*. Exception: reading a **lesson** includes the display data (Hebrew, transliteration, translation, type, Sefaria title/ref) of the glossary entries that appear in that lesson's edited text, summary and transcript (`GET /lessons/{id}/hebrew-terms`), so every role that can read the lesson can display it in their chosen Hebrew mode. This does not grant access to the glossary itself.
 
@@ -109,6 +115,7 @@ const PERMISSIONS = {
   courses:       { read: ['reader','editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   themes:        { read: ['reader','editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   sources:       { read: ['reader','editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
+  speakers:      { read: ['reader','editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   glossary:      { read: ['editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   tasks:         { read: ['editor','publisher','admin'], create: ['editor','publisher','admin'], cancel: ['admin'] }, // editor: only on assigned lessons, see below
   model_presets: { read: ['publisher','admin'], create: ['admin'], update: ['admin'], delete: ['admin'] },

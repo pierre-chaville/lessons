@@ -952,3 +952,27 @@ export interface ModelPresetUpdate {
   thinking_mode?: Record<string, unknown>
   supports_audio_input?: boolean
 }
+
+// ── Speakers ──────────────────────────────────────────────────────────────────
+
+/** A speaker; the audio is fetched separately (speakersApi.voiceSample). */
+export interface Speaker {
+  id: number
+  name: string
+  /** Display order; the first speaker is the default speaker of a lesson. */
+  sort_order: number
+  has_voice_sample: boolean
+  voice_sample_format: string | null
+  voice_sample_duration: number | null
+  voice_sample_size: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface SpeakerCreate {
+  name: string
+}
+
+export interface SpeakerUpdate {
+  name?: string
+}

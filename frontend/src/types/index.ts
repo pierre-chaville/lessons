@@ -16,4 +16,5 @@ export type Resource =
   | 'users'
   | 'model_presets'
   | 'glossary'
+  | 'speakers'
   | 'preferences'

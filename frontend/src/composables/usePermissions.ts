@@ -54,6 +54,12 @@ const PERMISSIONS: Record<Resource, Record<string, Role[]>> = {
     update: ['admin'],
     delete: ['admin'],
   },
+  speakers: {
+    read:   ['reader', 'editor', 'publisher', 'admin'],
+    create: ['publisher', 'admin'],
+    update: ['publisher', 'admin'],
+    delete: ['publisher', 'admin'],
+  },
   glossary: {
     read: ['editor', 'publisher', 'admin'],
     create: ['publisher', 'admin'],

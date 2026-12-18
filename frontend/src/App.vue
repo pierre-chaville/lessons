@@ -28,6 +28,7 @@ import AIAssistant from './views/AIAssistant.vue';
 import CoursesList from './views/CoursesList.vue';
 import ThemesList from './views/ThemesList.vue';
 import GlossaryList from './views/GlossaryList.vue';
+import SpeakersList from './views/SpeakersList.vue';
 import BookletsList from './views/BookletsList.vue';
 import BookletDetail from './views/BookletDetail.vue';
 import ProcessingTasks from './views/ProcessingTasks.vue';
@@ -58,7 +59,7 @@ const getInitialRoute = () => {
   const path = raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
 
   // Known routes
-  const routes = ['/search', '/assistant', '/courses', '/themes', '/glossary', '/booklets', '/booklets/detail', '/processing', '/users', '/admin', '/admin/audit-log', '/model-presets', '/preferences'];
+  const routes = ['/search', '/assistant', '/courses', '/themes', '/speakers', '/glossary', '/booklets', '/booklets/detail', '/processing', '/users', '/admin', '/admin/audit-log', '/model-presets', '/preferences'];
   const match = routes.find(r => path === r);
   if (match) return match;
 
@@ -84,6 +85,7 @@ const lessonsListRef = ref(null);
 const coursesListRef = ref(null);
 const themesListRef = ref(null);
 const glossaryListRef = ref(null);
+const speakersListRef = ref(null);
 const usersListRef = ref(null);
 const modelPresetsRef = ref(null);
 const bookletsListRef = ref(null);
@@ -117,6 +119,7 @@ const helpPageConfig = computed(() => {
   if (currentRoute.value === '/courses') return { slug: 'courses', supportsTour: false, videoUrl: '' };
   if (currentRoute.value === '/themes') return { slug: 'themes', supportsTour: false, videoUrl: '' };
   if (currentRoute.value === '/glossary') return { slug: 'glossary', supportsTour: false, videoUrl: '' };
+  if (currentRoute.value === '/speakers') return { slug: 'speakers', supportsTour: false, videoUrl: '' };
   if (currentRoute.value === '/booklets' || currentRoute.value === '/booklets/detail') {
     return { slug: 'booklets', supportsTour: false, videoUrl: '' };
   }
@@ -208,6 +211,8 @@ const pageTitle = computed(() => {
       return t('themes.title');
     case '/glossary':
       return t('glossary.title');
+    case '/speakers':
+      return t('speakers.title');
     case '/booklets':
       return t('booklets.title');
     case '/booklets/detail':
@@ -545,6 +550,28 @@ watch(
         </div>
       </div>
 
+      <!-- Speakers View -->
+      <div v-else-if="currentRoute === '/speakers' && can('speakers', 'read')">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-0">
+          <div class="mb-6 flex justify-between items-center">
+            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+              {{ t('speakers.title') }}
+            </h2>
+            <button
+              v-if="can('speakers', 'create')"
+              @click="speakersListRef?.openCreateModal()"
+              class="inline-flex items-center gap-x-2 rounded-md bg-indigo-600 dark:bg-indigo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 dark:hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-500 transition-colors"
+            >
+              <PlusIcon class="h-5 w-5" />
+              {{ t('speakers.addNew') }}
+            </button>
+          </div>
+        </div>
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+          <SpeakersList ref="speakersListRef" />
+        </div>
+      </div>
+
       <!-- Glossary View -->
       <div v-else-if="currentRoute === '/glossary'">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-0">
@@ -739,7 +766,7 @@ watch(
       </div>
 
       <!-- Placeholder for other views -->
-      <main v-else-if="!isViewingDetail && currentRoute !== '/lessons' && currentRoute !== '/search' && currentRoute !== '/assistant' && currentRoute !== '/courses' && currentRoute !== '/themes' && currentRoute !== '/glossary' && currentRoute !== '/booklets' && currentRoute !== '/booklets/detail' && currentRoute !== '/processing' && currentRoute !== '/users' && currentRoute !== '/admin' && currentRoute !== '/admin/audit-log' && currentRoute !== '/model-presets' && currentRoute !== '/preferences'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main v-else-if="!isViewingDetail && currentRoute !== '/lessons' && currentRoute !== '/search' && currentRoute !== '/assistant' && currentRoute !== '/courses' && currentRoute !== '/themes' && currentRoute !== '/speakers' && currentRoute !== '/glossary' && currentRoute !== '/booklets' && currentRoute !== '/booklets/detail' && currentRoute !== '/processing' && currentRoute !== '/users' && currentRoute !== '/admin' && currentRoute !== '/admin/audit-log' && currentRoute !== '/model-presets' && currentRoute !== '/preferences'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div class="bg-white dark:bg-gray-800 shadow-sm rounded-lg p-8 text-center transition-colors">
           <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">
             {{ pageTitle }}

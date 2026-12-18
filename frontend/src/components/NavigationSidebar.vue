@@ -5,6 +5,7 @@ import {
   BookOpenIcon,
   AcademicCapIcon,
   TagIcon,
+  MicrophoneIcon,
   DocumentTextIcon,
   UsersIcon,
   ClipboardDocumentListIcon,
@@ -51,6 +52,7 @@ const topNavigationItems: NavigationItem[] = [
 const organizationNavigationItems: NavigationItem[] = [
   { key: 'courses',     label: 'nav.courses',      icon: AcademicCapIcon,      route: '/courses',     always: true },
   { key: 'themes',      label: 'nav.themes',       icon: TagIcon,              route: '/themes',      always: true },
+  { key: 'speakers',    label: 'nav.speakers',     icon: MicrophoneIcon,       route: '/speakers',    always: false },
   { key: 'glossary',    label: 'nav.glossary',     icon: BookOpenIcon,         route: '/glossary',    always: false },
 ];
 
@@ -67,6 +69,7 @@ const isNavigationItemVisible = (item: NavigationItem) => {
   if (item.key === 'processing')  return can('tasks', 'read');
   if (item.key === 'booklets')    return can('lessons', 'update');
   if (item.key === 'glossary')    return can('glossary', 'read');
+  if (item.key === 'speakers')    return can('speakers', 'read');
   if (item.key === 'users')       return can('users', 'manage');
   if (item.key === 'admin')       return role.value === 'admin';
   if (item.key === 'audit')       return role.value === 'admin';
