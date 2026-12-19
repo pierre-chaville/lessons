@@ -29,6 +29,19 @@ export const HEBREW_DISPLAY_PRESETS: Readonly<Record<HebrewDisplayPresetId, Hebr
 export const HEBREW_DISPLAY_PRESET_IDS = Object.keys(HEBREW_DISPLAY_PRESETS) as HebrewDisplayPresetId[]
 export const DEFAULT_HEBREW_DISPLAY_PRESET: HebrewDisplayPresetId = 'standard'
 
+/** Default forms of an export (for a wider audience than the user): transliterated, Hebrew on first occurrence. */
+export const DEFAULT_EXPORT_HEBREW_FORMS: Readonly<HebrewDisplayForms> = HEBREW_DISPLAY_PRESETS.bilingual
+
+/** Valid forms from untrusted data (local storage...), missing or invalid values from `fallback`. */
+export function sanitizeHebrewForms(value: unknown, fallback: HebrewDisplayForms): HebrewDisplayForms {
+  const saved = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof HebrewDisplayForms, unknown>>
+  return {
+    primary: pick(saved.primary, HEBREW_PRIMARY_FORMS, fallback.primary),
+    supplement: pick(saved.supplement, HEBREW_SUPPLEMENT_FORMS, fallback.supplement),
+    frequency: pick(saved.frequency, HEBREW_SUPPLEMENT_FREQUENCIES, fallback.frequency),
+  }
+}
+
 /** Local cache: settings show up immediately on load, before the server answers. */
 const CACHE_KEY = 'hebrewDisplay'
 const SAVE_DEBOUNCE_MS = 400

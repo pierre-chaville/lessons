@@ -42,6 +42,12 @@ from hashid_utils import decode_id
 from hebrew_text import hebrew_lookup_keys
 from schemas.common import HebrewMode
 from schemas.glossary import LessonHebrewTerm
+from schemas.user_preference import (
+    HebrewDisplaySettings,
+    HebrewPrimaryForm,
+    HebrewSupplementForm,
+    HebrewSupplementFrequency,
+)
 from services.edited_transcript import edited_transcript_markdown
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])
@@ -891,9 +897,18 @@ def export_lesson(
     include_fields: Optional[List[str]] = Query(None),
     transcript_type: Literal["corrected", "initial"] = Query("corrected"),
     lang: Optional[str] = Query(None),
+    hebrew_primary: HebrewPrimaryForm | None = Query(None),
+    hebrew_supplement: HebrewSupplementForm = Query("alternate"),
+    hebrew_frequency: HebrewSupplementFrequency = Query("first"),
+    hebrew_quotations: bool = Query(True),
     session: Session = Depends(get_session),
 ):
-    """Generate lesson export (summary, edited, transcript) in md/docx/pdf."""
+    """Generate lesson export (summary, edited, transcript) in md/docx/pdf.
+
+    ``hebrew_*``: Hebrew display mode of the exported text when it is in a
+    Hebrew mode (may differ from the user's on-screen settings). Without
+    ``hebrew_primary`` the text is exported as stored.
+    """
     lesson_id = decode_id(lesson_hashid)
     lesson = crud.get_lesson(session, lesson_id)
     if not lesson:
@@ -916,6 +931,16 @@ def export_lesson(
         include_fields=include_fields,
         transcript_type=transcript_type,
         language=lang,
+        hebrew_display=(
+            HebrewDisplaySettings(
+                primary=hebrew_primary,
+                supplement=hebrew_supplement,
+                frequency=hebrew_frequency,
+                quotations_in_hebrew=hebrew_quotations,
+            )
+            if hebrew_primary is not None
+            else None
+        ),
     )
     return Response(
         content=payload,

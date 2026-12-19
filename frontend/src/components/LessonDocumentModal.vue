@@ -3,6 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
 
+import type { HebrewMode } from '@/api/types'
+import HebrewDisplayCustomize from '@/components/layout/HebrewDisplayCustomize.vue'
+import { DEFAULT_EXPORT_HEBREW_FORMS } from '@/composables/useHebrewDisplay'
+import type { HebrewDisplayForms } from '@/composables/useHebrewDisplay'
+
 type ModalMode = 'export' | 'import'
 type ViewType = 'summary' | 'edited' | 'transcript'
 type ExportFormat = 'md' | 'docx' | 'pdf'
@@ -18,6 +23,9 @@ const props = withDefaults(
     defaultFields?: string[]
     hasInitialTranscript?: boolean
     hasCorrectedTranscript?: boolean
+    /** Hebrew mode of the exported text: Hebrew display forms are chosen unless it is transliterated. */
+    hebrewMode?: HebrewMode
+    defaultHebrewForms?: HebrewDisplayForms
   }>(),
   {
     submitting: false,
@@ -25,12 +33,23 @@ const props = withDefaults(
     defaultFields: () => [],
     hasInitialTranscript: false,
     hasCorrectedTranscript: false,
+    hebrewMode: 'translit',
+    defaultHebrewForms: () => ({ ...DEFAULT_EXPORT_HEBREW_FORMS }),
   },
 )
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'export', payload: { format: ExportFormat; includeFields: string[]; transcriptType: TranscriptType }): void
+  (
+    e: 'export',
+    payload: {
+      format: ExportFormat
+      includeFields: string[]
+      transcriptType: TranscriptType
+      /** `null` when the exported text is transliterated (exported as stored). */
+      hebrewForms: HebrewDisplayForms | null
+    },
+  ): void
   (e: 'import', payload: { file: File | null }): void
 }>()
 
@@ -43,6 +62,9 @@ const selectedFormat = ref<ExportFormat>(props.defaultFormat)
 const selectedFields = ref<string[]>([...props.defaultFields])
 const selectedTranscriptType = ref<TranscriptType>(defaultTranscriptType())
 const selectedFile = ref<File | null>(null)
+const selectedHebrewForms = ref<HebrewDisplayForms>({ ...props.defaultHebrewForms })
+
+const showHebrewForms = computed(() => props.hebrewMode !== 'translit')
 
 watch(
   () => props.isOpen,
@@ -52,6 +74,7 @@ watch(
     selectedFields.value = [...props.defaultFields]
     selectedTranscriptType.value = defaultTranscriptType()
     selectedFile.value = null
+    selectedHebrewForms.value = { ...props.defaultHebrewForms }
   },
 )
 
@@ -95,6 +118,7 @@ const onConfirm = () => {
       format: selectedFormat.value,
       includeFields: [...selectedFields.value],
       transcriptType: selectedTranscriptType.value,
+      hebrewForms: showHebrewForms.value ? { ...selectedHebrewForms.value } : null,
     })
     return
   }
@@ -106,7 +130,7 @@ const onConfirm = () => {
   <Dialog :open="isOpen" @close="emit('close')" class="relative z-50">
     <div class="fixed inset-0 bg-black/30" aria-hidden="true" />
     <div class="fixed inset-0 flex items-center justify-center p-4">
-      <DialogPanel class="w-full max-w-xl rounded-lg bg-white dark:bg-gray-800 p-6 shadow-xl">
+      <DialogPanel class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow-xl">
         <DialogTitle class="mb-3 text-lg font-semibold text-gray-900 dark:text-white">
           {{ mode === 'export' ? t('lessons.exportModalTitle', { tab: viewLabel }) : t('lessons.importModalTitle', { tab: viewLabel }) }}
         </DialogTitle>
@@ -155,6 +179,16 @@ const onConfirm = () => {
                 {{ formatOption.label }}
               </button>
             </div>
+          </div>
+
+          <div v-if="showHebrewForms">
+            <p class="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t('lessons.exportHebrewLabel') }}
+            </p>
+            <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('lessons.exportHebrewHelp') }}
+            </p>
+            <HebrewDisplayCustomize v-model="selectedHebrewForms" />
           </div>
 
           <div>

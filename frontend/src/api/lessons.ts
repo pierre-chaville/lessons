@@ -3,6 +3,7 @@ import type {
   LessonListItem,
   LessonDetail,
   LessonHebrewTerm,
+  HebrewDisplaySettings,
   LessonCreate,
   LessonUpdate,
   LessonStatus,
@@ -123,6 +124,8 @@ export const lessonsApi = {
       include_fields?: string[]
       transcript_type?: 'initial' | 'corrected'
       lang?: string
+      /** Hebrew display of a Hebrew-mode text; omitted = exported as stored. */
+      hebrew?: HebrewDisplaySettings
     },
   ) => {
     const query = new URLSearchParams()
@@ -133,6 +136,12 @@ export const lessonsApi = {
     }
     if (options.lang) {
       query.append('lang', options.lang)
+    }
+    if (options.hebrew) {
+      query.append('hebrew_primary', options.hebrew.primary)
+      query.append('hebrew_supplement', options.hebrew.supplement)
+      query.append('hebrew_frequency', options.hebrew.frequency)
+      query.append('hebrew_quotations', String(options.hebrew.quotations_in_hebrew))
     }
     return apiClient
       .get<Blob>(`/lessons/${hashid}/exports/${exportType}?${query.toString()}`, {

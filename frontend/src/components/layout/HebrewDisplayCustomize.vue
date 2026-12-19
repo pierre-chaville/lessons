@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * The three Hebrew display forms (primary, supplementary, frequency), as a v-model.
+ * Used for the on-screen settings (Hebrew display menu) and for exports.
+ */
 import { RadioGroup, RadioGroupLabel, RadioGroupOption } from '@headlessui/vue'
 import { useI18n } from 'vue-i18n'
 
@@ -6,16 +10,28 @@ import {
   HEBREW_PRIMARY_FORMS,
   HEBREW_SUPPLEMENT_FORMS,
   HEBREW_SUPPLEMENT_FREQUENCIES,
-  useHebrewDisplay,
 } from '@/composables/useHebrewDisplay'
 import type {
+  HebrewDisplayForms,
   HebrewPrimaryForm,
   HebrewSupplementForm,
   HebrewSupplementFrequency,
 } from '@/composables/useHebrewDisplay'
 
+const props = defineProps<{
+  modelValue: HebrewDisplayForms
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: HebrewDisplayForms): void
+}>()
+
 const { t } = useI18n()
-const { settings, update } = useHebrewDisplay()
+
+const update = (patch: Partial<HebrewDisplayForms>) => {
+  const { primary, supplement, frequency } = props.modelValue
+  emit('update:modelValue', { primary, supplement, frequency, ...patch })
+}
 
 const optionClass = (checked: boolean, disabled = false) => [
   checked
@@ -29,7 +45,7 @@ const optionClass = (checked: boolean, disabled = false) => [
 <template>
   <div class="space-y-4">
     <RadioGroup
-      :model-value="settings.primary"
+      :model-value="modelValue.primary"
       @update:model-value="(value: HebrewPrimaryForm) => update({ primary: value })"
     >
       <RadioGroupLabel class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -49,7 +65,7 @@ const optionClass = (checked: boolean, disabled = false) => [
     </RadioGroup>
 
     <RadioGroup
-      :model-value="settings.supplement"
+      :model-value="modelValue.supplement"
       @update:model-value="(value: HebrewSupplementForm) => update({ supplement: value })"
     >
       <RadioGroupLabel class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -66,7 +82,7 @@ const optionClass = (checked: boolean, disabled = false) => [
           <span :class="optionClass(checked)">
             {{
               value === 'alternate'
-                ? t(settings.primary === 'translit' ? 'hebrewDisplay.supplement.hebrew' : 'hebrewDisplay.supplement.translit')
+                ? t(modelValue.primary === 'translit' ? 'hebrewDisplay.supplement.hebrew' : 'hebrewDisplay.supplement.translit')
                 : t(`hebrewDisplay.supplement.${value}`)
             }}
           </span>
@@ -75,8 +91,8 @@ const optionClass = (checked: boolean, disabled = false) => [
     </RadioGroup>
 
     <RadioGroup
-      :model-value="settings.frequency"
-      :disabled="settings.supplement === 'none'"
+      :model-value="modelValue.frequency"
+      :disabled="modelValue.supplement === 'none'"
       @update:model-value="(value: HebrewSupplementFrequency) => update({ frequency: value })"
     >
       <RadioGroupLabel class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">

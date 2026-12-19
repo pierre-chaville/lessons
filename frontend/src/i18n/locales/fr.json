@@ -217,6 +217,8 @@
     "importModalTitle": "Importer {tab}",
     "exportFormatLabel": "Format de sortie",
     "exportFieldsLabel": "Inclure ces champs au début",
+    "exportHebrewLabel": "Affichage de l'hébreu dans l'export",
+    "exportHebrewHelp": "Peut différer de votre affichage à l'écran : choisissez-le pour les lecteurs du document.",
     "exportTranscriptVersionLabel": "Version de la transcription",
     "importFileHelp": "Sélectionnez un document Markdown (.md) ou Word (.docx) à importer.",
     "downloadSourcesPDF": "Télécharger PDF Sources",

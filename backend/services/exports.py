@@ -16,7 +16,11 @@ from sqlmodel import Session, select
 
 import crud
 from models import Booklet, BookletItem, BookletItemType, Course, Lesson, Theme
+from hebrew_text import hebrew_lookup_keys
+from schemas.common import HebrewMode, parse_hebrew_mode
+from schemas.user_preference import HebrewDisplaySettings
 from services.edited_transcript import edited_transcript_markdown
+from services.hebrew_display import HebrewTerm, render_hebrew_terms
 from services.markdown_docx import docx_bytes_to_markdown, markdown_to_docx_bytes
 
 LessonExportType = Literal["summary", "edited", "transcript", "sources", "sources_detailed"]
@@ -482,6 +486,30 @@ def _build_sources_markdown(lesson: Lesson, session: Session, *, detailed: bool,
     return "\n".join(lines).strip() or labels["no_sources"]
 
 
+def _render_hebrew_for_export(
+    session: Session, markdown: str, hebrew_display: HebrewDisplaySettings
+) -> str:
+    """Hebrew terms of a Hebrew-mode text shown in the display mode chosen for the export."""
+    norms, consonants = hebrew_lookup_keys(markdown)
+    if not norms and not consonants:
+        return markdown
+    terms = [
+        HebrewTerm(
+            id=entry.id,
+            hebrew=entry.hebrew,
+            hebrew_norm=entry.hebrew_norm,
+            hebrew_cons=entry.hebrew_cons,
+            translit=entry.translit or None,
+            type=entry.type,
+            display_mode=entry.display_mode,
+            translation=entry.translation or None,
+            validated=entry.status == "validated",
+        )
+        for entry in crud.get_glossary_entries_by_keys(session, norms, consonants)
+    ]
+    return render_hebrew_terms(markdown, terms, hebrew_display)
+
+
 def build_lesson_markdown_export(
     *,
     session: Session,
@@ -490,7 +518,13 @@ def build_lesson_markdown_export(
     include_fields: Optional[Sequence[str]] = None,
     transcript_type: Literal["corrected", "initial"] = "corrected",
     language: Optional[str] = None,
+    hebrew_display: Optional[HebrewDisplaySettings] = None,
 ) -> Tuple[str, str]:
+    """Markdown of a lesson export.
+
+    ``hebrew_display``: how Hebrew terms are shown in a Hebrew-mode text
+    (summary, edited version, transcript); ``None`` keeps the text as stored.
+    """
     labels = _I18N_LABELS[_normalize_language(language)]
     selected_fields = _sanitize_lesson_fields(include_fields)
     preface = _render_lesson_metadata(
@@ -500,13 +534,16 @@ def build_lesson_markdown_export(
         labels=labels,
     )
 
+    hebrew_mode = HebrewMode.TRANSLIT
     if export_type == "summary":
+        hebrew_mode = parse_hebrew_mode(lesson.summary_hebrew_mode)
         content = (lesson.summary or "").strip()
         if not content:
             raise HTTPException(status_code=404, detail="No summary available")
         title = labels["summary_title"]
         suffix = "summary"
     elif export_type == "edited":
+        hebrew_mode = parse_hebrew_mode(lesson.edited_transcript_hebrew_mode)
         content = edited_transcript_markdown(lesson.edited_transcript).strip()
         if not content:
             raise HTTPException(status_code=404, detail="No edited transcript available")
@@ -517,6 +554,8 @@ def build_lesson_markdown_export(
         if not transcript:
             raise HTTPException(status_code=404, detail=f"No {transcript_type} transcript available")
         content = _build_transcript_markdown(transcript, labels=labels)
+        # The initial segments are displayed in the corrected transcript's mode too.
+        hebrew_mode = parse_hebrew_mode(lesson.corrected_transcript_hebrew_mode)
         transcript_variant = labels["corrected"] if transcript_type == "corrected" else labels["initial"]
         title = f"{labels['transcript_title']} ({transcript_variant})"
         suffix = f"{transcript_type}_transcript"
@@ -530,6 +569,9 @@ def build_lesson_markdown_export(
         suffix = "sources_detailed"
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported lesson export type: {export_type}")
+
+    if hebrew_display is not None and hebrew_mode != HebrewMode.TRANSLIT:
+        content = _render_hebrew_for_export(session, content, hebrew_display)
 
     lines: List[str] = []
     if preface:
@@ -792,6 +834,7 @@ def generate_lesson_export(
     include_fields: Optional[Sequence[str]] = None,
     transcript_type: Literal["corrected", "initial"] = "corrected",
     language: Optional[str] = None,
+    hebrew_display: Optional[HebrewDisplaySettings] = None,
 ) -> Tuple[bytes, str, str]:
     markdown, base_filename = build_lesson_markdown_export(
         session=session,
@@ -800,6 +843,7 @@ def generate_lesson_export(
         include_fields=include_fields,
         transcript_type=transcript_type,
         language=language,
+        hebrew_display=hebrew_display,
     )
     return render_markdown_to_format(markdown, base_filename, export_format)
 

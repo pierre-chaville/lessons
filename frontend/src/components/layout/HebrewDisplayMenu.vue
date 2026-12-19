@@ -128,7 +128,7 @@ onMounted(loadFromServer)
             <ChevronDownIcon :class="[open ? 'rotate-180' : '', 'h-4 w-4 transition-transform']" aria-hidden="true" />
           </DisclosureButton>
           <DisclosurePanel class="mt-3">
-            <HebrewDisplayCustomize />
+            <HebrewDisplayCustomize :model-value="settings" @update:model-value="update" />
             <p class="mt-3 rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-900/50 dark:text-gray-400" dir="auto">
               {{ currentExample }}
             </p>

@@ -45,6 +45,12 @@ import { useToast } from '@/composables/useToast'
 import { usePermissions } from '@/composables/usePermissions'
 import { useAuth } from '@/composables/useAuth'
 import { useLessonHebrewTerms } from '@/composables/useLessonHebrewTerms'
+import {
+  DEFAULT_EXPORT_HEBREW_FORMS,
+  sanitizeHebrewForms,
+  useHebrewDisplay,
+} from '@/composables/useHebrewDisplay'
+import type { HebrewDisplayForms } from '@/composables/useHebrewDisplay'
 import { useLessonDetailLayout } from '@/composables/useLessonDetailLayout'
 import { formatApiDateTime } from '@/utils/dateTime'
 import { hierarchyLabel } from '@/utils/hierarchyLabel'
@@ -127,6 +133,8 @@ type DocumentModalMode = 'export' | 'import'
 type LessonExportPreferences = {
   format: LessonExportFormat
   includeFields: string[]
+  /** Hebrew display of exported Hebrew-mode texts (independent of the on-screen settings). */
+  hebrewForms: HebrewDisplayForms
 }
 
 const EXPORT_PREFERENCES_STORAGE_KEY = 'lessonExportPreferences'
@@ -136,20 +144,27 @@ const isLessonExportFormat = (value: unknown): value is LessonExportFormat =>
   value === 'pdf' || value === 'docx' || value === 'md'
 
 const loadLessonExportPreferences = (): LessonExportPreferences => {
-  if (typeof window === 'undefined') {
-    return { format: 'docx', includeFields: [...FALLBACK_EXPORT_FIELDS] }
-  }
+  const fallback = (): LessonExportPreferences => ({
+    format: 'docx',
+    includeFields: [...FALLBACK_EXPORT_FIELDS],
+    hebrewForms: { ...DEFAULT_EXPORT_HEBREW_FORMS },
+  })
+  if (typeof window === 'undefined') return fallback()
   try {
     const raw = window.localStorage.getItem(EXPORT_PREFERENCES_STORAGE_KEY)
-    if (!raw) return { format: 'docx', includeFields: [...FALLBACK_EXPORT_FIELDS] }
+    if (!raw) return fallback()
     const parsed = JSON.parse(raw) as Partial<LessonExportPreferences>
     const format = isLessonExportFormat(parsed.format) ? parsed.format : 'docx'
     const includeFields = Array.isArray(parsed.includeFields)
       ? parsed.includeFields.filter((field): field is string => typeof field === 'string')
       : [...FALLBACK_EXPORT_FIELDS]
-    return { format, includeFields: includeFields.length ? includeFields : [...FALLBACK_EXPORT_FIELDS] }
+    return {
+      format,
+      includeFields: includeFields.length ? includeFields : [...FALLBACK_EXPORT_FIELDS],
+      hebrewForms: sanitizeHebrewForms(parsed.hebrewForms, DEFAULT_EXPORT_HEBREW_FORMS),
+    }
   } catch {
-    return { format: 'docx', includeFields: [...FALLBACK_EXPORT_FIELDS] }
+    return fallback()
   }
 }
 
@@ -169,6 +184,14 @@ const isSubmittingLessonDocument = ref(false)
 const lessonExportPreferences = ref<LessonExportPreferences>(loadLessonExportPreferences())
 const defaultLessonExportFormat = computed<LessonExportFormat>(() => lessonExportPreferences.value.format)
 const defaultLessonExportFields = computed<string[]>(() => lessonExportPreferences.value.includeFields)
+const defaultLessonExportHebrewForms = computed<HebrewDisplayForms>(() => lessonExportPreferences.value.hebrewForms)
+const { settings: hebrewDisplaySettings } = useHebrewDisplay()
+/** Hebrew mode of the text exported from the open tab (initial transcript segments follow the corrected one). */
+const lessonDocumentHebrewMode = computed(() => {
+  if (lessonDocumentView.value === 'summary') return props.lesson.summary_hebrew_mode
+  if (lessonDocumentView.value === 'edited') return props.lesson.edited_transcript_hebrew_mode
+  return props.lesson.corrected_transcript_hebrew_mode
+})
 
 type LessonDetailViewKey = 'summary' | 'edited' | 'documents' | 'sources' | 'transcript' | 'workflow'
 
@@ -1583,6 +1606,7 @@ const handleLessonExport = async (payload: {
   format: LessonExportFormat
   includeFields: string[]
   transcriptType: 'initial' | 'corrected'
+  hebrewForms: HebrewDisplayForms | null
 }) => {
   if (isSubmittingLessonDocument.value) return
   try {
@@ -1590,6 +1614,7 @@ const handleLessonExport = async (payload: {
     const updatedPreferences: LessonExportPreferences = {
       format: payload.format,
       includeFields: [...payload.includeFields],
+      hebrewForms: payload.hebrewForms ?? lessonExportPreferences.value.hebrewForms,
     }
     lessonExportPreferences.value = updatedPreferences
     saveLessonExportPreferences(updatedPreferences)
@@ -1598,6 +1623,9 @@ const handleLessonExport = async (payload: {
       include_fields: payload.includeFields,
       transcript_type: payload.transcriptType,
       lang: locale.value,
+      hebrew: payload.hebrewForms
+        ? { ...payload.hebrewForms, quotations_in_hebrew: hebrewDisplaySettings.value.quotations_in_hebrew }
+        : undefined,
     })
     const filename = buildLessonExportFilename(
       tabExportType.value,
@@ -5138,6 +5166,8 @@ const saveParagraph = async () => {
       :submitting="isSubmittingLessonDocument"
       :default-format="defaultLessonExportFormat"
       :default-fields="defaultLessonExportFields"
+      :hebrew-mode="lessonDocumentHebrewMode"
+      :default-hebrew-forms="defaultLessonExportHebrewForms"
       :has-initial-transcript="!!props.lesson.transcript?.length"
       :has-corrected-transcript="!!props.lesson.corrected_transcript?.length"
       @close="closeLessonDocumentModal"
