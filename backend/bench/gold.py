@@ -42,6 +42,10 @@ Config (`params` = model params + step params, as in the campaigns):
         prompt: prompts/transcription/standard.md
         model: { id: qwen/qwen3.8-omni-flash, provider: openrouter, params: { temperature: 1.0 } }
         params: { extract_glossary: true }      # optional, as for correction
+        # params: { speakers: none }            # voice samples of the app speakers sent with every
+                                                # chunk, as the app: default `default` = the lesson's
+                                                # `speaker` (meta.yaml), else the app default speaker;
+                                                # or a list of names; `none`: no sample
 """
 
 from __future__ import annotations
@@ -365,6 +369,10 @@ def check_config(config: dict, selected: list[GoldStep]) -> list[str]:
         for key, value in (("model.params", model.get("params")), ("params", spec.get("params"))):
             if value is not None and not isinstance(value, dict):
                 problems.append(f"{step.name}: '{key}' must be a mapping")
+        if step.audio and isinstance(spec.get("params") or {}, dict):
+            problem = steps.check_speakers_param((spec.get("params") or {}).get("speakers", steps.SPEAKERS_DEFAULT))
+            if problem:
+                problems.append(f"{step.name}: params: {problem}")
     return problems
 
 
@@ -488,7 +496,9 @@ def estimate(task: Task, spec: dict, pricing: Pricing) -> None:
     model_id, provider = spec["model"]["id"], spec["model"].get("provider")
     if task.step.audio:
         tokens_in, task.est_tokens_out = task.step.estimate("", read_prompt(spec), step_params(spec), item=task.item)
-        task.est_audio_tokens = math.ceil(float(task.item.audio_end) * pricing.audio_tokens_per_second(model_id, provider))
+        # the lesson audio, and the speaker voice samples sent with every chunk (as the app)
+        seconds = float(task.item.audio_end) + steps.reference_audio_seconds(task.item, step_params(spec))
+        task.est_audio_tokens = math.ceil(seconds * pricing.audio_tokens_per_second(model_id, provider))
         task.est_tokens_in = tokens_in + task.est_audio_tokens
         price = pricing.price(model_id, provider, flex=task.flex)
         task.est_cost = (compute_cost(price, task.est_tokens_in, task.est_tokens_out, task.est_audio_tokens,
@@ -620,7 +630,9 @@ def run(tasks: list[Task], step_specs: dict, pricing: Pricing, timeout: Optional
         if step.audio:
             print(f"    {meta.get('segments', 0)} segment(s) from {meta.get('chunks', '?')} chunk(s)"
                   + (f", {meta['chunks_without_speech']} without speech" if meta.get("chunks_without_speech") else "")
-                  + (f", {meta['chunk_retries']} chunk call(s) retried" if meta.get("chunk_retries") else ""))
+                  + (f", {meta['chunk_retries']} chunk call(s) retried" if meta.get("chunk_retries") else "")
+                  + (f", voice samples: {', '.join(meta['speaker_references'])}" if meta.get("speaker_references")
+                     else ", no voice sample"))
         if "new_glossary_entries" in meta:
             entries = meta["new_glossary_entries"]
             task_id = meta.get("glossary_completion_task")

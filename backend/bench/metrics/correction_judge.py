@@ -48,6 +48,7 @@ from pydantic import BaseModel, Field
 from bench import steps
 from bench.dataset import _format_seconds, format_transcript, parse_transcript
 from bench.metrics import MetricResult
+from bench.metrics.audience import has_audience_tags
 from bench.metrics.hebrew import HE_TOKEN, LABELS, SEVERITIES, analyze, check_glossary_option, doubts
 from bench.metrics.text import aligned_units, check_align_option, segment_text
 
@@ -185,6 +186,10 @@ def judge_inputs(item, options: Optional[dict] = None) -> str:
     """The judgment depends on the gold: corrected.md changes (e.g. fixed in the review app) -> new
     judgment; and on initial.md when it is shown to the judge (asr_context)."""
     text = _gold(item)
+    if has_audience_tags(text):
+        # the audience tags are no longer compared (text.strip_audience_tags): the judgments made
+        # while they were are made again
+        text += "\n\0audience tags stripped"
     asr = _asr(item, options or {})
     if asr is not None:
         text += "\n\0asr\n" + asr

@@ -246,6 +246,10 @@ def _load_meta(item: LessonItem) -> None:
     if audio_end is not None and (isinstance(audio_end, bool) or not isinstance(audio_end, (int, float))
                                   or audio_end <= 0):
         item.error(f"audio_end must be a positive number of seconds, got {audio_end!r}", name)
+    speaker = data.get("speaker")  # name(s) of the app DB speakers: voice samples of the transcription
+    if speaker is not None and not isinstance(speaker, str) and (
+            not isinstance(speaker, list) or not all(isinstance(n, str) and n.strip() for n in speaker)):
+        item.error(f"speaker must be a speaker name or a list of names (app DB), got {speaker!r}", name)
 
 
 def _resolve_audio(item: LessonItem, audio_files: list[str], required: bool) -> None:

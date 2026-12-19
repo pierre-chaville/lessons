@@ -40,6 +40,7 @@ IMPLEMENTED = (
     "hebrew_identification", "hebrew_script_rate", "vocalized_rate", "wer_french", "wer_rendered",
     "correction_judge",  # judge: impact of the red / purple discrepancies on the meaning
     "chunk_integrity",  # multimodal transcription: chunks skipped, cut, rewritten, loops
+    "audience_detection", "audience_judge",  # multimodal transcription: <audience> tags (who speaks)
 )
 
 

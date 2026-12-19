@@ -20,7 +20,7 @@ from bench.metrics import get_metric_module
 # not allowed.
 TASK_METRICS = {
     "transcription": ("hebrew_identification", "hebrew_script_rate", "vocalized_rate", "wer_french", "wer_rendered",
-                      "correction_judge", "chunk_integrity"),
+                      "correction_judge", "chunk_integrity", "audience_detection", "audience_judge"),
 }
 
 # Default options of a metric for a task, merged under the options of the campaign (which win).
@@ -36,6 +36,8 @@ TASK_METRIC_DEFAULTS = {
         "wer_french": _TIME,
         "wer_rendered": _TIME,
         "correction_judge": {**_TIME, "task": "transcription"},
+        "audience_detection": _TIME,
+        "audience_judge": _TIME,
     },
 }
 

@@ -79,7 +79,8 @@ Transcript format (`initial.md`, `corrected.md`): one line per segment, `- [star
 ```yaml
 lesson: Midrash 44-22
 lesson_id: RtFRdTY
-speaker: X
+speaker: X                 # name(s) of the app speakers (Organization > Speakers): voice samples
+                           # of the transcription; a name or a list, the first is the main speaker
 course: Midrash
 duration: "01:12:30"
 audio_quality: good        # good | medium | poor
@@ -183,6 +184,10 @@ prints the entries added for each lesson.
   folder holds the whole lesson for an extract, set `audio_end` first. The plan prints the span of
   each lesson, and the estimate includes the audio tokens (`audio_tokens_per_second` and
   `audio_price` of `configs/pricing.yaml`). Only `openai` and `openrouter` providers accept audio.
+  The speaker voice samples are sent with every chunk as in the bench and the app (step param
+  `speakers`, default: the lesson's `speaker` of `meta.yaml`, else the app default speaker; see
+  [Transcription](#transcription-multimodal)); the estimate counts them, and the run prints the
+  samples sent.
   The drafted chunks are long segments: reviewing them against the audio is the point (the review
   app's ▶ plays each one), and a gold made this way favours the model that drafted it.
 
@@ -221,7 +226,7 @@ The steps evaluated are part of the app workflow:
 
 | Step | Dataset | Input (`gold` mode) | References | Metrics |
 |---|---|---|---|---|
-| `transcription` | extracts, full | `audio.<ext>` | `corrected.md` (baseline row: `initial.md`) | hebrew_identification (transliteration = half error), hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge), chunk_integrity |
+| `transcription` | extracts, full | `audio.<ext>` | `corrected.md` (baseline row: `initial.md`) | hebrew_identification (transliteration = half error), hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge), chunk_integrity, audience_detection, audience_judge (judge) |
 | `correction` | extracts | `initial.md` | `corrected.md` | Hebrew script: hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge); transliterated Hebrew: wer, wer_norm, wer_fold, hebrew_term_accuracy, cer; both: edit_precision_recall, overcorrection_rate |
 | `edition` | extracts | `corrected.md` | `edited_ideas.yaml`, `edited.md` | idea_coverage, faithfulness, length_ratio, hebrew_quotes_preserved, hebrew_expression_format, judge_rubric, judge_pairwise |
 | `summary` | full | `edited.md` | `summary_keypoints.yaml`, `summary.md` | keypoint_coverage, faithfulness, length_words, judge_pairwise |
@@ -297,6 +302,16 @@ read side by side: ASR + LLM correction vs multimodal transcription.
 - Step params: `min_chunk_s`, `target_chunk_s`, `max_chunk_s` (defaults of the app: 20 / 60 /
   80), `max_concurrency` (default 10), `glossary` (default `true`), `extract_glossary` (default
   `false`, cache-neutral, as `correction`). `max_tokens` defaults to 8000 per chunk, as the app.
+- Speaker voice samples (step param `speakers`), as the app: the samples of the app DB speakers
+  (Organization > Speakers) go with every chunk, the first as the main speaker (the Rav), for the
+  `<audience>` tags. Default `default`: the lesson's speaker(s) (`speaker:` of its `meta.yaml`,
+  a name or a list of names), else the app default speaker (the first in display order), as a lesson without
+  speakers in the app. A list of names: those speakers for every lesson (in the app display
+  order); `none`: no sample. A speaker without sample is not sent. The samples sent (names and
+  content hash) enter the input key of the cache, so a new or changed sample makes new
+  generations; `none` (or no sample at all) keeps the key of the generations made before the
+  samples existed. The estimate counts the samples' audio once per chunk; `meta.speaker_references`
+  lists the names sent. `--check` reports unknown names.
   A failed chunk call (timeout, provider error) is retried alone, as in the app (5 attempts per
   chunk, its backoff): only a chunk failing every attempt fails the generation, which the bench
   then retries whole (`max_retries`, `gold.py --retries`). A truncated chunk is not retried; a
@@ -312,7 +327,7 @@ read side by side: ASR + LLM correction vs multimodal transcription.
 - Hebrew must be written in Hebrew script (native mode, the only mode evaluated; prompts
   `prompts/transcription/*_he_*`). Metrics: the Hebrew-script metrics of `correction`
   (hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered,
-  correction_judge) plus chunk_integrity; not the transliterated ones (wer, wer_norm, wer_fold,
+  correction_judge) plus chunk_integrity, audience_detection and audience_judge; not the transliterated ones (wer, wer_norm, wer_fold,
   hebrew_term_accuracy, cer), nor `edit_precision_recall` / `overcorrection_rate` (they measure
   edits of a text input): `--check` rejects any other metric (`score.TASK_METRICS`).
 - Default metric options of the task (`score.TASK_METRIC_DEFAULTS`, under the options written in
@@ -343,6 +358,34 @@ read side by side: ASR + LLM correction vs multimodal transcription.
   the gold). Value = share of the units without failure (units under `min_words` = 5 words on both
   sides not counted); details: `failing`, a count per cause, `lost_words` / `extra_words` over the
   whole text, and `failing_units` (time range, word counts, ratios, causes, the loop).
+- **Audience** (`<audience>...</audience>`, the voices other than the Rav, in the output and in
+  `corrected.md`; a gold segment tagged `[audience]` counts as wrapped whole): every other metric
+  and correction_judge drop the tags and score the words as the others (`text.strip_audience_tags`,
+  also in the tokens of `metrics/hebrew.py`, so the review app colors ignore them too). Who speaks
+  is scored apart (`metrics/audience.py`): per unit (`align: time`), the words of the gold and the
+  output are aligned as chunk_integrity, and each aligned pair (kept or replaced one by one) is
+  compared; words lost or added are transcription errors, not audience mistakes. Tags not
+  balanced are read as the app display does: an opening tag never closed runs to the end of the
+  chunk, a closing tag never opened starts at the previous tag.
+  - **audience_detection**: value = F1 of the audience words (2 tp / (2 tp + fp + fn), None when
+    neither text has any, 0 when only the output has some); `precision`, `recall`;
+    `missed_interventions` (gold runs of audience words with less than half of their aligned
+    words marked audience in the output), `false_interventions` (the reverse: the Rav marked as
+    audience); `mistakes` lists every run of words given to the wrong speaker, `missed` / `false`,
+    `boundary` when next to words both give to the audience (the intervention is found, not its
+    limits).
+  - **audience_judge** (judge): those mistakes (runs of at least `min_words` aligned words, default
+    1), grouped by audio chunk with the gold and the output tags kept and `context_segments`
+    (default 2) gold segments before and after, one call per lesson × model (`batch_size`, default
+    60). For each, `severity` 0 none (backchannel, a word at a limit) / 1 minor (author obvious
+    from the context) / 2 significant (exchange confusing, still recoverable) / 3 critical (an
+    audience statement, typically a wrong answer the Rav corrects, presented as his teaching, or
+    his teaching given to the audience), `who_is_right` (`gold` / `model` / `both_acceptable` /
+    `unsure`) and an explanation. Value = sum of the severities of the model errors (gold right or
+    unsure) per 1,000 gold words; `critical`, `significant` (numbers of mistakes), `gold_suspects`
+    (tags to fix in corrected.md), every verdict in the details.
+  - correction_judge judgments made on a gold with audience tags before the tags were dropped are
+    made again (the tags enter its signature).
 - correction_judge: the discrepancies are grouped by audio chunk (block `### Audio chunk [25s -
   1m 20s]` with the gold segments of the chunk, the output of the chunk, `context_segments` gold
   segments before and after); the prompt says the text was transcribed by a multimodal model from

@@ -36,7 +36,8 @@ from rapidfuzz.distance import Levenshtein
 
 from bench.dataset import parse_transcript
 from bench.metrics.text import (_APOSTROPHES, _HYPHENS, _SCHOLARLY, _SPEAKER_TAG_RE, DOUBT_CLOSE, DOUBT_OPEN,
-                                ErrorCounts, aligned_units, check_align_option, fold, tokenize)
+                                ErrorCounts, aligned_units, check_align_option, fold, strip_audience_tags,
+                                tokenize)
 
 HE_TOKEN = "⟨HE⟩"
 
@@ -151,8 +152,9 @@ class Doubt:
 
 
 def doubts(text: str) -> tuple[str, list[Doubt]]:
-    """(clean text, doubt spans): the text in NFC with the doubt tags removed (their value kept)."""
-    text = unicodedata.normalize("NFC", text or "")
+    """(clean text, doubt spans): the text in NFC with the doubt tags removed (their value kept) and
+    the audience tags removed (their words kept)."""
+    text = strip_audience_tags(unicodedata.normalize("NFC", text or ""))
     clean: list[str] = []
     length = 0
     spans: list[Doubt] = []
@@ -173,7 +175,7 @@ def doubts(text: str) -> tuple[str, list[Doubt]]:
 
 
 def clean_text(text: str) -> str:
-    """Text whose positions the tokens refer to: NFC, doubt tags removed."""
+    """Text whose positions the tokens refer to: NFC, doubt and audience tags removed."""
     return doubts(text)[0]
 
 
@@ -191,7 +193,7 @@ def _french_tokens(text: str, base: int) -> Iterator[Token]:
 
 
 def tokens(text: str) -> list[Token]:
-    """Words of a segment text, doubt tags and speaker tag removed. A word mixing scripts is split:
+    """Words of a segment text, doubt tags, audience tags and speaker tag removed. A word mixing scripts is split:
     `d'הַשֵּׁם` -> `d`, `הַשֵּׁם`. Punctuation is dropped, as in text.tokenize. Positions refer to
     clean_text(text)."""
     clean = clean_text(text)

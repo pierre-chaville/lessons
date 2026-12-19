@@ -36,7 +36,8 @@ from bench.judge import (JudgeModel, JudgeSummary, calls_needed, is_judge_metric
                          rescore_judged, run_judge)
 from bench.metrics import get_metric_module
 from bench.score import TASK_METRICS, metric_specs, reference_text, score_jobs
-from bench.steps import AUDIO_PROVIDERS, CACHE_NEUTRAL_PARAMS, PROVIDERS
+from bench.steps import (AUDIO_PROVIDERS, CACHE_NEUTRAL_PARAMS, PROVIDERS, SPEAKERS_DEFAULT, _app_speakers,
+                         check_speakers_param, meta_speakers, reference_audio_seconds, speakers_input_key)
 
 INPUT_SOURCES = ("raw", "gold", "pipeline")
 PRICING_PATH = BENCH_DIR / "configs" / "pricing.yaml"
@@ -256,6 +257,26 @@ def previous_step(config: dict, name: str) -> Optional[str]:
     return names[index - 1] if index > 0 else None
 
 
+def _speaker_issues(speakers: Any, items: list[LessonItem]) -> list[str]:
+    """Speaker names of the step param `speakers` or of the lessons' meta.yaml unknown to the app DB."""
+    if speakers == "none":
+        return []
+    try:
+        known = {speaker[0] for speaker in _app_speakers()}
+    except Exception as exc:  # no app DB: the generation will fail on it, not the check
+        return [f"cannot read the speakers of the app DB ({type(exc).__name__}: {exc})"]
+    issues = []
+    if isinstance(speakers, list):
+        issues += [f"speaker {n!r} not in the app DB (known: {sorted(known)})" for n in speakers if n.strip() not in known]
+        return issues
+    if not known:
+        issues.append("no speaker in the app DB: no voice sample will be sent")
+    for item in items:
+        issues += [f"{item.id}: meta.yaml speaker {n!r} not in the app DB" for n in meta_speakers(item)
+                   if n.strip() not in known]
+    return issues
+
+
 def validate_config(config: dict, items: list[LessonItem], selected: Optional[list[str]] = None) -> list[Issue]:
     """Config errors that would make a run fail or be wrong. `selected`: only check these steps."""
     issues: list[Issue] = []
@@ -367,6 +388,14 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
                     error(f"{prefix}: model {alias!r}: provider {provider!r} does not accept audio input "
                           f"(use {', '.join(sorted(AUDIO_PROVIDERS))})")
             needs_ffmpeg = True
+            speakers = (step.get("params") or {}).get("speakers", SPEAKERS_DEFAULT) \
+                if isinstance(step.get("params") or {}, dict) else SPEAKERS_DEFAULT
+            problem = check_speakers_param(speakers)
+            if problem:
+                error(f"{prefix}: params: {problem}")
+            else:
+                for issue in _speaker_issues(speakers, items):
+                    warn(f"{prefix}: params: {issue}")
 
         repeats = setting(config, step, "repeats")
         if not isinstance(repeats, int) or repeats < 1:
@@ -577,6 +606,9 @@ class Planner:
             return True
         if job.task in AUDIO_TASKS:  # input = audio file: identity in input_key, no text input
             job.input_key = audio_input_key(job.item)
+            speakers = speakers_input_key(job.item, job.params)  # voice samples sent with the chunks
+            if speakers is not None:
+                job.input_key += "|" + speakers
             job.input_text = ""
             return True
         if job.input_source == "raw":
@@ -604,8 +636,10 @@ class Planner:
         module = sys.modules[job.func.__module__]
         estimator = getattr(module, f"estimate_{job.func.__name__}", None)
         if job.task in AUDIO_TASKS:
-            # Audio tokens: seconds of audio used x the model rate of pricing.yaml.
-            job.est_audio_tokens = math.ceil(float(job.item.audio_end or 0) * job.audio_tokens_per_second)
+            # Audio tokens: seconds of audio used (and of the voice samples sent with every chunk) x
+            # the model rate of pricing.yaml.
+            seconds = float(job.item.audio_end or 0) + reference_audio_seconds(job.item, job.params)
+            job.est_audio_tokens = math.ceil(seconds * job.audio_tokens_per_second)
             if estimator is not None:
                 job.est_tokens_in, job.est_tokens_out = estimator(text, job.prompt, job.params, item=job.item)
             return

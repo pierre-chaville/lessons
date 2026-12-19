@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import math
 from typing import Any, Optional
 
@@ -261,7 +262,9 @@ class RecordingLLM:
 # --------------------------------------------------------------------------- #
 
 _TRANSCRIPTION_PARAMS = {"min_chunk_s", "target_chunk_s", "max_chunk_s", "max_concurrency", "glossary",
-                         "extract_glossary"}
+                         "extract_glossary", "speakers"}
+SPEAKERS_DEFAULT = "default"  # step param `speakers`: the lesson's speaker(s) (meta.yaml), else the app default
+SPEAKERS_NONE = "none"
 # Providers that accept audio input, as the app (services.multimodal_transcribe._resolve_model_preset).
 AUDIO_PROVIDERS = {"openai", "openrouter"}
 # Output estimate without gold: French speech, ~2.5 words/s, ~1.4 tokens/word.
@@ -278,6 +281,88 @@ def _chunk_lengths(params: dict) -> tuple[float, float, float]:
         raise StepError(f"chunk lengths must satisfy 0 < min_chunk_s <= target_chunk_s <= max_chunk_s, "
                         f"got {lengths[0]:g} / {lengths[1]:g} / {lengths[2]:g}", retryable=False)
     return lengths
+
+
+def check_speakers_param(value: Any) -> Optional[str]:
+    """Problem of the step param `speakers` (`default`, `none` or a list of speaker names), else None."""
+    if value in (SPEAKERS_DEFAULT, SPEAKERS_NONE):
+        return None
+    if isinstance(value, list) and value and all(isinstance(n, str) and n.strip() for n in value):
+        return None
+    return f"'speakers' must be {SPEAKERS_DEFAULT!r}, {SPEAKERS_NONE!r} or a list of speaker names, got {value!r}"
+
+
+@functools.lru_cache(maxsize=1)
+def _app_speakers() -> tuple:
+    """(name, voice sample, format, duration in seconds) of the speakers of the app DB in display
+    order (the first is the default speaker), read once per process."""
+    from sqlmodel import Session, select
+
+    from database import engine
+    from models.speaker import Speaker
+
+    with Session(engine) as session:
+        return tuple((s.name, s.voice_sample, s.voice_sample_format, s.voice_sample_duration or 0.0)
+                     for s in session.exec(select(Speaker).order_by(Speaker.sort_order, Speaker.id)).all())
+
+
+def meta_speakers(item: Any) -> list[str]:
+    """`speaker` of the lesson meta.yaml: one name or a list of names (dataset checks the type)."""
+    value = (item.meta or {}).get("speaker")
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return [n for n in value if isinstance(n, str)] if isinstance(value, list) else []
+
+
+def lesson_speakers(item: Any, params: dict) -> list[str]:
+    """Names of the speakers whose voice samples go with every chunk, as the app does for a lesson
+    (services.lesson_speakers.get_lesson_speakers): step param `speakers` (a list of names, or
+    `none`), else the `speaker` of the lesson meta.yaml (a name or a list of names), else the app
+    default speaker (the first in display order). Given names are put in the display order of the app (the first is the main
+    speaker); an unknown name is an error."""
+    value = params.get("speakers", SPEAKERS_DEFAULT)
+    problem = check_speakers_param(value)
+    if problem:
+        raise StepError(problem, retryable=False)
+    if value == SPEAKERS_NONE:
+        return []
+    names = value if isinstance(value, list) else meta_speakers(item)
+    known = [speaker[0] for speaker in _app_speakers()]
+    if not names:
+        return known[:1]
+    unknown = [n for n in names if n.strip() not in known]
+    if unknown:
+        raise StepError(f"unknown speakers {unknown} (app DB speakers: {known})", retryable=False)
+    wanted = {n.strip() for n in names}
+    return [n for n in known if n in wanted]
+
+
+def speaker_references(item: Any, params: dict) -> list:
+    """The SpeakerReference of lesson_speakers that have a voice sample (as the app: a speaker
+    without sample is not sent)."""
+    from services.multimodal_transcribe import CHUNK_AUDIO_FORMAT, SpeakerReference
+
+    names = set(lesson_speakers(item, params))
+    return [SpeakerReference(name=name, data=data, format=fmt or CHUNK_AUDIO_FORMAT)
+            for name, data, fmt, _ in _app_speakers() if name in names and data]
+
+
+def speakers_input_key(item: Any, params: dict) -> Optional[str]:
+    """Identity of the voice samples sent (added to the audio input key of the cache): a new or
+    changed sample makes a new generation. None when no sample is sent (key unchanged)."""
+    references = speaker_references(item, params)
+    if not references:
+        return None
+    parts = [f"{r.name}:{r.format}:{hashlib.sha256(r.data).hexdigest()}" for r in references]
+    return "speakers:" + hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def reference_audio_seconds(item: Any, params: dict) -> float:
+    """Seconds of voice samples sent for a lesson: every sample goes with every chunk."""
+    names = set(lesson_speakers(item, params))
+    per_chunk = sum(duration for name, data, _, duration in _app_speakers() if name in names and data)
+    _, target, _ = _chunk_lengths(params)
+    return per_chunk * max(1, math.ceil(float(item.audio_end or 0) / target))
 
 
 def estimate_transcription(text: str, prompt: str, params: dict, *, item: Any) -> tuple[int, int]:
@@ -310,6 +395,9 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
     - glossary (default True): apply the legacy glossary rules of the app DB, as the app does.
     - extract_glossary (default False): add the new Hebrew words and expressions of the output to
       the app DB glossary, as the app does with add_glossary_terms (see `_extract_glossary`).
+    - speakers (default `default`): the voice samples of the app DB speakers sent with every chunk,
+      as the app (see `lesson_speakers`): the lesson's speaker(s) (meta.yaml `speaker`), else the
+      app default speaker; a list of names for every lesson; `none` for no sample.
     max_tokens defaults to the app's CHUNK_MAX_TOKENS (per chunk). Only `openai` and `openrouter`.
 
     A failed chunk call (timeout, provider error) is retried alone, as in the app (MAX_RETRIES
@@ -334,6 +422,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
     except AudioError as exc:
         raise StepError(str(exc), retryable=False) from exc
 
+    references = speaker_references(item, params)
     llm = RecordingLLM(_build_llm(provider, model, params, default_max_tokens=CHUNK_MAX_TOKENS), timeout)
     with tempfile.TemporaryDirectory(prefix="bench_transcription_") as work_dir:
         try:
@@ -342,6 +431,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
                     audio.path, llm, prompt, work_dir=Path(work_dir), min_seconds=min_s, target_seconds=target_s,
                     max_seconds=max_s, max_concurrency=int(params.get("max_concurrency", 10)),
                     max_retries=MAX_RETRIES,  # per chunk, as the app: a failed chunk is retried alone
+                    speaker_references=references,
                 ),
                 llm,
             )
@@ -382,6 +472,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
             "chunk_retry_errors": retried[:5],
             **result.report(),
             "segments": len(segments),
+            "speaker_references": [r.name for r in references],
             "audio_file": item.audio_path.name,
             "audio_cut": audio.cut,
             "audio_end": audio.audio_end,

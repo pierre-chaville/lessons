@@ -435,3 +435,78 @@ def test_execute_adds_failed_attempts_to_the_reported_cost(tmp_path: Path, use_p
     outcome = run.execute(job_with(tmp_path, use_pricing, adapter))
     assert outcome.attempts == 2 and outcome.error is None
     assert outcome.cost_usd == pytest.approx(0.01 + (100 * 0.5 + 900 * 1.0) / 1e6)
+
+
+# ── speaker voice samples ─────────────────────────────────────────────────────
+
+RAV = ("Rav", b"rav-sample", "mp3", 2.5)
+ELEVE = ("Élève", b"eleve-sample", "mp3", 3.0)
+SANS = ("Sans échantillon", None, None, 0.0)
+
+
+def test_default_speaker_is_the_first_of_the_app(tmp_path: Path, no_app_speakers) -> None:
+    no_app_speakers.value = (RAV, ELEVE)
+    item = plain_item(tmp_path)
+    assert steps.lesson_speakers(item, {}) == ["Rav"]
+    assert steps.lesson_speakers(item, {"speakers": "none"}) == []
+    assert steps.lesson_speakers(item, {"speakers": ["Élève", "Rav"]}) == ["Rav", "Élève"]  # display order
+    item.meta = {"speaker": "Élève"}
+    assert steps.lesson_speakers(item, {}) == ["Élève"]  # the lesson's speaker
+    item.meta = {"speaker": ["Élève", "Rav"]}
+    assert steps.lesson_speakers(item, {}) == ["Rav", "Élève"]
+    assert steps.lesson_speakers(item, {"speakers": ["Rav"]}) == ["Rav"]  # the step param wins
+    with pytest.raises(steps.StepError, match="unknown speakers"):
+        steps.lesson_speakers(item, {"speakers": ["Personne"]})
+    with pytest.raises(steps.StepError, match="'speakers' must be"):
+        steps.lesson_speakers(item, {"speakers": "all"})
+
+
+def test_speakers_without_sample_are_not_sent(tmp_path: Path, no_app_speakers) -> None:
+    no_app_speakers.value = (SANS, RAV)
+    item = plain_item(tmp_path)
+    assert steps.speaker_references(item, {}) == []  # the default speaker has no sample
+    assert steps.speakers_input_key(item, {}) is None
+    assert [r.name for r in steps.speaker_references(item, {"speakers": ["Rav", "Sans échantillon"]})] == ["Rav"]
+
+
+def test_voice_samples_enter_the_cache_key_and_the_estimate(tmp_path: Path, use_pricing, no_app_speakers) -> None:
+    config = campaign(tmp_path)
+    item = plain_item(tmp_path)
+
+    def job():
+        jobs, _ = run.Planner(config, [item], None).plan(["transcription"], None, None)
+        return jobs[0]
+
+    without = job()
+    no_app_speakers.value = (RAV,)
+    with_rav = job()
+    assert with_rav.input_key.startswith(without.input_key + "|speakers:")
+    assert with_rav.cache_key != without.cache_key
+    # 600 s of lesson + the 2.5 s sample with each of the 10 chunks of 60 s, x 25 audio tokens/s
+    assert with_rav.est_audio_tokens == (600 + 25) * 25
+    no_app_speakers.value = (("Rav", b"another sample", "mp3", 2.5),)
+    assert job().cache_key != with_rav.cache_key
+    config["steps"]["transcription"].setdefault("params", {})["speakers"] = "none"
+    assert job().input_key == without.input_key
+
+
+@needs_ffmpeg
+def test_voice_samples_are_sent_with_every_chunk(tmp_path: Path, fake_llm, no_app_speakers) -> None:
+    import base64
+
+    no_app_speakers.value = (RAV,)
+    llm = fake_llm()
+    result = transcribe(audio_item(tmp_path))
+    assert result["meta"]["speaker_references"] == ["Rav"]
+    for messages in llm.messages:
+        blocks = messages[0].content
+        assert "Référence vocale (locuteur principal) : Rav" in blocks[0]["text"]
+        assert base64.b64decode(blocks[1]["input_audio"]["data"]) == b"rav-sample"
+
+
+def test_meta_speakers_are_checked(tmp_path: Path, use_pricing, no_app_speakers) -> None:
+    no_app_speakers.value = (RAV,)
+    item = plain_item(tmp_path)
+    item.meta = {"speaker": "Inconnu"}
+    issues = run.validate_config(campaign(tmp_path), [item])
+    assert any("meta.yaml speaker 'Inconnu' not in the app DB" in i.message for i in issues)

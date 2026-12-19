@@ -18,6 +18,9 @@ _SPEAKER_TAG_RE = re.compile(r"^\[[^\]]*\]\s*")
 DOUBT_OPEN = r'<d\b(?:[^>"]|"[^"]*")*>'
 DOUBT_CLOSE = r"</d\s*>"
 _DOUBT_TAG_RE = re.compile(f"{DOUBT_OPEN}|{DOUBT_CLOSE}")
+# Audience tags of a multimodal transcription: `<audience>words of a voice other than the Rav</audience>`.
+AUDIENCE_TAG_RE = re.compile(r"<(/?)audience\s*>", re.IGNORECASE)
+AUDIENCE_SPEAKER = "audience"  # speaker tag `[audience]` of a whole segment (ASR diarization)
 
 
 def strip_speaker_tag(text: str) -> str:
@@ -30,19 +33,50 @@ def strip_doubt_tags(text: str) -> str:
     return _DOUBT_TAG_RE.sub("", text)
 
 
-def segment_text(text: str) -> str:
-    """Text of a segment as compared by the correction metrics: doubt tags and speaker tag removed."""
-    return strip_speaker_tag(strip_doubt_tags(text))
+def _tag_space(match: re.Match) -> str:
+    """A tag between two letters separates two words (`fin<audience>Oui`): a space, else nothing."""
+    text, start, end = match.string, match.start(), match.end()
+    glued = 0 < start and end < len(text) and text[start - 1].isalnum() and text[end].isalnum()
+    return " " if glued else ""
 
 
-def segment_texts(text: str) -> tuple[list[str], Optional[list[Segment]]]:
+def strip_audience_tags(text: str) -> str:
+    """`Donc <audience>Oui, je crois.</audience> C'est ça` -> `Donc Oui, je crois. C'est ça`: the words
+    of the audience are kept and scored as the others, the tags are not (metrics/audience.py
+    scores who speaks)."""
+    return AUDIENCE_TAG_RE.sub(_tag_space, text)
+
+
+def audience_speaker_to_tags(text: str) -> str:
+    """`[audience] Merci.` (a whole segment of another voice) -> `<audience>Merci.</audience>`; other
+    speaker tags removed."""
+    speaker = _SPEAKER_TAG_RE.match(text)
+    if speaker is None:
+        return text
+    rest = text[speaker.end():]
+    if speaker.group().strip()[1:-1].strip().lower() == AUDIENCE_SPEAKER and rest.strip():
+        return f"<audience>{rest}</audience>"
+    return rest
+
+
+def segment_text(text: str, keep_audience: bool = False) -> str:
+    """Text of a segment as compared by the correction metrics: doubt tags, audience tags and
+    speaker tag removed. keep_audience: the audience tags are kept, a speaker tag `[audience]`
+    becomes audience tags around the segment."""
+    if keep_audience:
+        return audience_speaker_to_tags(strip_doubt_tags(text))
+    return strip_speaker_tag(strip_audience_tags(strip_doubt_tags(text)))
+
+
+def segment_texts(text: str, keep_audience: bool = False) -> tuple[list[str], Optional[list[Segment]]]:
     """Texts to compare: the segment texts of a `- [start - end] text` transcript (speaker tags
-    such as `[audience]` and doubt tags removed), else the whole text (doubt tags removed).
-    Returns (texts, segments or None)."""
+    such as `[audience]`, audience tags and doubt tags removed), else the whole text (doubt and
+    audience tags removed). keep_audience: see segment_text. Returns (texts, segments or None)."""
     segments, _ = parse_transcript(text)
     if not segments:
-        return [strip_doubt_tags(text)], None
-    return [segment_text(s.text) for s in segments], segments
+        whole = strip_doubt_tags(text)
+        return [whole if keep_audience else strip_audience_tags(whole)], None
+    return [segment_text(s.text, keep_audience) for s in segments], segments
 
 
 def tokenize(text: str, strict: bool = False, lowercase: bool = True) -> list[str]:
@@ -137,9 +171,9 @@ def same_segments(*segment_lists: Optional[list[Segment]]) -> bool:
     return all([(s.start, s.end) for s in other] == first for other in segment_lists[1:])
 
 
-def units(*documents: str, by_segment: bool = True) -> tuple[list[Unit], bool]:
+def units(*documents: str, by_segment: bool = True, keep_audience: bool = False) -> tuple[list[Unit], bool]:
     """Split documents into aligned units. Returns (units, segment_aligned)."""
-    parsed = [segment_texts(d) for d in documents]
+    parsed = [segment_texts(d, keep_audience) for d in documents]
     if by_segment and same_segments(*(segments for _, segments in parsed)):
         segments = parsed[0][1]
         return [
@@ -160,15 +194,15 @@ def _midpoint(segment: Segment) -> float:
     return (segment.start + segment.end) / 2
 
 
-def time_units(reference: str, output: str) -> Optional[list[Unit]]:
+def time_units(reference: str, output: str, keep_audience: bool = False) -> Optional[list[Unit]]:
     """Units of an output whose segments are not those of the reference (a multimodal transcription:
     one segment per audio chunk): one unit per output segment, holding the reference segments whose
     middle falls in it; reference segments outside every output segment (a chunk without speech, a
     failed chunk) are grouped, consecutive ones together, in units with an empty output. Units in
     time order; texts = (reference, output); start / end of the output segment, or of the reference
     segments for an empty output. None when either text is not a transcript."""
-    gold_texts, gold_segments = segment_texts(reference)
-    out_texts, out_segments = segment_texts(output)
+    gold_texts, gold_segments = segment_texts(reference, keep_audience)
+    out_texts, out_segments = segment_texts(output, keep_audience)
     if gold_segments is None or out_segments is None:
         return None
     order = sorted(range(len(out_segments)), key=lambda i: (out_segments[i].start, out_segments[i].end))
@@ -210,18 +244,20 @@ def time_units(reference: str, output: str) -> Optional[list[Unit]]:
             for k, (_, start, end, gold_text, out_text, indices) in enumerate(spans)]
 
 
-def aligned_units(reference: str, output: str, align: str = "segment") -> tuple[list[Unit], Optional[str]]:
+def aligned_units(reference: str, output: str, align: str = "segment",
+                  keep_audience: bool = False) -> tuple[list[Unit], Optional[str]]:
     """Units of an output compared with its reference: by segment when the output keeps the
     segments of the reference, else by time when `align` is "time" and both are transcripts, else
-    the whole text. Returns (units, alignment): "segment", "time" or None (whole text)."""
-    segment_units, aligned = units(reference, output)
+    the whole text. Returns (units, alignment): "segment", "time" or None (whole text).
+    keep_audience: the audience tags are kept (segment_text)."""
+    segment_units, aligned = units(reference, output, keep_audience=keep_audience)
     if aligned:
         segments = segment_texts(reference)[1] or []
         for unit in segment_units:
             unit.end, unit.gold_indices = segments[unit.index].end, (unit.index,)
         return segment_units, "segment"
     if align == "time":
-        found = time_units(reference, output)
+        found = time_units(reference, output, keep_audience)
         if found is not None:
             return found, "time"
     return segment_units, None
