@@ -277,6 +277,38 @@ def _speaker_issues(speakers: Any, items: list[LessonItem]) -> list[str]:
     return issues
 
 
+def _global_score_issues(config: dict, selected: Optional[list[str]] = None) -> list[Issue]:
+    """`global_score` of the steps (step level: must be valid) and of the campaign (must apply to at
+    least one step, i.e. one step has all its columns)."""
+    from bench import global_score
+    from bench.review_app.metrics_table import columns as metric_columns
+
+    issues: list[Issue] = []
+    steps = {name: step for name, step in (config.get("steps") or {}).items() if isinstance(step, dict)}
+    campaign_problems: dict[str, list[str]] = {}
+    applies = []
+    for name, step in steps.items():
+        columns = metric_columns(step)
+        if "global_score" in step:
+            if selected and name not in selected:
+                continue
+            try:
+                global_score.parse(step["global_score"], columns)
+            except global_score.GlobalScoreError as exc:
+                issues += [Issue("error", f"step {name}: global_score: {p}") for p in exc.problems]
+        elif config.get("global_score") is not None:
+            try:
+                global_score.parse(config["global_score"], columns)
+                applies.append(name)
+            except global_score.GlobalScoreError as exc:
+                campaign_problems[name] = exc.problems
+    level = "warning" if applies else "error"  # applied nowhere: surely a mistake
+    for name, problems in campaign_problems.items():
+        if not selected or name in selected:
+            issues.append(Issue(level, f"global_score does not apply to step {name}: {'; '.join(problems)}"))
+    return issues
+
+
 def validate_config(config: dict, items: list[LessonItem], selected: Optional[list[str]] = None) -> list[Issue]:
     """Config errors that would make a run fail or be wrong. `selected`: only check these steps."""
     issues: list[Issue] = []
@@ -420,6 +452,8 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
             rubric = options.get("rubric")
             if rubric and not (BENCH_DIR / str(rubric)).is_file():
                 warn(f"{prefix}: metric {metric}: rubric file not found: {rubric}")
+
+    issues += _global_score_issues(config, selected)
 
     if needs_ffmpeg:
         try:

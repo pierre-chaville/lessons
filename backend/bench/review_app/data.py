@@ -25,6 +25,7 @@ from bench.metrics.correction_judge import segment_label
 from bench.metrics.hebrew import load_glossary
 from bench.metrics.text import strip_doubt_tags, strip_speaker_tag, time_units
 from bench.metrics import get_metric_module
+from bench import global_score
 from bench.review_app import segment_view
 from bench.review_app.correction_diff import Comparator
 from bench.review_app.metrics_table import aggregate, baseline_row
@@ -300,6 +301,7 @@ def step_summary(campaign: Campaign, step_name: str, db: Optional[BenchDB]) -> d
     step = campaign.step(step_name)
     jobs = campaign.step_jobs(step_name)
     columns = metric_columns(step)
+    score_def = global_score.for_step(campaign.config, step_name, columns)
     ids = [j.cached_id for j in jobs if j.cached_id is not None]
     scores = _scores(db, ids)
     generations = {gid: db.generation(gid) for gid in ids} if db else {}
@@ -322,6 +324,8 @@ def step_summary(campaign: Campaign, step_name: str, db: Optional[BenchDB]) -> d
             cells.append({"value": value, "spread": spread})
         ok = [generations[j.cached_id] for j in group if j.cached_id is not None]
         group_scores = {k: v for k, v in scores.items() if k[0] in {j.cached_id for j in group}}
+        if score_def:
+            cells.insert(0, {**score_def.compute([c["value"] for c in cells]), "spread": None})
         rows.append({
             "key": key, "model": group[0].model_alias, "prompt": group[0].prompt_name, "cells": cells,
             "calls_ok": len(ok), "calls": len(group), "lessons": len({j.item.id for j in group}),
@@ -331,9 +335,13 @@ def step_summary(campaign: Campaign, step_name: str, db: Optional[BenchDB]) -> d
             "judge_cost": _judge_cost(group_scores),
         })
     baseline = baseline_row(jobs, columns)
+    baseline_cells = [{"value": v, "spread": s} for v, s in baseline[1]] if baseline else []
+    if baseline and score_def:
+        baseline_cells.insert(0, {**score_def.compute([c["value"] for c in baseline_cells]), "spread": None})
     task = jobs[0].task if jobs else step.get("task", step_name)
     warnings = []
-    for index, (metric, _, column) in enumerate(columns):
+    shift = 1 if score_def else 0  # the global score is the first cell
+    for index, (metric, _, column) in enumerate(columns, start=shift):
         if metric == "idea_coverage" and column.label == "present_rate":
             rates = [r["cells"][index]["value"] for r in rows if r["cells"][index]["value"] is not None]
             if len(rates) >= 2 and min(rates) >= SATURATION_RATE:
@@ -345,10 +353,9 @@ def step_summary(campaign: Campaign, step_name: str, db: Optional[BenchDB]) -> d
     return {
         "name": step_name,
         "task": task,
-        "columns": _column_meta(step),
+        "columns": ([global_score.column_meta(score_def)] if score_def else []) + _column_meta(step),
         "rows": rows,
-        "baseline": {"label": baseline[0], "cells": [{"value": v, "spread": s} for v, s in baseline[1]]}
-        if baseline else None,
+        "baseline": {"label": baseline[0], "cells": baseline_cells} if baseline else None,
         "warnings": warnings,
         "failures": [
             {"label": j.label(), "error": (db.last_failure(j.cache_key)["error"]
@@ -396,6 +403,7 @@ def step_detail(stem: str, step_name: str) -> dict:
         summary = step_summary(campaign, step_name, db)
         jobs = campaign.step_jobs(step_name)
         columns = metric_columns(campaign.step(step_name))
+        score_def = global_score.for_step(campaign.config, step_name, columns)
         scores = _scores(db, [j.cached_id for j in jobs if j.cached_id is not None])
     finally:
         if db:
@@ -418,7 +426,11 @@ def step_detail(stem: str, step_name: str) -> dict:
                     if score is not None and (n := column.extract(*score)) is not None:
                         numbers.append(n)
                 cells.append(mean(numbers) if numbers else None)
-            values[key] = {"cells": cells, "ok": sum(j.cached_id is not None for j in group), "calls": len(group)}
+            score = None
+            if score_def:
+                score = score_def.compute(cells)
+                cells.insert(0, score.pop("value"))
+            values[key] = {"cells": cells, "global": score, "ok": sum(j.cached_id is not None for j in group), "calls": len(group)}
         lessons.append({"id": item.id, "kind": item.kind, "values": values})
     return {**summary, "campaign": campaign.name, "candidates": _candidates(jobs), "lessons": lessons}
 

@@ -469,7 +469,8 @@ A campaign is a YAML file in `configs/` defining:
 - the dataset (list of lesson folders) and its version;
 - the candidate models (short alias → model id + provider + parameters);
 - for each step: prompts, models, input source, repeats and metrics;
-- the judge (model + provider + parameters), the cost budget and the report options.
+- the judge (model + provider + parameters), the cost budget and the report options;
+- optionally a [global score](#global-score) ranking the candidates of a step.
 
 `provider` is one of the providers of the app: `openai`, `anthropic` or `openrouter`. The model id
 is sent as is to that provider: `gpt-5.4` with `openai`, `openai/gpt-5.4` with `openrouter`.
@@ -789,6 +790,45 @@ below ~80 % the rubric or the definitions must be clarified before trusting the 
 For every call: input/output tokens, cost (USD), latency, errors (timeouts, invalid output,
 truncation).
 
+### Global score
+
+A campaign can rank the candidates of a step with one number: `global_score`, at the top level
+(applies to every step that has all its columns) or under a step (wins over the top level). It is
+computed by the review app from the table values (nothing stored, so changing weights costs
+nothing) and shown as the first row of the step tables and the default metric of the lesson matrix.
+
+```yaml
+global_score:
+  version: 1                  # shown in the column title, bump it when the definition changes
+  components:
+    correction_judge_impact: {weight: 0.40, metric: correction_judge, scale: {best: 0, worst: 50}}
+    hebrew_identification:   {weight: 0.20}
+    wer_french:              {weight: 0.15}
+    lost_words:              {weight: 0.15}   # detail of chunk_integrity
+    audience_detection:      {weight: 0.10}
+  gates:
+    chunk_failing:      {metric: chunk_integrity.failing, max: 0}
+    hebrew_script_rate: {min: 0.98}
+```
+
+- A component or gate names a column of the step table: `metric` (its value), `metric.detail`, or
+  `detail` alone when a single metric of the step reports it; `metric:` names the column when the
+  key is only a label. Only the columns of the table (metric values and REPORT_DETAILS) can be used.
+- Each component is normalized to [0, 1], 1 = best, values beyond the scale clipped: `scale:
+  {best, worst}` (or `[best, worst]`), required for a column that is not a percentage (e.g.
+  correction_judge, in severity points per 1,000 words); a percentage defaults to its natural
+  range (a narrower scale, e.g. `{best: 0, worst: 0.3}` for wer_french, spreads the candidates more).
+- Score = weighted mean of the components; weights are relative (divided by their sum). A
+  component without value (audience_detection on a lesson without audience, a judge not run yet,
+  the judge on the ASR row) is left out and the others re-weighted: the score is flagged `*`.
+- Gates check the raw value of a column (`min` / `max`, in the stored unit: 0.98 for 98 %, a count
+  for `failing`). A candidate failing one keeps its score but is flagged `✗` (hover: which gate) and
+  is never highlighted as the best. The summary checks the means over lessons (so `failing ≤ 0`
+  fails as soon as one lesson has a failing chunk), the lesson matrix the values of the lesson.
+- `--check` validates the definition: unknown column, missing scale, bad weight or bounds are
+  errors; a top-level definition that does not apply to a step is a warning (an error if it
+  applies to none).
+
 ## Repeats
 
 LLM outputs vary between two identical calls, even at temperature 0. `repeats` (campaign default or
@@ -917,6 +957,11 @@ starts a FastAPI server and opens a Vue.js page:
 
 - **campaigns**: the campaign files of `configs/` (selector in the header), last run and cost;
 - **dashboard** of a campaign: lessons, models, generation and judge cost, runs, and per step a
+  scatter chart (one point per model × prompt, both axes selectable among the metric columns,
+  their details and the costs: USD / call with or without the judge, total, judge, s / call;
+  default: the [global score](#global-score), else the first metric, vs USD / call; the choice is
+  remembered per step; dashed line: the best trade-offs, candidates failing a gate left out) and
+  a
   table with one row per model × prompt: for each metric (and metric detail) the mean over lessons
   of the mean over repeats ± the spread between repeats, the best value per column in green, calls
   OK / planned, cost and latency per call, the calls without output, and a grey row scoring a

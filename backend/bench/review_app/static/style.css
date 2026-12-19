@@ -229,3 +229,34 @@ button.play.on { background: var(--accent); color: #fff; }
 .gold-seg { cursor: pointer; border-radius: 3px; }
 .gold-seg + .gold-seg::before { content: " · "; color: var(--muted); }
 .gold-seg:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Global score (first row of the step tables) */
+tr.global-row td { font-weight: 600; }
+td.gated { color: #9a3412; }
+.marks { font-size: .8em; margin-left: .15em; }
+
+/* Scatter chart of a step (dashboard) */
+:root { --series-1: #257de0; --chart-base: #8a8f98; --chart-warn: #c2410c; }
+@media (prefers-color-scheme: dark) { :root { --series-1: #338ced; --chart-base: #8b919c; --chart-warn: #f08a5d; } }
+.chart { margin-bottom: 1rem; }
+.chart-controls { margin-bottom: .4rem; }
+.chart-box { position: relative; max-width: 820px; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid line { stroke: var(--border); stroke-width: 1; }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.chart .ticks text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .axis-title { fill: var(--text); font-size: 12px; }
+.chart .axis-title .dir { fill: var(--muted); }
+.chart .frontier { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-dasharray: 5 4; opacity: .45; }
+.chart .pt { cursor: default; }
+.chart .pt .hit { fill: transparent; }
+.chart .pt .mark { fill: var(--series-1); stroke: var(--panel); stroke-width: 2; }
+.chart .pt.gated .mark { fill: var(--panel); stroke: var(--series-1); stroke-width: 2; }
+.chart .pt.base .mark { fill: var(--panel); stroke: var(--chart-base); stroke-width: 2; }
+.chart .pt.on .mark { r: 7; }
+.chart .pt .lbl { fill: var(--text); font-size: 11px; }
+.chart .pt.base .lbl { fill: var(--muted); }
+.chart-tip { position: absolute; transform: translate(-50%, calc(-100% - 14px)); background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; padding: .35rem .55rem; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.15); z-index: 5; }
+.chart-tip .warn-text { color: var(--chart-warn); }
+.chart-note { margin: .2rem 0 0; }

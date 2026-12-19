@@ -25,6 +25,16 @@ function fmt(value, column) {
   const digits = column ? column.digits : 3;
   return Number.isInteger(value) && digits <= 1 ? String(value) : value.toFixed(digits);
 }
+/** Markers of a global score cell: ✗ gate failed, * partial (components without value). */
+function globalMarks(cell) {
+  if (!cell) return { text: "", title: "" };
+  const failed = cell.gates_failed || [];
+  const missing = cell.missing || [];
+  const title = [failed.length ? `gate failed: ${failed.join(", ")}` : "", missing.length ? `without value (left out): ${missing.join(", ")}` : ""].filter(Boolean).join(" · ");
+  return { text: (failed.length ? " ✗" : "") + (missing.length ? " *" : ""), title };
+}
+/** Value used to pick the best: none for a candidate failing a gate. */
+const bestCandidate = (cell) => (cell && cell.gates_failed && cell.gates_failed.length ? null : cell?.value ?? null);
 const usd = (v) => (v === null || v === undefined ? "–" : `$${v.toFixed(v < 0.1 ? 4 : 2)}`);
 const arrow = (c) => (c.higher_is_better === true ? " ↑" : c.higher_is_better === false ? " ↓" : "");
 const title = (c) => (c.higher_is_better === true ? "higher is better" : c.higher_is_better === false ? "lower is better" : "no better direction");
@@ -101,7 +111,7 @@ const MetricInfo = {
   <div class="modal-backdrop" @mousedown.self="close" @keydown.esc="close">
     <div class="modal metric-info" role="dialog" aria-modal="true" tabindex="-1" ref="box">
       <header>
-        <span class="name">{{ column.detail ? column.metric + ' › ' + column.label : column.metric }}</span>
+        <span class="name">{{ column.detail ? column.metric + ' › ' + column.label : (column.title || column.metric) }}</span>
         <span v-if="column.judge" class="muted small"> · LLM judge</span>
       </header>
       <p v-if="column.summary">{{ column.summary }}</p>
@@ -113,7 +123,8 @@ const MetricInfo = {
       </dl>
       <h4>How it is measured</h4>
       <pre class="metric-doc">{{ column.doc || 'No description.' }}</pre>
-      <p class="small muted">Scores are averaged over the lessons (each lesson: mean over its repeats). From <code>bench/metrics/{{ column.metric }}.py</code>.</p>
+      <p v-if="column.global" class="small muted">Defined by <code>global_score</code> in the campaign file (see <code>bench/global_score.py</code>).</p>
+      <p v-else class="small muted">Scores are averaged over the lessons (each lesson: mean over its repeats). From <code>bench/metrics/{{ column.metric }}.py</code>.</p>
       <div style="text-align:right"><button @click="close">Close</button></div>
     </div>
   </div>`,
@@ -125,7 +136,7 @@ const SummaryTable = {
   props: ["step", "selectable", "selected"],
   emits: ["toggle"],
   setup(props) {
-    const best = computed(() => bestValues(props.step.columns, props.step.rows.map((r) => r.cells.map((c) => c.value))));
+    const best = computed(() => bestValues(props.step.columns, props.step.rows.map((r) => r.cells.map(bestCandidate))));
     const severalPrompts = computed(() => new Set(props.step.rows.map((r) => r.prompt)).size > 1);
     const costRows = [
       { label: "calls ok", value: (r) => `${r.calls_ok}/${r.calls}` },
@@ -136,7 +147,7 @@ const SummaryTable = {
       { label: "judge USD", value: (r) => (r.judge_cost ? usd(r.judge_cost) : "–") },
     ];
     const info = ref(null);  // column whose definition is shown
-    return { best, severalPrompts, costRows, fmt, usd, arrow, title, info, metricTooltip };
+    return { best, severalPrompts, costRows, fmt, usd, arrow, title, info, metricTooltip, globalMarks, bestCandidate };
   },
   template: `
   <div class="scroll"><table class="summary">
@@ -150,13 +161,13 @@ const SummaryTable = {
       <th v-if="step.baseline" class="baseline-col">{{ step.baseline.label }}</th>
     </tr></thead>
     <tbody>
-      <tr v-for="(c, i) in step.columns" :class="{ detail: c.detail, 'metric-start': !c.detail && i > 0 }">
+      <tr v-for="(c, i) in step.columns" :class="{ detail: c.detail, 'metric-start': !c.detail && i > 0, 'global-row': c.global }">
         <td class="l metric-name" :title="metricTooltip(c)" @click="info = c">
-          <template v-if="c.detail">› {{ c.label }}</template><b v-else>{{ c.metric }}</b>{{ c.percent ? ' %' : '' }}{{ arrow(c) }}</td>
-        <td v-for="row in step.rows" :key="row.key" :class="{ best: row.cells[i].value !== null && row.cells[i].value === best[i] }">
-          {{ fmt(row.cells[i].value, c) }}<span v-if="row.cells[i].spread !== null" class="spread">± {{ fmt(row.cells[i].spread, c) }}</span>
+          <template v-if="c.detail">› {{ c.label }}</template><b v-else>{{ c.title || c.metric }}</b>{{ c.percent ? ' %' : '' }}{{ arrow(c) }}</td>
+        <td v-for="row in step.rows" :key="row.key" :class="{ best: bestCandidate(row.cells[i]) !== null && row.cells[i].value === best[i], gated: c.global && globalMarks(row.cells[i]).text.includes('✗') }" :title="c.global ? globalMarks(row.cells[i]).title : null">
+          {{ fmt(row.cells[i].value, c) }}<span v-if="c.global" class="marks">{{ globalMarks(row.cells[i]).text }}</span><span v-if="row.cells[i].spread !== null" class="spread">± {{ fmt(row.cells[i].spread, c) }}</span>
         </td>
-        <td v-if="step.baseline" class="baseline-col">{{ fmt(step.baseline.cells[i].value, c) }}</td>
+        <td v-if="step.baseline" class="baseline-col" :title="c.global ? globalMarks(step.baseline.cells[i]).title : null">{{ fmt(step.baseline.cells[i].value, c) }}<span v-if="c.global" class="marks">{{ globalMarks(step.baseline.cells[i]).text }}</span></td>
       </tr>
       <tr v-for="(r, k) in costRows" class="cost" :class="{ 'metric-start': k === 0 }">
         <td class="l">{{ r.label }}</td>
@@ -171,6 +182,166 @@ const SummaryTable = {
     <summary>{{ step.failures.length }} call(s) without output</summary>
     <ul><li v-for="f in step.failures"><code>{{ f.label }}</code>: <span class="muted">{{ f.error }}</span></li></ul>
   </details>`,
+};
+
+// --------------------------------------------------------------------------- //
+// Scatter chart of a step: one point per candidate (model x prompt), two selectable axes
+// (metric columns, metric details, costs). Default: global score (or the first metric) vs USD / call.
+// --------------------------------------------------------------------------- //
+
+/** Cost / operational measures of a summary row (lower is better). */
+const COST_AXES = [
+  { key: "cost:per_call", label: "USD / call", value: (r) => r.cost_per_call, money: true },
+  { key: "cost:per_call_judge", label: "USD / call incl. judge", value: (r) => (r.calls_ok ? (r.cost + (r.judge_cost || 0)) / r.calls_ok : null), money: true },
+  { key: "cost:total", label: "total USD", value: (r) => r.cost, money: true },
+  { key: "cost:judge", label: "judge USD", value: (r) => r.judge_cost || null, money: true },
+  { key: "cost:latency", label: "s / call", value: (r) => r.latency, seconds: true },
+];
+
+/** About 5 round ticks covering [lo, hi]. */
+function niceTicks(lo, hi, count = 5) {
+  if (lo === hi) { const d = Math.abs(lo) * 0.1 || 1; lo -= d; hi += d; }
+  const raw = (hi - lo) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = [];  // from the round value below lo to the round value above hi: the data stays inside
+  const end = Math.ceil(hi / step - 1e-9) * step;
+  for (let t = Math.floor(lo / step + 1e-9) * step; t <= end + step * 1e-9; t += step) ticks.push(+t.toPrecision(12));
+  return ticks;
+}
+
+const ScatterChart = {
+  props: ["step", "campaign"],
+  setup(props) {
+    const storeKey = () => `bench-chart:${props.campaign}:${props.step.name}`;
+    const axes = computed(() => [
+      ...props.step.columns.map((c, i) => ({
+        key: `col:${c.metric}:${c.label}`, label: c.detail ? `${c.metric} › ${c.label}` : (c.title || c.metric),
+        column: c, higher: c.higher_is_better,
+        value: (r) => r.cells[i]?.value ?? null, baseline: () => props.step.baseline?.cells[i]?.value ?? null,
+      })),
+      ...COST_AXES.map((a) => ({ ...a, higher: false, baseline: () => null })),
+    ]);
+    const defaults = () => {
+      const first = props.step.columns.findIndex((c) => !c.detail);
+      return { x: "cost:per_call", y: first >= 0 ? axes.value[first].key : axes.value[0]?.key };
+    };
+    const stored = JSON.parse(localStorage.getItem(storeKey()) || "null");
+    const keys = new Set(axes.value.map((a) => a.key));
+    const sel = reactive(stored && keys.has(stored.x) && keys.has(stored.y) ? stored : defaults());
+    watch(sel, () => localStorage.setItem(storeKey(), JSON.stringify(sel)));
+    const reset = () => Object.assign(sel, defaults());
+    const xAxis = computed(() => axes.value.find((a) => a.key === sel.x));
+    const yAxis = computed(() => axes.value.find((a) => a.key === sel.y));
+
+    const W = 720, H = 380, M = { l: 64, r: 24, t: 16, b: 48 };
+    const severalPrompts = computed(() => new Set(props.step.rows.map((r) => r.prompt)).size > 1);
+    const globalIndex = computed(() => props.step.columns.findIndex((c) => c.global));
+
+    const points = computed(() => {
+      const list = props.step.rows.map((r) => {
+        const g = globalIndex.value >= 0 ? r.cells[globalIndex.value] : null;
+        return {
+          key: r.key, name: r.model + (severalPrompts.value ? ` / ${r.prompt}` : ""), x: xAxis.value.value(r), y: yAxis.value.value(r),
+          gated: !!(g && g.gates_failed && g.gates_failed.length), gates: g?.gates_failed || [], missing: g?.missing || [], baseline: false,
+        };
+      });
+      if (props.step.baseline) {
+        const b = props.step.baseline;
+        list.push({ key: "baseline", name: b.label, x: xAxis.value.baseline(), y: yAxis.value.baseline(), baseline: true, gated: false, gates: [], missing: [] });
+      }
+      return list.filter((p) => typeof p.x === "number" && typeof p.y === "number");
+    });
+    const hidden = computed(() => props.step.rows.length - points.value.filter((p) => !p.baseline).length);
+
+    const scale = (values, lo, hi, axis) => {
+      let min = Math.min(...values), max = Math.max(...values);
+      if (axis.money || axis.seconds) min = 0;  // costs read from zero
+      const pad = (max - min) * 0.08 || Math.abs(max) * 0.1 || 1;
+      let lo0 = min - (min === 0 ? 0 : pad), hi0 = max + pad;
+      if (axis.column?.percent) { lo0 = Math.max(0, lo0); hi0 = Math.min(1, hi0); }
+      const ticks = niceTicks(lo0, hi0);
+      const d0 = ticks[0], d1 = ticks[ticks.length - 1];
+      return { ticks, map: (v) => lo + ((v - d0) / (d1 - d0 || 1)) * (hi - lo) };
+    };
+    const geo = computed(() => {
+      if (!points.value.length) return null;
+      const sx = scale(points.value.map((p) => p.x), M.l, W - M.r, xAxis.value);
+      const sy = scale(points.value.map((p) => p.y), H - M.b, M.t, yAxis.value);
+      const placed = points.value.map((p) => ({ ...p, px: sx.map(p.x), py: sy.map(p.y) }));
+      // Labels: right of the point (left near the right edge), pushed down when they overlap.
+      const boxes = [];
+      for (const p of [...placed].sort((a, b) => a.py - b.py)) {
+        const label = p.name + (p.gated ? " ✗" : "");
+        const w = label.length * 6.6;
+        const left = p.px + 10 + w > W - M.r;
+        let ly = p.py + 4;
+        const x0 = left ? p.px - 10 - w : p.px + 10;
+        while (boxes.some((b) => x0 < b.x1 && x0 + w > b.x0 && Math.abs(ly - b.y) < 13)) ly += 13;
+        boxes.push({ x0, x1: x0 + w, y: ly });
+        Object.assign(p, { label, lx: left ? p.px - 10 : p.px + 10, ly, anchor: left ? "end" : "start" });
+      }
+      // Pareto frontier of the candidates passing the gates (both axes need a direction).
+      let frontier = [];
+      const hx = xAxis.value.higher, hy = yAxis.value.higher;
+      if (hx !== null && hx !== undefined && hy !== null && hy !== undefined) {
+        const better = (a, b, higher) => (higher ? a >= b : a <= b);
+        const pool = placed.filter((p) => !p.baseline && !p.gated);
+        frontier = pool.filter((p) => !pool.some((q) => q !== p && better(q.x, p.x, hx) && better(q.y, p.y, hy) && (q.x !== p.x || q.y !== p.y)))
+          .sort((a, b) => a.px - b.px);
+      }
+      return { sx, sy, placed, frontier: frontier.length >= 2 ? frontier.map((p) => `${p.px},${p.py}`).join(" ") : null };
+    });
+
+    const fmtAxis = (axis, v) => (axis.money ? usd(v) : axis.seconds ? `${v.toFixed(1)} s` : fmt(v, axis.column));
+    const tickText = (axis, v) => (axis.money ? `$${+v.toPrecision(3)}` : axis.seconds ? `${+v.toPrecision(3)} s`
+      : axis.column?.percent ? `${+(v * 100).toPrecision(3)} %` : String(+v.toPrecision(4)));
+    const direction = (axis, horizontal) => (axis.higher === true ? (horizontal ? "better →" : "↑ better") : axis.higher === false ? (horizontal ? "← better" : "↓ better") : "");
+
+    const hover = ref(null);
+    return { sel, axes, xAxis, yAxis, reset, W, H, M, geo, hidden, hover, fmtAxis, tickText, direction };
+  },
+  template: `
+  <div class="chart">
+    <div class="toolbar chart-controls">
+      <label>y <select v-model="sel.y"><option v-for="a in axes" :value="a.key">{{ a.label }}</option></select></label>
+      <label>x <select v-model="sel.x"><option v-for="a in axes" :value="a.key">{{ a.label }}</option></select></label>
+      <button class="small" @click="reset">default</button>
+      <span v-if="hidden" class="muted small">{{ hidden }} candidate(s) without value on these axes</span>
+    </div>
+    <div v-if="!geo" class="muted small">No candidate has a value on both axes.</div>
+    <div v-else class="chart-box">
+      <svg :viewBox="'0 0 ' + W + ' ' + H" role="img" :aria-label="yAxis.label + ' vs ' + xAxis.label + ', one point per model'">
+        <g class="grid">
+          <line v-for="t in geo.sy.ticks" :x1="M.l" :x2="W - M.r" :y1="geo.sy.map(t)" :y2="geo.sy.map(t)" />
+        </g>
+        <line class="axis" :x1="M.l" :x2="W - M.r" :y1="H - M.b" :y2="H - M.b" />
+        <g class="ticks">
+          <text v-for="t in geo.sx.ticks" :x="geo.sx.map(t)" :y="H - M.b + 16" text-anchor="middle">{{ tickText(xAxis, t) }}</text>
+          <text v-for="t in geo.sy.ticks" :x="M.l - 8" :y="geo.sy.map(t) + 4" text-anchor="end">{{ tickText(yAxis, t) }}</text>
+        </g>
+        <text class="axis-title" :x="(M.l + W - M.r) / 2" :y="H - 8" text-anchor="middle">{{ xAxis.label }} <tspan class="dir">{{ direction(xAxis, true) }}</tspan></text>
+        <text class="axis-title" :transform="'translate(14,' + (M.t + H - M.b) / 2 + ') rotate(-90)'" text-anchor="middle">{{ yAxis.label }} <tspan class="dir">{{ direction(yAxis, false) }}</tspan></text>
+        <polyline v-if="geo.frontier" class="frontier" :points="geo.frontier" />
+        <g v-for="p in geo.placed" :key="p.key" class="pt" :class="{ gated: p.gated, base: p.baseline, on: hover && hover.key === p.key }"
+           @mouseenter="hover = p" @mouseleave="hover = null">
+          <circle class="hit" :cx="p.px" :cy="p.py" r="13" />
+          <circle class="mark" :cx="p.px" :cy="p.py" r="5.5" />
+          <text class="lbl" :x="p.lx" :y="p.ly" :text-anchor="p.anchor">{{ p.label }}</text>
+        </g>
+      </svg>
+      <div v-if="hover" class="chart-tip" :style="{ left: (hover.px / W * 100) + '%', top: (hover.py / H * 100) + '%' }">
+        <b>{{ hover.name }}</b>
+        <div>{{ yAxis.label }}: {{ fmtAxis(yAxis, hover.y) }}</div>
+        <div>{{ xAxis.label }}: {{ fmtAxis(xAxis, hover.x) }}</div>
+        <div v-if="hover.gates.length" class="warn-text">✗ gate failed: {{ hover.gates.join(', ') }}</div>
+        <div v-if="hover.missing.length" class="muted">* without value: {{ hover.missing.join(', ') }}</div>
+      </div>
+    </div>
+    <p class="muted small chart-note">One point per model<template v-if="geo && geo.placed.some(p => p.baseline)">; grey: {{ step.baseline.label }}</template>.
+      <template v-if="geo && geo.frontier">Dashed line: best trade-offs (no other candidate is better on both axes; candidates failing a gate left out).</template>
+      Hollow ✗: fails a gate of the global score. Values: table below.</p>
+  </div>`,
 };
 
 const CampaignList = {
@@ -202,7 +373,7 @@ const CampaignList = {
 };
 
 const CampaignDashboard = {
-  components: { SummaryTable },
+  components: { SummaryTable, ScatterChart },
   setup() {
     const state = reactive({ data: null, error: null });
     const load = () => {
@@ -231,6 +402,7 @@ const CampaignDashboard = {
     <div v-for="step in state.data.steps" class="panel">
       <h2><a @click="go({ c: route.params.c, s: step.name })">{{ step.name }}</a> <span class="muted small">({{ step.task }})</span>
         <button style="float:right" @click="go({ c: route.params.c, s: step.name })">Details by lesson →</button></h2>
+      <ScatterChart v-if="step.rows.length" :step="step" :campaign="route.params.c" :key="route.params.c + step.name" />
       <SummaryTable :step="step" />
     </div>
     <div class="panel">
@@ -263,7 +435,7 @@ const StepView = {
         const keys = d.candidates.map((c) => c.key);
         const stored = (storedSelection(route.params.c, route.params.s) || []).filter((k) => keys.includes(k));
         state.selected = stored.length ? stored : keys;
-        state.metric = Math.max(0, d.columns.findIndex((c) => !c.detail));
+        state.metric = Math.max(0, d.columns.findIndex((c) => !c.detail));  // the global score when defined
         state.data = d;
       }).catch((e) => (state.error = e.message));
     };
@@ -274,13 +446,19 @@ const StepView = {
     };
     const shown = computed(() => (state.data ? state.data.candidates.filter((c) => state.selected.includes(c.key)) : []));
     const column = computed(() => state.data?.columns[state.metric]);
+    const lessonValue = (lesson, key) => {
+      const v = lesson.values[key];
+      if (!v) return null;
+      if (column.value?.global && v.global?.gates_failed?.length) return null;  // a gated candidate is never the best
+      return v.cells[state.metric];
+    };
     const lessonBest = (lesson) => {
-      const values = shown.value.map((c) => lesson.values[c.key]?.cells[state.metric]).filter((v) => v !== null && v !== undefined);
+      const values = shown.value.map((c) => lessonValue(lesson, c.key)).filter((v) => v !== null && v !== undefined);
       if (values.length < 2 || !column.value || column.value.higher_is_better === null) return null;
       return column.value.higher_is_better ? Math.max(...values) : Math.min(...values);
     };
     const open = (lesson) => go({ c: route.params.c, s: route.params.s, l: lesson }, { m: state.selected.join(",") });
-    return { state, toggle, shown, column, lessonBest, open, fmt, arrow, route, go };
+    return { state, toggle, shown, column, lessonBest, lessonValue, open, fmt, arrow, route, go, globalMarks };
   },
   template: `
   <div v-if="state.error" class="error">{{ state.error }}</div>
@@ -296,7 +474,7 @@ const StepView = {
       <div class="toolbar">
         <h2 style="margin:0">By lesson</h2>
         <label>metric <select v-model.number="state.metric">
-          <option v-for="(c, i) in state.data.columns" :value="i">{{ c.detail ? '  ' + c.metric + ' › ' : '' }}{{ c.label }}{{ arrow(c) }}</option>
+          <option v-for="(c, i) in state.data.columns" :value="i">{{ c.detail ? '  ' + c.metric + ' › ' : '' }}{{ c.title || c.label }}{{ arrow(c) }}</option>
         </select></label>
         <div class="chips"><span v-for="c in state.data.candidates" class="chip" :class="{ on: state.selected.includes(c.key) }" @click="toggle(c.key)">{{ c.model }}<span v-if="new Set(state.data.candidates.map(x => x.prompt)).size > 1"> / {{ c.prompt }}</span></span></div>
       </div>
@@ -305,10 +483,10 @@ const StepView = {
         <tbody>
           <tr v-for="lesson in state.data.lessons" class="clickable" @click="open(lesson.id)" title="Open gold vs outputs">
             <td class="l"><a>{{ lesson.id }}</a></td>
-            <td v-for="c in shown" :class="{ best: lesson.values[c.key]?.cells[state.metric] != null && lesson.values[c.key]?.cells[state.metric] === lessonBest(lesson) }">
+            <td v-for="c in shown" :class="{ best: lessonValue(lesson, c.key) != null && lessonValue(lesson, c.key) === lessonBest(lesson), gated: column.global && lesson.values[c.key]?.global?.gates_failed?.length }" :title="column.global ? globalMarks(lesson.values[c.key]?.global).title : null">
               <template v-if="!lesson.values[c.key]">–</template>
               <template v-else-if="!lesson.values[c.key].ok"><span class="error small">no output</span></template>
-              <template v-else>{{ fmt(lesson.values[c.key].cells[state.metric], column) }}</template>
+              <template v-else>{{ fmt(lesson.values[c.key].cells[state.metric], column) }}<span v-if="column.global" class="marks">{{ globalMarks(lesson.values[c.key].global).text }}</span></template>
             </td>
           </tr>
         </tbody>
