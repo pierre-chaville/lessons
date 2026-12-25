@@ -1,2 +1,6 @@
 -r requirements.txt
 coverage>=7.10,<8
+pytest>=7.4,<8
+pytest-cov>=4.3,<5
+pytest-asyncio>=0.21,<0.22
+pytest-mock>=3.11,<4
