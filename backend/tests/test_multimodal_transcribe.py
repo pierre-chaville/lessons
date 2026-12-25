@@ -349,7 +349,8 @@ def test_transcribe_audio_file_real_audio(tmp_path: Path) -> None:
     work_dir = tmp_path / "work"
     work_dir.mkdir()
 
-    result = asyncio.run(mt.transcribe_audio_file(source, _FakeLLM(silent_chunks=1), "p", work_dir=work_dir, max_concurrency=2))
+    # One call at a time: the fake LLM silences the first chunk it receives, which must be chunk 0.
+    result = asyncio.run(mt.transcribe_audio_file(source, _FakeLLM(silent_chunks=1), "p", work_dir=work_dir, max_concurrency=1))
 
     assert result.duration == pytest.approx(200, abs=0.2)
     assert (result.silences_detected, result.hard_cuts, result.chunks, result.chunks_without_speech) == (7, 0, 4, 1)
