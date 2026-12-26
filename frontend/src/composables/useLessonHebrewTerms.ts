@@ -15,11 +15,14 @@ export interface LessonHebrewSource {
   /** Corrected transcript segments: a new array on every change (reloads the terms). */
   transcript: unknown
   transcriptMode: HebrewMode
+  /** Current ideas: a new object on every load (reloads the terms). */
+  ideas: unknown
+  ideasMode: HebrewMode
 }
 
 /**
  * Glossary terms of a lesson and a renderer applying the user's Hebrew display
- * settings to its Hebrew-mode texts (edited text, summary and transcript).
+ * settings to its Hebrew-mode texts (edited text, summary, transcript and ideas).
  *
  * @example
  * const { renderHebrew, termsById } = useLessonHebrewTerms(() => ({ ... }))
@@ -34,8 +37,8 @@ export function useLessonHebrewTerms(source: () => LessonHebrewSource) {
   let requestId = 0
 
   const needsTerms = computed(() => {
-    const { editedMode, summaryMode, transcriptMode } = source()
-    return editedMode !== 'translit' || summaryMode !== 'translit' || transcriptMode !== 'translit'
+    const { editedMode, summaryMode, transcriptMode, ideasMode } = source()
+    return [editedMode, summaryMode, transcriptMode, ideasMode].some((mode) => mode !== 'translit')
   })
 
   const loadTerms = async (hashid: string) => {
@@ -52,8 +55,8 @@ export function useLessonHebrewTerms(source: () => LessonHebrewSource) {
   // Reload when the lesson or its Hebrew texts change (new terms may appear).
   watch(
     () => {
-      const { hashid, editedMarkdown, summary, editedMode, summaryMode, transcript, transcriptMode } = source()
-      return [hashid, editedMarkdown, summary, editedMode, summaryMode, transcript, transcriptMode, needsTerms.value] as const
+      const { hashid, editedMarkdown, summary, editedMode, summaryMode, transcript, transcriptMode, ideas, ideasMode } = source()
+      return [hashid, editedMarkdown, summary, editedMode, summaryMode, transcript, transcriptMode, ideas, ideasMode, needsTerms.value] as const
     },
     ([hashid]) => {
       if (needsTerms.value) {

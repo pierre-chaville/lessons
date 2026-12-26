@@ -12,12 +12,16 @@ import {
   TrashIcon,
   ClockIcon,
   LanguageIcon,
+  LightBulbIcon,
+  RectangleGroupIcon,
 } from '@heroicons/vue/24/outline'
 import { configApi } from '@/api/config'
 import { modelPresetsApi } from '@/api/modelPresets'
 import { usePermissions } from '@/composables/usePermissions'
 import { DEFAULT_HEBREW_MODE, HEBREW_MODES, TRANSCRIBE_MODES } from '@/api/types'
-import type { AppConfig, HebrewMode, ModelPreset, TranscribePrompt } from '@/api/types'
+import type { AppConfig, HebrewMode, ModelPreset, TranscribePrompt, SynthesisStepKey } from '@/api/types'
+import IdeasSettings from '@/components/preferences/IdeasSettings.vue'
+import SynthesisSettings from '@/components/preferences/SynthesisSettings.vue'
 import MilkdownEditor from '@/components/MilkdownEditor.vue'
 import PreferenceVersionHistoryPanel from '@/components/PreferenceVersionHistoryPanel.vue'
 import { marked } from 'marked'
@@ -68,6 +72,12 @@ const config = ref<AppConfig>({
   summary: {
     prompts: [{ name: 'Default', text: '', model_preset_id: null, max_tokens: 1200, hebrew_mode: DEFAULT_HEBREW_MODE }],
   },
+  ideas: { idea_types: [], prompts: [] },
+  synthesis: {
+    target_words: 15000,
+    grouping: { prompt: '', model_preset_id: null, max_tokens: 32000 },
+    plan: { prompt: '', model_preset_id: null, max_tokens: 16000 },
+  },
   brief: { model_preset_id: null, max_tokens: 1000, prompt: '' },
   glossary: { model_preset_id: null, max_tokens: 8000, prompt: '' },
   transcribe: {
@@ -103,9 +113,9 @@ const isHydratingConfig = ref(false)
 const hasPendingAutoSave = ref(false)
 const importInputRef = ref<HTMLInputElement | null>(null)
 const modelPresets = ref<ModelPreset[]>([])
-type PromptGroupKey = 'correction' | 'edition' | 'extraction' | 'sources' | 'summary' | 'transcribe'
+type PromptGroupKey = 'correction' | 'edition' | 'extraction' | 'sources' | 'summary' | 'ideas' | 'transcribe'
 type SinglePromptKey = 'brief' | 'glossary' | 'rag'
-type PromptEditorTarget = { kind: SinglePromptKey } | { kind: 'group'; group: PromptGroupKey; index: number }
+type PromptEditorTarget = { kind: SinglePromptKey } | { kind: 'synthesis'; step: SynthesisStepKey } | { kind: 'group'; group: PromptGroupKey; index: number }
 
 const isPromptEditorOpen = ref(false)
 const promptEditorTitle = ref('')
@@ -150,6 +160,17 @@ const normalizeHebrewMode = (value: unknown): HebrewMode =>
   HEBREW_MODES.includes(value as HebrewMode) ? (value as HebrewMode) : DEFAULT_HEBREW_MODE
 
 const normalizeConfigShape = () => {
+  // Missing in older YAML exports; the server fills empty lists with its defaults.
+  if (!Array.isArray(config.value.ideas?.prompts) || !Array.isArray(config.value.ideas?.idea_types)) {
+    config.value.ideas = { idea_types: [], prompts: [] }
+  }
+  if (!config.value.synthesis?.grouping || !config.value.synthesis?.plan) {
+    config.value.synthesis = {
+      target_words: 15000,
+      grouping: { prompt: '', model_preset_id: null, max_tokens: 32000 },
+      plan: { prompt: '', model_preset_id: null, max_tokens: 16000 },
+    }
+  }
   if (!config.value.transcribe) config.value.transcribe = { language: 'fr', prompts: [] }
   if (!config.value.transcribe.language) config.value.transcribe.language = 'fr'
   const transcribePrompts = Array.isArray(config.value.transcribe.prompts) ? config.value.transcribe.prompts : []
@@ -689,6 +710,14 @@ const openBriefPromptEditor = () => {
   isPromptEditorOpen.value = true
 }
 
+const openSynthesisPromptEditor = (step: SynthesisStepKey) => {
+  promptEditorDraft.value = config.value.synthesis[step].prompt || ''
+  promptEditorMode.value = 'visual'
+  promptEditorTarget.value = { kind: 'synthesis', step }
+  promptEditorTitle.value = `${t('preferences.editPromptWysiwyg')} - ${t(`preferences.synthesisSteps.${step}`)}`
+  isPromptEditorOpen.value = true
+}
+
 const openGlossaryPromptEditor = () => {
   promptEditorDraft.value = config.value.glossary.prompt || ''
   promptEditorMode.value = 'visual'
@@ -720,6 +749,8 @@ const savePromptEditor = () => {
     config.value.glossary.prompt = promptEditorDraft.value
   } else if (target.kind === 'rag') {
     config.value.rag.llm_prompt = promptEditorDraft.value
+  } else if (target.kind === 'synthesis') {
+    config.value.synthesis[target.step].prompt = promptEditorDraft.value
   } else if (target.kind === 'group') {
     const prompt = getPromptList(target.group)[target.index]
     if (prompt) prompt.text = promptEditorDraft.value
@@ -908,6 +939,28 @@ watch(
               ]">
                 <DocumentTextIcon class="h-5 w-5" />
                 {{ t('preferences.summary') }}
+              </div>
+            </Tab>
+            <Tab v-slot="{ selected }" class="w-full rounded-md py-2.5 text-sm font-medium leading-5 transition-colors focus:outline-none">
+              <div :class="[
+                'flex items-center justify-center gap-2',
+                selected
+                  ? 'bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-400 shadow'
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-white/[0.12] dark:hover:bg-gray-600'
+              ]">
+                <LightBulbIcon class="h-5 w-5" />
+                {{ t('preferences.ideas') }}
+              </div>
+            </Tab>
+            <Tab v-slot="{ selected }" class="w-full rounded-md py-2.5 text-sm font-medium leading-5 transition-colors focus:outline-none">
+              <div :class="[
+                'flex items-center justify-center gap-2',
+                selected
+                  ? 'bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-400 shadow'
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-white/[0.12] dark:hover:bg-gray-600'
+              ]">
+                <RectangleGroupIcon class="h-5 w-5" />
+                {{ t('preferences.synthesis') }}
               </div>
             </Tab>
             <Tab v-slot="{ selected }" class="w-full rounded-md py-2.5 text-sm font-medium leading-5 transition-colors focus:outline-none">
@@ -2071,6 +2124,32 @@ watch(
                 </div>
 
               </div>
+            </TabPanel>
+
+            <!-- Ideas Tab -->
+            <TabPanel class="rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                {{ t('preferences.ideasSettings') }}
+              </h2>
+              <IdeasSettings
+                :config="config.ideas"
+                :model-presets="modelPresets"
+                @update="config.ideas = $event"
+                @edit-prompt="openPromptEditor('ideas', $event)"
+              />
+            </TabPanel>
+
+            <!-- Synthesis Tab -->
+            <TabPanel class="rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                {{ t('preferences.synthesisSettings') }}
+              </h2>
+              <SynthesisSettings
+                :config="config.synthesis"
+                :model-presets="modelPresets"
+                @update="config.synthesis = $event"
+                @edit-prompt="openSynthesisPromptEditor"
+              />
             </TabPanel>
 
             <!-- Brief Tab -->

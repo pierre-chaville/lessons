@@ -530,6 +530,9 @@ export type TaskType =
   | 'summary'
   | 'brief'
   | 'glossary'
+  | 'ideas'
+  | 'synthesis_group'
+  | 'synthesis_plan'
 
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed'
 
@@ -552,10 +555,56 @@ export interface TaskCreate {
   parameters?: Record<string, unknown> | null
 }
 
+// ── Lesson ideas ──────────────────────────────────────────────────────────────
+
+export interface LessonIdeaPart {
+  part_index: number
+  title: string
+}
+
+/** A paragraph of the edited text as it was when the ideas were extracted. */
+export interface LessonIdeaParagraph {
+  id: string
+  index: number
+  text: string
+  is_heading: boolean
+}
+
+export interface LessonIdea {
+  id: number
+  position: number
+  part_index: number
+  title: string
+  /** null: the LLM returned a type that is not configured */
+  idea_type: string | null
+  summary: string
+  paragraph_ids: string[]
+  verbatim: string
+  verbatim_found: boolean
+}
+
+export interface LessonIdeas {
+  id: number
+  created_at: string
+  /** The edited text has changed since the extraction. */
+  is_outdated: boolean
+  /** Mode of the generated texts; can differ from the edited text */
+  hebrew_mode: HebrewMode
+  /** Mode of the edited text the paragraphs were copied from */
+  paragraphs_hebrew_mode: HebrewMode
+  central_question: string | null
+  main_thread: string
+  parts: LessonIdeaPart[]
+  ideas: LessonIdea[]
+  paragraphs: LessonIdeaParagraph[]
+}
+
 // ── Booklets ──────────────────────────────────────────────────────────────────
 
 export type BookletStatus = 'draft' | 'ready' | 'archived'
 export type BookletItemType = 'lesson' | 'chapter'
+/** synthesis: the lessons are the sources of a multi-document synthesis */
+export type BookletType = 'collection' | 'synthesis'
 
 export type BookletTemplateField =
   | 'title'
@@ -576,6 +625,7 @@ export interface Booklet {
   subtitle: string | null
   description: string | null
   status: BookletStatus
+  booklet_type: BookletType
   cover_metadata: Record<string, unknown>
   template_data: BookletTemplateField[]
   template: string
@@ -634,6 +684,7 @@ export interface BookletListResponse {
 
 export interface BookletCreate {
   title: string
+  booklet_type?: BookletType
   subtitle?: string | null
   description?: string | null
   cover_metadata?: Record<string, unknown>
@@ -644,6 +695,7 @@ export interface BookletCreate {
 
 export interface BookletUpdate {
   title?: string
+  booklet_type?: BookletType
   subtitle?: string | null
   description?: string | null
   cover_metadata?: Record<string, unknown>
@@ -660,6 +712,7 @@ export type BookletTaskType =
   | 'sources'
   | 'summary'
   | 'brief'
+  | 'ideas'
 
 export interface BookletTaskLaunchItem {
   task_id: number
@@ -671,6 +724,8 @@ export interface BookletTasksLaunchRequest {
   task_types: string[]
   task_parameters_by_type?: Record<string, Record<string, unknown>>
   only_included_lessons?: boolean
+  /** Limit the launch to these lessons of the booklet */
+  lesson_ids?: number[]
 }
 
 export interface BookletTasksLaunchResponse {
@@ -686,6 +741,117 @@ export interface BookletItemsCsvImportResponse {
   lesson_count: number
   chapter_count: number
   errors: string[]
+}
+
+// ── Syntheses ─────────────────────────────────────────────────────────────────
+
+export interface SynthesisLessonStatus {
+  lesson_id: number
+  hashid: string
+  title: string
+  is_validated: boolean
+  has_edited_text: boolean
+  ideas_state: 'ready' | 'outdated' | 'missing' | 'in_progress'
+  ideas_count: number
+}
+
+export interface SynthesisVersionSummary {
+  id: number
+  version_number: number
+  is_current: boolean
+  title: string | null
+  angle: string | null
+  target_words: number
+  /** 0: the ideas are grouped, but the plan is not made yet */
+  chapters_count: number
+  sections_count: number
+  /** The lessons of the booklet, or their ideas, have changed since the grouping. */
+  is_outdated: boolean
+  created_at: string
+}
+
+export interface BookletSynthesisOverview {
+  lessons: SynthesisLessonStatus[]
+  default_target_words: number
+  /** Latest first */
+  versions: SynthesisVersionSummary[]
+  /** Latest grouping or plan task */
+  task: {
+    id: number
+    task_type: 'synthesis_group' | 'synthesis_plan'
+    status: TaskStatus
+    error: string | null
+    created_at: string
+  } | null
+}
+
+export interface SynthesisIdea {
+  id: number
+  lesson_id: number
+  title: string
+  idea_type: string | null
+  summary: string
+}
+
+/** A section is one group of ideas. */
+export interface SynthesisSection {
+  id: number
+  title: string
+  summary: string
+  idea_ids: number[]
+}
+
+export interface SynthesisChapter {
+  id: number
+  title: string
+  summary: string
+  sections: SynthesisSection[]
+}
+
+export interface SynthesisVersion {
+  id: number
+  version_number: number
+  is_current: boolean
+  revision: number
+  title: string | null
+  angle: string | null
+  target_words: number
+  chapters: SynthesisChapter[]
+  /** All the groups before the plan is made; then the ones that are not in the plan */
+  unplanned_sections: SynthesisSection[]
+  ideas: SynthesisIdea[]
+  unassigned_idea_ids: number[]
+  lessons: { id: number; hashid: string; title: string }[]
+  hebrew_terms: LessonHebrewTerm[]
+}
+
+/** The ranges are computed by the server when both bounds are null. */
+export interface SynthesisGroupRequest {
+  angle: string | null
+  target_words: number | null
+  min_groups: number | null
+  max_groups: number | null
+  use_flex: boolean
+}
+
+export interface SynthesisPlanRequest {
+  min_chapters: number | null
+  max_chapters: number | null
+  use_flex: boolean
+}
+
+export interface SynthesisSectionUpdate {
+  id: number
+  title: string
+  summary: string
+}
+
+/** The whole plan: every section of the version must appear exactly once. */
+export interface SynthesisPlanUpdate {
+  revision: number
+  title: string | null
+  chapters: { id: number | null; title: string; summary: string; sections: SynthesisSectionUpdate[] }[]
+  unplanned_sections: SynthesisSectionUpdate[]
 }
 
 // ── Search ────────────────────────────────────────────────────────────────────
@@ -812,6 +978,38 @@ export interface ExtractionConfig {
   prompts: ExtractionPromptConfig[]
 }
 
+export interface IdeaPromptConfig {
+  name: string
+  text: string
+  model_preset_id: number | null
+  max_tokens: number
+}
+
+export interface IdeaTypeConfig {
+  name: string
+  description: string
+  /** Length instruction given to the LLM, e.g. "2 à 4 phrases" */
+  summary_size: string
+}
+
+export interface IdeasConfig {
+  idea_types: IdeaTypeConfig[]
+  prompts: IdeaPromptConfig[]
+}
+
+export type SynthesisStepKey = 'grouping' | 'plan'
+
+export interface SynthesisStepConfig {
+  prompt: string
+  model_preset_id: number | null
+  max_tokens: number
+}
+
+export interface SynthesisConfig extends Record<SynthesisStepKey, SynthesisStepConfig> {
+  /** Default target length of a synthesis */
+  target_words: number
+}
+
 export interface SourcesPromptConfig {
   name: string
   text: string
@@ -894,6 +1092,8 @@ export interface AppConfig {
   sources: SourcesConfig
   source_types: Record<string, string>
   summary: SummaryConfig
+  ideas: IdeasConfig
+  synthesis: SynthesisConfig
   brief: BriefConfig
   glossary: GlossaryCompletionConfig
   transcribe: TranscribeConfig

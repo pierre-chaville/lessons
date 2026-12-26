@@ -12,6 +12,8 @@ from schemas.task import TaskCreate, TaskResponse
 from routers.glossary import WRITE_ROLES as GLOSSARY_WRITE_ROLES
 from services.audit import log_event
 from services.glossary_completion import GLOSSARY_TASK_TYPE
+from services.lesson_ideas import IDEAS_TASK_TYPE
+from services.synthesis import SYNTHESIS_TASK_TYPES
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
@@ -23,6 +25,7 @@ VALID_TASK_TYPES = {
     "sources",
     "summary",
     "brief",
+    IDEAS_TASK_TYPE,
 }
 
 
@@ -34,6 +37,9 @@ def create_task(
 ):
     """Create and launch a new background task. Editors must be assigned to the lesson."""
     role = _extract_role(claims)
+    if task.task_type in SYNTHESIS_TASK_TYPES:
+        # They need the checks of the booklet endpoints (role, booklet status, one step at a time).
+        raise HTTPException(status_code=400, detail="Synthesis tasks are launched from the booklet")
     if task.task_type == GLOSSARY_TASK_TYPE and role not in GLOSSARY_WRITE_ROLES:
         # Glossary completion updates the glossary: publisher/admin only.
         raise HTTPException(status_code=403, detail="Insufficient permissions")

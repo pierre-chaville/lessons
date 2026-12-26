@@ -8,6 +8,7 @@ from models.lesson_speaker import LessonSpeaker
 from models.lesson import Lesson
 from models.lesson_editor import LessonEditor
 from models.lesson_source import LessonSource
+from models.lesson_idea import LessonIdea, LessonIdeaExtraction
 from models.task import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, Task
 from models.model_preset import ModelPreset
 from models.glossary import GlossaryEntry, LegacyGlossaryEntry
@@ -22,9 +23,11 @@ from models.booklet import (
     BookletItemType,
     BookletGeneration,
     BookletStatus,
+    BookletType,
     GenerationFormat,
     GenerationStatus,
 )
+from models.synthesis import BookletSynthesis, SynthesisChapter, SynthesisSection
 
 __all__ = [
     "AppConfig",
@@ -35,6 +38,8 @@ __all__ = [
     "Lesson",
     "LessonEditor",
     "LessonSource",
+    "LessonIdea",
+    "LessonIdeaExtraction",
     "Task",
     "TASK_ORIGIN_LESSON",
     "TASK_ORIGIN_BOOKLET",
@@ -54,6 +59,10 @@ __all__ = [
     "BookletItemType",
     "BookletGeneration",
     "BookletStatus",
+    "BookletType",
+    "BookletSynthesis",
+    "SynthesisChapter",
+    "SynthesisSection",
     "GenerationFormat",
     "GenerationStatus",
 ]

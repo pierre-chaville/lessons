@@ -58,6 +58,123 @@ DEFAULT_EXTRACTION_PROMPT_MAX_TOKENS = 4000
 MIN_EXTRACTION_PROMPT_MAX_TOKENS = 256
 DEFAULT_SOURCES_PROMPT_MAX_TOKENS = 4000
 MIN_SOURCES_PROMPT_MAX_TOKENS = 256
+DEFAULT_SYNTHESIS_TARGET_WORDS = 15000
+MIN_SYNTHESIS_TARGET_WORDS = 500
+MIN_SYNTHESIS_MAX_TOKENS = 256
+DEFAULT_SYNTHESIS_GROUPING_PROMPT = """Vous êtes un expert en structuration thématique de cours de Torah. Vous regroupez en thèmes cohérents des idées provenant de plusieurs cours. Répondez en français, sans rien inventer.
+
+Vous recevez un catalogue d'idées. Chaque idée possède un identifiant numérique unique, idea_id.
+
+Contraintes:
+- Chaque groupe a un title, un summary et une liste idea_ids.
+- Utilisez uniquement les identifiants autorisés.
+- Chaque idée appartient à un groupe et un seul. N'oubliez aucune idée.
+- Le regroupement est thématique, cohérent et non redondant.
+- Mettez ensemble les idées proches, même si elles viennent de cours différents.
+- Les titres des groupes sont explicites.
+- Écrivez les termes hébreux comme dans les idées reçues.
+"""
+DEFAULT_SYNTHESIS_PLAN_PROMPT = """Vous êtes un expert en structuration pédagogique de contenus de Torah. Vous créez le plan en chapitres d'une synthèse à partir de groupes d'idées existants. Répondez en français.
+
+Vous recevez une liste de groupes: group_index, titre et résumé. Chaque groupe deviendra une section de la synthèse.
+
+Contraintes:
+- Donnez un titre général à la synthèse.
+- Chaque chapitre a un title, un summary et une liste group_indices, dans l'ordre de lecture.
+- Utilisez uniquement les group_index autorisés.
+- Chaque groupe apparaît dans un chapitre et un seul. N'oubliez aucun groupe.
+- Recherchez une progression claire d'un chapitre à l'autre, et évitez les redondances.
+- Écrivez les termes hébreux comme dans les groupes reçus.
+"""
+DEFAULT_IDEAS_PROMPT_MAX_TOKENS = 16000
+MIN_IDEAS_PROMPT_MAX_TOKENS = 256
+DEFAULT_IDEAS_PROMPT = """Vous êtes un expert en analyse de cours sur la Torah. Extrayez les différentes idées structurantes du cours en restant très fidèle à la transcription. N'inventez aucun détail. Répondez toujours en français.
+
+Tâches:
+1) Extraire les idées structurantes du cours au fur et à mesure de leur apparition dans le cours (entre 10 et 20 par cours).
+2) Fournir la structure globale du cours avec:
+   - question_centrale (optionnelle)
+   - fil_conducteur (4 à 6 phrases)
+   - parts (3 à 6 parties, dans l'ordre), chaque part avec part_index et title
+3) Pour chaque idée, fournir: title, idea_type, part_index, summary, paragraph_ids, representative_verbatim.
+4) idea_type doit être strictement choisi dans la liste des idea_types autorisés.
+5) Le summary de chaque idée doit respecter la consigne de longueur associée au idea_type choisi.
+6) paragraph_ids doit contenir uniquement des IDs présents dans le texte fourni. Il ne doit pas y avoir d'IDs inexistants.
+7) representative_verbatim doit être une citation courte et fidèle au texte.
+8) part_index d'une idée doit correspondre à un part_index existant dans parts.
+"""
+DEFAULT_IDEA_TYPES: list[Dict[str, str]] = [
+    {
+        "name": "recit",
+        "description": "Rappel ou paraphrase du texte, sans apport propre",
+        "summary_size": "1 à 2 phrases",
+    },
+    {
+        "name": "lecture_texte",
+        "description": "Explication d’un mot, d’un verset, d’un détail ou d’un silence du texte",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "question_problematisation",
+        "description": "Soulèvement d’une contradiction, d’un paradoxe ou d’une difficulté logique (Koshiya)",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "resolution_distinction",
+        "description": "Levée d'une contradiction par une distinction analytique (Hilouq) ou une redéfinition",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "definition_conceptuelle",
+        "description": "Définition précise d’un concept juridique, halakhique ou métaphysique",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "enseignement",
+        "description": "Thèse conceptuelle ou morale de l'auteur du cours, au-delà du texte",
+        "summary_size": "4 à 8 phrases",
+    },
+    {
+        "name": "source_rapportee",
+        "description": "L'auteur expose la position de ‘Hazal, d’un midrash ou d’un commentateur",
+        "summary_size": "4 à 8 phrases",
+    },
+    {
+        "name": "allégorie_sod",
+        "description": "Interprétation mystique, kabbalistique ou philosophique profonde (Sod/Remez)",
+        "summary_size": "4 à 8 phrases",
+    },
+    {
+        "name": "regard_psychologique",
+        "description": "Analyse des traits de caractère, des motivations ou de la psychologie des personnages",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "halakha",
+        "description": "Règle pratique, décision ou statut juridique applicable",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "actualisation",
+        "description": "Lien avec l’actualité, l’histoire récente ou la vie personnelle",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "discussion",
+        "description": "Question d’un participant, débat, objection ou désaccord",
+        "summary_size": "4 à 8 phrases",
+    },
+    {
+        "name": "analogie",
+        "description": "Mise en parallèle structurante entre deux textes, époques ou situations",
+        "summary_size": "2 à 4 phrases",
+    },
+    {
+        "name": "transition_metadiscours",
+        "description": "Parenthèse méthodologique, cadrage, boutade ou résumé d’étape",
+        "summary_size": "1 à 2 phrases",
+    },
+]
 DEFAULT_EDITED_MIN_ALIGNMENT_SCORE = 0.2
 DEFAULT_SUMMARY_MIN_ALIGNMENT_SCORE = 0.2
 DEFAULT_RAG_CHUNK_TARGET_CHARS = 1100
@@ -145,6 +262,30 @@ DEFAULT_CONFIG = {
                 "max_tokens": DEFAULT_SOURCES_PROMPT_MAX_TOKENS,
             }
         ],
+    },
+    "ideas": {
+        "idea_types": DEFAULT_IDEA_TYPES,
+        "prompts": [
+            {
+                "name": "Default",
+                "text": DEFAULT_IDEAS_PROMPT,
+                "model_preset_id": None,
+                "max_tokens": DEFAULT_IDEAS_PROMPT_MAX_TOKENS,
+            }
+        ],
+    },
+    "synthesis": {
+        "target_words": DEFAULT_SYNTHESIS_TARGET_WORDS,
+        "grouping": {
+            "prompt": DEFAULT_SYNTHESIS_GROUPING_PROMPT,
+            "model_preset_id": None,
+            "max_tokens": 32000,
+        },
+        "plan": {
+            "prompt": DEFAULT_SYNTHESIS_PLAN_PROMPT,
+            "model_preset_id": None,
+            "max_tokens": 16000,
+        },
     },
     "transcribe": {
         "language": "fr",
@@ -791,6 +932,94 @@ def select_transcribe_prompt(config: Dict[str, Any], prompt_type: str | None = N
     return prompts[0] if prompts else dict(DEFAULT_TRANSCRIBE_PROMPT)
 
 
+def _normalize_ideas_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize the idea types and the idea extraction prompts."""
+    if not config:
+        return {}
+
+    normalized = dict(config)
+    defaults = DEFAULT_CONFIG["ideas"]
+    ideas = normalized.get("ideas")
+    if not isinstance(ideas, dict):
+        normalized["ideas"] = copy.deepcopy(defaults)
+        return normalized
+
+    idea_types = []
+    seen_names: set[str] = set()
+    raw_types = ideas.get("idea_types")
+    for raw in raw_types if isinstance(raw_types, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        entry = {
+            key: str(raw.get(key) or "").strip() for key in ("name", "description", "summary_size")
+        }
+        if entry["name"] and entry["name"] not in seen_names:
+            seen_names.add(entry["name"])
+            idea_types.append(entry)
+
+    prompts = []
+    raw_prompts = ideas.get("prompts")
+    for raw in raw_prompts if isinstance(raw_prompts, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        prompt = dict(raw)
+        try:
+            max_tokens = int(prompt.get("max_tokens", DEFAULT_IDEAS_PROMPT_MAX_TOKENS))
+        except (TypeError, ValueError):
+            max_tokens = DEFAULT_IDEAS_PROMPT_MAX_TOKENS
+        prompt["max_tokens"] = max(MIN_IDEAS_PROMPT_MAX_TOKENS, max_tokens)
+        try:
+            prompt["model_preset_id"] = int(prompt["model_preset_id"])
+        except (KeyError, TypeError, ValueError):
+            prompt["model_preset_id"] = None
+        prompts.append(prompt)
+
+    normalized["ideas"] = {
+        **ideas,
+        "idea_types": idea_types or copy.deepcopy(defaults["idea_types"]),
+        "prompts": prompts or copy.deepcopy(defaults["prompts"]),
+    }
+    return normalized
+
+
+def _int_or_default(value: Any, default: int, minimum: int) -> int:
+    try:
+        return max(minimum, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def _normalize_synthesis_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize the target length and the steps (prompt, model) of the booklet synthesis."""
+    if not config:
+        return {}
+
+    defaults = DEFAULT_CONFIG["synthesis"]
+    raw = config.get("synthesis")
+    raw = raw if isinstance(raw, dict) else {}
+    synthesis: Dict[str, Any] = {
+        "target_words": _int_or_default(
+            raw.get("target_words"), defaults["target_words"], MIN_SYNTHESIS_TARGET_WORDS
+        )
+    }
+    for step in ("grouping", "plan"):
+        raw_step = raw.get(step)
+        raw_step = raw_step if isinstance(raw_step, dict) else {}
+        try:
+            preset_id = int(raw_step["model_preset_id"])
+        except (KeyError, TypeError, ValueError):
+            preset_id = None
+        prompt = str(raw_step.get("prompt") or "")
+        synthesis[step] = {
+            "prompt": prompt if prompt.strip() else defaults[step]["prompt"],
+            "model_preset_id": preset_id,
+            "max_tokens": _int_or_default(
+                raw_step.get("max_tokens"), defaults[step]["max_tokens"], MIN_SYNTHESIS_MAX_TOKENS
+            ),
+        }
+    return {**config, "synthesis": synthesis}
+
+
 def _normalize_rag_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """Normalize RAG search tuning settings."""
     if not config:
@@ -949,6 +1178,8 @@ def normalize_config(config: Dict[str, Any]) -> Dict[str, Any]:
     normalized = _normalize_transcribe_config(normalized)
     normalized = _normalize_alignment_config(normalized)
     normalized = _normalize_rag_config(normalized)
+    normalized = _normalize_ideas_config(normalized)
+    normalized = _normalize_synthesis_config(normalized)
     return _sanitize_config(normalized)
 
 
@@ -1008,6 +1239,8 @@ def load_config() -> Dict[str, Any]:
                 merged = _normalize_transcribe_config(merged)
                 merged = _normalize_alignment_config(merged)
                 merged = _normalize_rag_config(merged)
+                merged = _normalize_ideas_config(merged)
+                merged = _normalize_synthesis_config(merged)
                 merged = _sanitize_config(merged)
                 _save_db_config(session, merged)
                 return merged
@@ -1030,6 +1263,8 @@ def load_config() -> Dict[str, Any]:
             merged = _normalize_transcribe_config(merged)
             merged = _normalize_alignment_config(merged)
             merged = _normalize_rag_config(merged)
+            merged = _normalize_ideas_config(merged)
+            merged = _normalize_synthesis_config(merged)
             cleaned = _sanitize_config(merged)
             if cleaned != db_config or "api_key" in db_config:
                 _save_db_config(session, cleaned)
@@ -1054,6 +1289,8 @@ def save_config(config: Dict[str, Any]) -> bool:
             normalized = _normalize_transcribe_config(normalized)
             normalized = _normalize_alignment_config(normalized)
             normalized = _normalize_rag_config(normalized)
+            normalized = _normalize_ideas_config(normalized)
+            normalized = _normalize_synthesis_config(normalized)
             cleaned = _sanitize_config(normalized)
             _save_db_config(session, cleaned)
         return True

@@ -26,6 +26,7 @@ A banner appears while processing is running.
 Tabs are shown dynamically when related data exists:
 
 - Summary
+- Ideas
 - Edited version
 - Sources
 - Transcript
@@ -37,6 +38,15 @@ Tabs are shown dynamically when related data exists:
 - Export/import content (Markdown, Word, PDF depending on tab)
 - Browse version history and restore older revisions
 - Run remaining pipeline steps
+
+## Ideas tab
+
+The **Ideas** step of the task launcher extracts the ideas of the edited version: central question, main thread, then the ideas grouped by part, with their type, a summary and a quote.
+
+- Ideas cannot be edited by hand: run the extraction again to update them
+- **Source paragraphs** shows the paragraphs that support the idea
+- A quote that is not found in these paragraphs is flagged
+- A banner warns you when the edited version has changed since the extraction
 
 ## Hebrew terms
 

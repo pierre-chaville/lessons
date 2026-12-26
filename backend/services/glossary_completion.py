@@ -18,7 +18,7 @@ import crud
 from config import load_config
 from models import GlossaryEntry, ModelPreset
 from schemas.glossary import GlossaryCompletion, GlossaryCompletionBatch
-from services.llm_utils import get_llm_model
+from services.llm_utils import get_llm_model, invoke_structured
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +29,6 @@ CONTEXT_MAX_CHARS = 600
 MAX_RETRIES = 3
 INITIAL_RETRY_DELAY = 2  # seconds
 DEFAULT_MAX_TOKENS = 8000
-
-# Error fragments of models that refuse a forced tool call (e.g. reasoning
-# models); for those, structured output is retried with the JSON-schema method.
-_FORCED_TOOL_ERRORS = ("tool_choice", "function tools with reasoning_effort")
 
 
 class GlossaryCompletionConfigError(Exception):
@@ -86,22 +82,6 @@ def build_batch_prompt(prompt: str, entries: list[GlossaryEntry]) -> str:
     )
 
 
-def _refuses_forced_tools(error: Exception) -> bool:
-    text = str(error).lower()
-    return "400" in text and any(marker in text for marker in _FORCED_TOOL_ERRORS)
-
-
-async def _invoke_structured(llm, full_prompt: str) -> GlossaryCompletionBatch:
-    try:
-        return await llm.with_structured_output(GlossaryCompletionBatch).ainvoke(full_prompt)
-    except Exception as error:
-        if not _refuses_forced_tools(error):
-            raise
-        logger.info("Model refuses forced tool calls; retrying with json_schema output")
-        structured = llm.with_structured_output(GlossaryCompletionBatch, method="json_schema")
-        return await structured.ainvoke(full_prompt)
-
-
 async def complete_batch_with_retry(
     llm, prompt: str, entries: list[GlossaryEntry]
 ) -> list[GlossaryCompletion]:
@@ -109,9 +89,7 @@ async def complete_batch_with_retry(
     full_prompt = build_batch_prompt(prompt, entries)
     for attempt in range(MAX_RETRIES):
         try:
-            result = await _invoke_structured(llm, full_prompt)
-            if result is None:
-                raise ValueError("LLM returned no structured output")
+            result = await invoke_structured(llm, GlossaryCompletionBatch, full_prompt)
             return list(result.entries)
         except Exception as error:
             if attempt == MAX_RETRIES - 1:

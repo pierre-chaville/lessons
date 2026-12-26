@@ -58,6 +58,16 @@ def _import_worker_with_stubs(monkeypatch):
     fake_glossary_completion.complete_glossary_entries = lambda **_kwargs: {}
     monkeypatch.setitem(sys.modules, "services.glossary_completion", fake_glossary_completion)
 
+    fake_lesson_ideas = types.ModuleType("services.lesson_ideas")
+    fake_lesson_ideas.IDEAS_TASK_TYPE = "ideas"
+    fake_lesson_ideas.extract_lesson_ideas = lambda **_kwargs: {}
+    monkeypatch.setitem(sys.modules, "services.lesson_ideas", fake_lesson_ideas)
+
+    fake_synthesis = types.ModuleType("services.synthesis")
+    fake_synthesis.SYNTHESIS_TASK_TYPES = frozenset({"synthesis_group", "synthesis_plan"})
+    fake_synthesis.run_synthesis_task = lambda **_kwargs: {}
+    monkeypatch.setitem(sys.modules, "services.synthesis", fake_synthesis)
+
     fake_llm_utils = types.ModuleType("services.llm_utils")
     fake_llm_utils.get_token_usage_tracker = lambda: {}
     fake_llm_utils.reset_token_usage_tracker = lambda: None
@@ -406,3 +416,51 @@ def test_truncated_source_extraction_fails_task_with_reason(monkeypatch):
     status, kwargs = updates[-1]
     assert status == "failed"
     assert "max_tokens" in kwargs["error"]
+
+
+def test_process_task_dispatches_ideas(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    calls = {}
+    monkeypatch.setattr(worker, "set_lesson_process_status", lambda *_args: None)
+    monkeypatch.setattr(worker, "extract_lesson_ideas", lambda **kwargs: calls.update(kwargs) or {"ideas": 12})
+
+    task = SimpleNamespace(
+        id=4, task_type="ideas", parameters={"lesson_id": 7, "prompt_type": "Court", "use_flex": True}
+    )
+    worker.process_task(_FakeSession(), task)
+
+    assert calls["lesson_id"] == 7 and calls["prompt_type"] == "Court" and calls["use_flex"] is True
+    assert [status for status, _ in updates] == ["running", "completed"]
+    assert updates[-1][1]["result"]["ideas"] == 12
+
+
+def test_process_task_dispatches_synthesis_steps(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    calls = {}
+    monkeypatch.setattr(worker, "run_synthesis_task", lambda **kwargs: calls.update(kwargs) or {"groups": 9})
+
+    task = SimpleNamespace(
+        id=6, task_type="synthesis_group", parameters={"booklet_id": 3, "origin": "booklet"}, created_by_id="u"
+    )
+    worker.process_task(_FakeSession(), task)
+
+    assert (calls["task_type"], calls["parameters"]["booklet_id"], calls["created_by_id"]) == ("synthesis_group", 3, "u")
+    assert [status for status, _ in updates] == ["running", "completed"]
+    assert updates[-1][1]["result"]["groups"] == 9
+
+
+def test_ideas_failure_fails_task_with_reason(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    monkeypatch.setattr(worker, "set_lesson_process_status", lambda *_args: None)
+
+    def boom(**_kwargs):
+        raise RuntimeError("no edited text")
+
+    monkeypatch.setattr(worker, "extract_lesson_ideas", boom)
+    worker.process_task(_FakeSession(), SimpleNamespace(id=5, task_type="ideas", parameters={"lesson_id": 7}))
+
+    status, kwargs = updates[-1]
+    assert status == "failed" and "no edited text" in kwargs["error"]

@@ -43,16 +43,16 @@ class FakeLLM:
         self.prompts: list[str] = []
         self.schemas: list[type] = []
 
-    def with_structured_output(self, schema: type, method: str | None = None) -> "FakeLLM":
+    def with_structured_output(self, schema: type, include_raw: bool = False, method: str | None = None) -> "FakeLLM":
         self.schemas.append(schema)
         return self
 
-    async def ainvoke(self, prompt: str) -> GlossaryCompletionBatch:
+    async def ainvoke(self, prompt: str) -> dict:
         self.prompts.append(prompt)
         if self.fail:
             raise RuntimeError("provider down")
         payload = json.loads(prompt[prompt.index("["):])
-        return GlossaryCompletionBatch(
+        batch = GlossaryCompletionBatch(
             entries=[
                 GlossaryCompletion(
                     id=item["id"],
@@ -66,6 +66,7 @@ class FakeLLM:
                 for item in payload
             ]
         )
+        return {"raw": None, "parsed": batch, "parsing_error": None}
 
 
 def _patch(monkeypatch: pytest.MonkeyPatch, llm: FakeLLM, prompt: str = "Complete.") -> None:

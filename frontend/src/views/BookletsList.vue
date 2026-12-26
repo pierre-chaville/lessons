@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bookletsApi } from '@/api/booklets'
-import type { Booklet, BookletTemplateField } from '@/api/types'
+import type { Booklet, BookletTemplateField, BookletType } from '@/api/types'
 
 const emit = defineEmits<{
   (e: 'open-detail', bookletId: number): void
@@ -30,6 +30,7 @@ const items = ref<Booklet[]>([])
 const total = ref(0)
 const form = ref({
   title: '',
+  booklet_type: 'collection' as BookletType,
   subtitle: '',
   description: '',
   template_data: ['title', 'summary', 'brief'] as BookletTemplateField[],
@@ -50,6 +51,7 @@ const fetchBooklets = async () => {
 const openCreateModal = () => {
   form.value = {
     title: '',
+    booklet_type: 'collection',
     subtitle: '',
     description: '',
     template_data: ['title', 'summary', 'brief'],
@@ -68,6 +70,7 @@ const submitCreate = async () => {
     saving.value = true
     await bookletsApi.create({
       title: form.value.title.trim(),
+      booklet_type: form.value.booklet_type,
       subtitle: form.value.subtitle.trim() || null,
       description: form.value.description.trim() || null,
       template_data: [...form.value.template_data],
@@ -122,6 +125,12 @@ defineExpose({ openCreateModal })
             </p>
           </div>
           <div class="flex flex-col items-end gap-2">
+            <span
+              v-if="booklet.booklet_type === 'synthesis'"
+              class="inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-900/40 dark:text-purple-300"
+            >
+              {{ t('booklets.type.synthesis') }}
+            </span>
             <span :class="['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium', statusClass(booklet.status)]">
               {{ t(`booklets.status.${booklet.status}`) }}
             </span>
@@ -179,6 +188,20 @@ defineExpose({ openCreateModal })
             class="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             :placeholder="t('booklets.placeholders.description')"
           />
+        </div>
+        <div>
+          <label for="booklet-type" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            {{ t('booklets.type.label') }}
+          </label>
+          <select
+            id="booklet-type"
+            v-model="form.booklet_type"
+            class="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="collection">{{ t('booklets.type.collection') }}</option>
+            <option value="synthesis">{{ t('booklets.type.synthesis') }}</option>
+          </select>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('booklets.type.hint') }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

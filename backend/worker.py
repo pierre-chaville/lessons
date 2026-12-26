@@ -25,6 +25,8 @@ from services import (
 )
 from services import lessons as lesson_service
 from services.glossary_completion import GLOSSARY_TASK_TYPE, complete_glossary_entries
+from services.lesson_ideas import IDEAS_TASK_TYPE, extract_lesson_ideas
+from services.synthesis import SYNTHESIS_TASK_TYPES, run_synthesis_task
 from services.llm_utils import get_token_usage_tracker, reset_token_usage_tracker
 from services.rag_embeddings import rebuild_stale_rag_embeddings
 from memory_usage import format_memory_mb, get_rss_memory_mb
@@ -48,6 +50,7 @@ TASK_TYPE_TO_PROCESS_STATUS = {
     "sources": "sources_checking",
     "summary": "summary",
     "brief": "summary",
+    IDEAS_TASK_TYPE: "ideas",
 }
 TASK_TYPE_TO_WORKFLOW_STEP = {
     "transcription": "transcription",
@@ -66,6 +69,8 @@ LLM_TASK_TYPES = {
     "extraction",
     "sources",
     GLOSSARY_TASK_TYPE,
+    IDEAS_TASK_TYPE,
+    *SYNTHESIS_TASK_TYPES,
 }
 TASK_POLL_SLEEP_SECONDS = 5
 RAG_EMBEDDING_REFRESH_INTERVAL_SECONDS = 15 * 60
@@ -695,6 +700,65 @@ def process_sources_task(session: Session, task: Task):
         raise
 
 
+def process_ideas_task(session: Session, task: Task):
+    """Extract the ideas of a lesson; errors are reported by process_task."""
+    logger.info(f"Processing ideas task {task.id}")
+
+    params = task.parameters or {}
+    lesson_id = params.get("lesson_id")
+    prompt_type = params.get("prompt_type")
+    use_flex = bool(params.get("use_flex", False))
+    reset_token_usage_tracker()
+    if not lesson_id:
+        raise ValueError("lesson_id is required in task parameters")
+
+    report = extract_lesson_ideas(
+        session=session, lesson_id=lesson_id, prompt_type=prompt_type, use_flex=use_flex
+    )
+    update_task_status(
+        session,
+        task,
+        "completed",
+        result=_build_llm_result(
+            session,
+            {
+                "message": "Ideas extracted successfully",
+                "lesson_id": lesson_id,
+                "prompt_type": prompt_type,
+                "use_flex": use_flex,
+                **report,
+            },
+            get_token_usage_tracker(),
+        ),
+    )
+
+
+def process_synthesis_task(session: Session, task: Task):
+    """Run a synthesis step of a booklet; errors are reported by process_task."""
+    logger.info(f"Processing {task.task_type} task {task.id}")
+
+    params = task.parameters or {}
+    reset_token_usage_tracker()
+    report = run_synthesis_task(
+        session=session, task_type=task.task_type, parameters=params, created_by_id=task.created_by_id
+    )
+    update_task_status(
+        session,
+        task,
+        "completed",
+        result=_build_llm_result(
+            session,
+            {
+                "message": "Synthesis step completed successfully",
+                "booklet_id": params.get("booklet_id"),
+                "use_flex": bool(params.get("use_flex", False)),
+                **report,
+            },
+            get_token_usage_tracker(),
+        ),
+    )
+
+
 def process_glossary_task(session: Session, task: Task):
     """Complete glossary entries without transliteration with the LLM."""
     logger.info(f"Processing glossary task {task.id}")
@@ -759,6 +823,10 @@ def process_task(session: Session, task: Task):
             process_extraction_task(session, task)
         elif task.task_type == "sources":
             process_sources_task(session, task)
+        elif task.task_type == IDEAS_TASK_TYPE:
+            process_ideas_task(session, task)
+        elif task.task_type in SYNTHESIS_TASK_TYPES:
+            process_synthesis_task(session, task)
         elif task.task_type == GLOSSARY_TASK_TYPE:
             process_glossary_task(session, task)
         else:

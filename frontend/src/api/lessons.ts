@@ -3,6 +3,7 @@ import type {
   LessonListItem,
   LessonDetail,
   LessonHebrewTerm,
+  LessonIdeas,
   HebrewDisplaySettings,
   LessonCreate,
   LessonUpdate,
@@ -31,6 +32,10 @@ export const lessonsApi = {
   /** Glossary entries used in the lesson's Hebrew-mode texts (any lesson reader). */
   hebrewTerms: (hashid: string) =>
     apiClient.get<LessonHebrewTerm[]>(`/lessons/${hashid}/hebrew-terms`).then((r) => r.data),
+
+  /** Current ideas of the lesson; null when they were never extracted. */
+  ideas: (hashid: string) =>
+    apiClient.get<LessonIdeas | null>(`/lessons/${hashid}/ideas`).then((r) => r.data),
 
   create: (data: LessonCreate) =>
     apiClient.post<LessonDetail>('/lessons', data).then((r) => r.data),

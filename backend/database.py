@@ -545,6 +545,25 @@ def _run_migrations():
     except SQLAlchemyError as exc:
         logger.warning("Glossary display_mode migration step failed/skipped: %s", exc)
 
+    try:
+        _ensure_booklet_type()
+    except SQLAlchemyError as exc:
+        logger.warning("Booklet type migration step failed/skipped: %s", exc)
+
+
+def _ensure_booklet_type() -> None:
+    """Add booklet.booklet_type on existing databases (existing booklets are collections)."""
+    inspector = inspect(engine)
+    if "booklet" not in inspector.get_table_names():
+        return
+    if "booklet_type" in {column["name"] for column in inspector.get_columns("booklet")}:
+        return
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE booklet ADD COLUMN booklet_type VARCHAR NOT NULL DEFAULT 'collection'"
+        ))
+    logger.info("Migration: added 'booklet_type' column to booklet table")
+
 
 def _ensure_glossary_display_mode() -> None:
     """Replace glossary_entry.case_flag by display_mode (auto | translit) on existing databases."""

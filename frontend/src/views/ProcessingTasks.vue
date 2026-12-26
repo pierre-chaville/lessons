@@ -11,6 +11,8 @@ import {
   BookOpenIcon,
   ChatBubbleBottomCenterTextIcon,
   SparklesIcon,
+  LightBulbIcon,
+  RectangleGroupIcon,
 } from '@heroicons/vue/24/outline'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { lessonsApi } from '@/api/lessons'
@@ -248,6 +250,9 @@ const getTaskTypeIcon = (taskType: TaskType) => {
     case 'sources':    return BookOpenIcon
     case 'summary':    return SparklesIcon
     case 'brief':      return SparklesIcon
+    case 'ideas':      return LightBulbIcon
+    case 'synthesis_group':
+    case 'synthesis_plan': return RectangleGroupIcon
     default:           return DocumentTextIcon
   }
 }

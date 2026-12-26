@@ -21,6 +21,7 @@ from models import (
     BookletItem,
     BookletItemType,
     BookletStatus,
+    BookletType,
     ContentVersion,
     Course,
     GenerationFormat,
@@ -491,6 +492,7 @@ def generate_booklet_docx(session: Session, booklet_id: int) -> tuple[bytes, str
 def create_booklet(session: Session, data: Dict[str, Any], actor: Any) -> Booklet:
     booklet = Booklet(
         title=data["title"],
+        booklet_type=_enum_value(data.get("booklet_type") or BookletType.COLLECTION),
         subtitle=data.get("subtitle"),
         description=data.get("description"),
         cover_metadata=data.get("cover_metadata") or {},
@@ -507,7 +509,11 @@ def create_booklet(session: Session, data: Dict[str, Any], actor: Any) -> Bookle
         entity_type="booklet",
         entity_id=str(booklet.id),
         action="booklet.created",
-        payload={"title": booklet.title, "status": _enum_value(booklet.status)},
+        payload={
+            "title": booklet.title,
+            "status": _enum_value(booklet.status),
+            "booklet_type": _enum_value(booklet.booklet_type),
+        },
     )
     session.commit()
     session.refresh(booklet)
@@ -521,6 +527,7 @@ def update_booklet(session: Session, booklet_id: int, data: Dict[str, Any], acto
 
     before = {
         "title": booklet.title,
+        "booklet_type": _enum_value(booklet.booklet_type),
         "subtitle": booklet.subtitle,
         "description": booklet.description,
         "cover_metadata": booklet.cover_metadata,
@@ -528,6 +535,8 @@ def update_booklet(session: Session, booklet_id: int, data: Dict[str, Any], acto
         "course_id": booklet.course_id,
         "template_data": booklet.template_data,
     }
+    if data.get("booklet_type") is not None:
+        booklet.booklet_type = _enum_value(data["booklet_type"])
     for field in ("title", "subtitle", "description", "cover_metadata", "template", "course_id", "template_data"):
         if field in data:
             if field == "title" and data[field] is None:
@@ -546,6 +555,7 @@ def update_booklet(session: Session, booklet_id: int, data: Dict[str, Any], acto
         action="booklet.updated",
         payload={"before": before, "after": {
             "title": booklet.title,
+            "booklet_type": _enum_value(booklet.booklet_type),
             "subtitle": booklet.subtitle,
             "description": booklet.description,
             "cover_metadata": booklet.cover_metadata,

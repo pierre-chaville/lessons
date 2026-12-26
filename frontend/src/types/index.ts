@@ -12,6 +12,8 @@ export type Resource =
   | 'themes'
   | 'sources'
   | 'tasks'
+  | 'booklets'
+  | 'syntheses'
   | 'configuration'
   | 'users'
   | 'model_presets'

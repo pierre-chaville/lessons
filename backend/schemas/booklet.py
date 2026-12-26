@@ -8,11 +8,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from models.booklet import BookletItemType, BookletStatus, GenerationFormat, GenerationStatus
+from models.booklet import (
+    BookletItemType,
+    BookletStatus,
+    BookletType,
+    GenerationFormat,
+    GenerationStatus,
+)
 
 
 class BookletCreate(BaseModel):
     title: str
+    booklet_type: BookletType = BookletType.COLLECTION
     subtitle: Optional[str] = None
     description: Optional[str] = None
     cover_metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -26,6 +33,7 @@ class BookletCreate(BaseModel):
 
 class BookletUpdate(BaseModel):
     title: Optional[str] = None
+    booklet_type: Optional[BookletType] = None
     subtitle: Optional[str] = None
     description: Optional[str] = None
     cover_metadata: Optional[Dict[str, Any]] = None
@@ -95,6 +103,9 @@ class BookletTasksLaunchRequest(BaseModel):
     task_types: List[str] = Field(min_length=1)
     task_parameters_by_type: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     only_included_lessons: bool = True
+    lesson_ids: Optional[List[int]] = Field(
+        default=None, description="Limit the launch to these lessons of the booklet"
+    )
 
 
 class BookletTaskLaunchItem(BaseModel):
@@ -147,6 +158,7 @@ class BookletResponse(BaseModel):
     subtitle: Optional[str]
     description: Optional[str]
     status: BookletStatus
+    booklet_type: BookletType
     cover_metadata: Dict[str, Any]
     template_data: List[str] = Field(
         default_factory=list,

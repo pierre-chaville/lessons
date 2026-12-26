@@ -28,6 +28,12 @@ class BookletStatus(str, Enum):
     ARCHIVED = "archived"
 
 
+class BookletType(str, Enum):
+    COLLECTION = "collection"
+    # The lessons are the sources of a multi-document synthesis.
+    SYNTHESIS = "synthesis"
+
+
 class GenerationFormat(str, Enum):
     PDF = "pdf"
     HTML = "html"
@@ -58,6 +64,10 @@ class Booklet(SQLModel, table=True):
     status: BookletStatus = Field(
         default=BookletStatus.DRAFT,
         sa_column=Column(String, nullable=False, index=True),
+    )
+    booklet_type: BookletType = Field(
+        default=BookletType.COLLECTION,
+        sa_column=Column(String, nullable=False, server_default=BookletType.COLLECTION.value),
     )
     cover_metadata: Dict[str, Any] = Field(default_factory=dict, sa_column=_jsonb_column())
     template_data: list[str] = Field(default_factory=list, sa_column=_jsonb_column(list))

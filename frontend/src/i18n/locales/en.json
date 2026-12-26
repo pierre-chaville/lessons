@@ -12,6 +12,11 @@
     "signOut": "Sign out"
   },
   "lessons": {
+    "processIdeas": "Ideas",
+    "processIdeasDesc": "Extract the ideas of the edited version",
+    "ideasPromptType": "Ideas Prompt Type",
+    "replaceIdeasWarning": "The ideas will be replaced by this task.",
+    "processStatusIdeas": "Extracting ideas",
     "title": "Lessons",
     "lessonTitle": "Title",
     "addNew": "New Lesson",
@@ -413,6 +418,113 @@
     "importInvalidJson": "Invalid JSON file: it must contain a list of themes or a \"themes\" object",
     "importHint": "Merges by name under the same parent: missing themes are created, nothing is deleted"
   },
+  "lessonIdeas": {
+    "title": "Ideas",
+    "empty": "The ideas of this lesson have not been extracted yet.",
+    "loadFailed": "The ideas could not be loaded.",
+    "outdated": "The edited version has changed since the extraction: run the idea extraction again to update them.",
+    "centralQuestion": "Central question",
+    "mainThread": "Main thread",
+    "unknownType": "unknown type",
+    "verbatimNotFound": "Quote not found in the cited paragraphs.",
+    "sourceParagraphs": "Source paragraphs: {ids}",
+    "openInEdited": "Show in the edited version"
+  },
+  "synthesis": {
+    "loading": "Loading the synthesis...",
+    "cancel": "Cancel",
+    "empty": "The ideas are not grouped yet.",
+    "emptyNoIdeas": "Extract the ideas of the lessons first.",
+    "locked": "The synthesis is locked when the booklet is ready or archived.",
+    "outdated": "The lessons of the booklet or their ideas have changed since this version. Group the ideas again to include the changes.",
+    "angle": "Angle:",
+    "version": "Version",
+    "versionPlan": "chapters: {chapters}, sections: {sections}",
+    "current": "current",
+    "makeCurrent": "Make current",
+    "group": "Group the ideas",
+    "regroup": "Group again",
+    "plan": "Create the plan",
+    "replan": "Create a new plan",
+    "groups": "{count} group | {count} groups",
+    "unplanned": "Not in the plan ({count})",
+    "unassigned": "Unassigned ideas ({count})",
+    "unassignedHint": "The model did not place these ideas in any group: they will not be in the synthesis.",
+    "emptyChapter": "No section in this chapter.",
+    "ideasCount": "Ideas: {count}",
+    "sectionIdeas": "Ideas: {ideas} · lessons: {lessons}",
+    "lessons": {
+      "title": "Ideas of the lessons",
+      "total": "Lessons: {lessons} · ideas: {ideas}",
+      "count": {
+        "ready": "up to date: {count}",
+        "in_progress": "in progress: {count}",
+        "outdated": "out of date: {count}",
+        "missing": "without ideas: {count}"
+      },
+      "state": {
+        "in_progress": "Extraction in progress",
+        "outdated": "Ideas out of date",
+        "missing": "No ideas"
+      },
+      "notValidated": "Lessons not validated: {count}. The booklet can only become Ready once all of them are validated.",
+      "lessonNotValidated": "Not validated",
+      "noEditedText": "No edited version",
+      "extract": "Extract the missing ideas ({count})",
+      "detail": "Show the lessons"
+    },
+    "running": {
+      "synthesis_group": "Grouping the ideas. This can take several minutes.",
+      "synthesis_plan": "Creating the plan. This can take several minutes."
+    },
+    "failed": {
+      "synthesis_group": "The last grouping failed. Nothing was changed; the cause is shown on the tasks page.",
+      "synthesis_plan": "The last plan creation failed. Nothing was changed; the cause is shown on the tasks page."
+    },
+    "errors": {
+      "load": "The synthesis could not be loaded.",
+      "launch": "This step could not be launched.",
+      "extract": "The idea extraction could not be launched. You must be an editor of all the lessons concerned.",
+      "save": "The synthesis could not be saved.",
+      "conflict": "The synthesis has changed in the meantime, or a step is already running. Your changes were not saved."
+    },
+    "launch": {
+      "groupTitle": "Group the ideas",
+      "groupDescription": "The ideas of all the lessons are gathered in groups; each group will become a section. A new version is created.",
+      "planTitle": "Create the plan",
+      "planDescription": "The groups are arranged in chapters.",
+      "planReplaces": "This version already has a plan: the new plan will be created in a new version.",
+      "angle": "Angle of the synthesis (optional)",
+      "anglePlaceholder": "E.g. what Purim reveals about the hidden and the revealed",
+      "targetWords": "Target length (words)",
+      "groupRange": "Number of groups",
+      "planRange": "Number of chapters",
+      "minimum": "Minimum",
+      "maximum": "Maximum",
+      "rangeHint": "Leave empty to compute it automatically.",
+      "rangeIncomplete": "Give both values, or neither.",
+      "rangeInverted": "The minimum is greater than the maximum.",
+      "missingIdeas": "Lessons without ideas, which will be ignored: {count}",
+      "ideasInProgress": "Lessons whose ideas are being extracted: {count}",
+      "outdatedIdeas": "Lessons whose ideas are out of date: {count}",
+      "notValidated": "Lessons not validated: {count}",
+      "submit": "Launch"
+    },
+    "edit": {
+      "open": "Edit the plan",
+      "title": "Title of the synthesis",
+      "chapterTitle": "Chapter title",
+      "sectionTitle": "Section title",
+      "summary": "Summary",
+      "moveTo": "Move to a chapter",
+      "outOfPlan": "Not in the plan",
+      "addChapter": "Add a chapter",
+      "removeChapter": "Delete the chapter",
+      "removeChapterHint": "Its sections are kept, out of the plan.",
+      "titleRequired": "Every chapter and section needs a title.",
+      "save": "Save"
+    }
+  },
   "speakers": {
     "title": "Speakers",
     "addNew": "New Speaker",
@@ -554,6 +666,16 @@
     "completionRunningMessage": "the list will refresh when it finishes."
   },
   "booklets": {
+    "tabs": {
+      "composition": "Composition",
+      "synthesis": "Synthesis"
+    },
+    "type": {
+      "label": "Type",
+      "collection": "Collection of lessons",
+      "synthesis": "Synthesis",
+      "hint": "A synthesis brings the ideas of the lessons together in a new text organized in chapters."
+    },
     "replaceTranscriptsWarning": "The booklet sessions' existing transcripts, and their corrections, will be replaced. Also re-run the following steps to update them.",
     "title": "Booklets",
     "addNew": "New Booklet",
@@ -769,6 +891,9 @@
     "error": "Error",
     "parameters": "Parameters",
     "taskTypes": {
+      "synthesis_group": "Synthesis: grouping",
+      "synthesis_plan": "Synthesis: plan",
+      "ideas": "Idea Extraction",
       "transcription": "Transcription",
       "correction": "Correction",
       "edition": "Edition",
@@ -982,6 +1107,26 @@
     }
   },
   "preferences": {
+    "synthesis": "Synthesis",
+    "synthesisSettings": "Multi-document synthesis settings",
+    "synthesisTargetWords": "Default target length (words)",
+    "synthesisTargetWordsDesc": "Used to compute the number of groups; can be changed at each launch.",
+    "synthesisSteps": {
+      "grouping": "Grouping of the ideas",
+      "groupingDesc": "The angle, the number of groups and the catalogue of ideas are added automatically at the end of the prompt. Choose a powerful model.",
+      "plan": "Plan",
+      "planDesc": "The angle, the number of chapters and the list of groups are added automatically at the end of the prompt. Choose a powerful model."
+    },
+    "addType": "Add type",
+    "ideas": "Ideas",
+    "ideasSettings": "Idea extraction settings",
+    "ideasPrompts": "Idea extraction prompts",
+    "ideasPromptsDesc": "The list of idea types and the lesson text are added automatically at the end of the prompt.",
+    "ideaTypes": "Idea types",
+    "ideaTypesDesc": "Each extracted idea gets one of these types. The length applies to the idea's summary.",
+    "ideaTypeName": "Name",
+    "ideaTypeDescription": "Description",
+    "ideaTypeSummarySize": "Summary length",
     "title": "Preferences",
     "loading": "Loading preferences...",
     "save": "Save",

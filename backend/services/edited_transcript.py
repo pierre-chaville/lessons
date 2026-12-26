@@ -40,26 +40,33 @@ def compute_transcript_hash(transcript: list[dict[str, Any]] | list[Segment]) ->
     return hashlib.sha256(_canonical_json(serialized).encode("utf-8")).hexdigest()
 
 
-def markdown_to_paragraphs(markdown: str) -> list[str]:
-    """Split markdown into paragraph-like blocks for alignment/source extraction."""
+def markdown_to_paragraph_rows(markdown: str) -> list[tuple[str, bool]]:
+    """Paragraph-like blocks of a markdown text, each with whether it is only a heading."""
     raw = str(markdown or "").strip()
     if not raw:
         return []
 
     blocks = re.split(r"\n\s*\n+", raw)
-    paragraphs: list[str] = []
+    paragraphs: list[tuple[str, bool]] = []
     for block in blocks:
         lines = []
+        is_heading = True
         for line in block.splitlines():
             stripped = line.strip()
             if not stripped:
                 continue
+            is_heading = is_heading and re.match(r"#{1,6}\s", stripped) is not None
             stripped = re.sub(r"^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", stripped)
             lines.append(stripped)
         text = " ".join(lines).strip()
         if text:
-            paragraphs.append(text)
+            paragraphs.append((text, is_heading))
     return paragraphs
+
+
+def markdown_to_paragraphs(markdown: str) -> list[str]:
+    """Split markdown into paragraph-like blocks for alignment/source extraction."""
+    return [text for text, _ in markdown_to_paragraph_rows(markdown)]
 
 
 def normalize_edited_transcript_payload(value: Any) -> dict[str, Any]:

@@ -39,9 +39,9 @@ from services.versioning import (
 )
 from models.versioning import ContentVersion, parse_hebrew_mode
 from hashid_utils import decode_id
-from hebrew_text import hebrew_lookup_keys
 from schemas.common import HebrewMode
 from schemas.glossary import LessonHebrewTerm
+from schemas.lesson_idea import LessonIdeasResponse
 from schemas.user_preference import (
     HebrewDisplaySettings,
     HebrewPrimaryForm,
@@ -49,6 +49,8 @@ from schemas.user_preference import (
     HebrewSupplementFrequency,
 )
 from services.edited_transcript import edited_transcript_markdown
+from services.hebrew_terms import find_hebrew_terms
+from services.lesson_ideas import get_hebrew_idea_texts, get_lesson_ideas
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])
 
@@ -404,7 +406,7 @@ def get_lesson_hebrew_terms(
     session: Session = Depends(get_session),
     _: Dict[str, Any] = Depends(require_roles(LESSON_READ_ROLES)),
 ):
-    """Glossary entries found in the lesson's Hebrew-mode texts (edited, summary, transcript).
+    """Glossary entries found in the lesson's Hebrew-mode texts (edited, summary, transcript, ideas).
 
     Part of reading a lesson (AGENTS.md › Access Control › Glossary): only the
     display fields of the matching entries, so readers can display the lesson
@@ -422,25 +424,21 @@ def get_lesson_hebrew_terms(
         # Corrected segments, plus the original ones shown next to corrected segments.
         for segments in (lesson.corrected_transcript, lesson.transcript):
             texts.extend(str(segment.get("text") or "") for segment in segments or [] if isinstance(segment, dict))
-    norms, consonants = hebrew_lookup_keys("\n\n".join(texts))
-    if not norms and not consonants:
-        return []
-    return [
-        LessonHebrewTerm(
-            id=entry.id,
-            hebrew=entry.hebrew,
-            hebrew_norm=entry.hebrew_norm,
-            hebrew_cons=entry.hebrew_cons,
-            translit=entry.translit or None,
-            type=entry.type,
-            display_mode=entry.display_mode,
-            translation=entry.translation or None,
-            sefaria_title=entry.sefaria_title or None,
-            sefaria_ref=entry.sefaria_ref or None,
-            validated=entry.status == "validated",
-        )
-        for entry in crud.get_glossary_entries_by_keys(session, norms, consonants)
-    ]
+    texts.extend(get_hebrew_idea_texts(session, lesson))
+    return find_hebrew_terms(session, texts)
+
+
+@router.get("/{lesson_hashid}/ideas", response_model=LessonIdeasResponse | None)
+def get_current_lesson_ideas(
+    lesson_hashid: str,
+    session: Session = Depends(get_session),
+    _: Dict[str, Any] = Depends(require_roles(LESSON_READ_ROLES)),
+):
+    """Current ideas of the lesson (part of reading a lesson); null when never extracted."""
+    lesson = crud.get_lesson(session, decode_id(lesson_hashid))
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    return get_lesson_ideas(session, lesson)
 
 
 @router.post("", response_model=LessonResponse, status_code=201)

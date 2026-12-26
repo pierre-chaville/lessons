@@ -52,6 +52,8 @@ import {
 } from '@/composables/useHebrewDisplay'
 import type { HebrewDisplayForms } from '@/composables/useHebrewDisplay'
 import { useLessonDetailLayout } from '@/composables/useLessonDetailLayout'
+import { useLessonIdeas } from '@/composables/useLessonIdeas'
+import LessonIdeasPanel from '@/components/lessons/LessonIdeasPanel.vue'
 import { formatApiDateTime } from '@/utils/dateTime'
 import { hierarchyLabel } from '@/utils/hierarchyLabel'
 import VersionHistoryPanel from '@/components/VersionHistoryPanel.vue'
@@ -193,7 +195,7 @@ const lessonDocumentHebrewMode = computed(() => {
   return props.lesson.corrected_transcript_hebrew_mode
 })
 
-type LessonDetailViewKey = 'summary' | 'edited' | 'documents' | 'sources' | 'transcript' | 'workflow'
+type LessonDetailViewKey = 'summary' | 'ideas' | 'edited' | 'documents' | 'sources' | 'transcript' | 'workflow'
 
 // Toggle between the lesson content dimensions.
 const activeView = ref<LessonDetailViewKey>('summary')
@@ -408,12 +410,14 @@ const isHistoryMode = computed(() => historyContentType.value !== null)
 // Process tasks modal state
 const showProcessModal = ref(false)
 const selectedProcesses = ref<Record<string, boolean>>({
-  transcribe: false, correct: false, edition: false, extraction: false, summary: false, brief: false, sources: false,
+  transcribe: false, correct: false, edition: false, extraction: false, summary: false, ideas: false, brief: false, sources: false,
 })
 const selectedTranscribePrompt = ref('')
 const availableTranscribePrompts = ref<Array<{ name: string; text: string }>>([])
 const selectedSummaryPrompt = ref('')
 const availableSummaryPrompts = ref<Array<{ name: string; text: string }>>([])
+const selectedIdeasPrompt = ref('')
+const availableIdeasPrompts = ref<Array<{ name: string; text: string }>>([])
 const selectedCorrectionPrompt = ref('')
 const availableCorrectionPrompts = ref<Array<{ name: string; text: string }>>([])
 const selectedEditionPrompt = ref('')
@@ -445,6 +449,7 @@ const processStatusLabel = computed(() => {
     sources_extraction: t('lessons.processStatusSourcesExtraction'),
     sources_checking: t('lessons.processStatusSourcesChecking'),
     summary: t('lessons.processStatusSummary'),
+    ideas: t('lessons.processStatusIdeas'),
   }
   return props.lesson.process_status
     ? statusMap[props.lesson.process_status] ?? props.lesson.process_status
@@ -550,6 +555,12 @@ onBeforeUnmount(() => {
   clearDraftSaveTimeout('edited')
 })
 
+const { ideas: lessonIdeas, loadFailed: lessonIdeasLoadFailed } = useLessonIdeas(() => ({
+  hashid: props.lesson.hashid,
+  processStatus: props.lesson.process_status,
+  editedMarkdown: props.lesson.edited_transcript?.markdown,
+}))
+
 // Hebrew terms of Hebrew-mode texts, displayed per the user's Hebrew display settings
 const { renderHebrew, renderHebrewText, termsById: hebrewTermsById } = useLessonHebrewTerms(() => ({
   hashid: props.lesson.hashid,
@@ -559,6 +570,8 @@ const { renderHebrew, renderHebrewText, termsById: hebrewTermsById } = useLesson
   summaryMode: props.lesson.summary_hebrew_mode,
   transcript: props.lesson.corrected_transcript,
   transcriptMode: props.lesson.corrected_transcript_hebrew_mode,
+  ideas: lessonIdeas.value,
+  ideasMode: lessonIdeas.value?.hebrew_mode ?? 'translit',
 }))
 
 /** Transcript segment text as HTML in the user's Hebrew display mode, or null to show it as is. */
@@ -1184,9 +1197,25 @@ const openPdfDocument = async (documentIndex: number) => {
   }
 }
 
+const renderIdeaText = (markdown: string): string =>
+  renderMarkdown(renderHebrew(markdown, lessonIdeas.value?.hebrew_mode ?? 'translit'))
+const renderIdeaParagraph = (markdown: string): string =>
+  renderMarkdown(renderHebrew(markdown, lessonIdeas.value?.paragraphs_hebrew_mode ?? 'translit'))
+const renderIdeaPlain = (text: string): string =>
+  renderHebrewText(text, lessonIdeas.value?.hebrew_mode ?? 'translit') ?? escapePlainText(text)
+
+const openEditedParagraph = async (index: number) => {
+  activeView.value = 'edited'
+  await nextTick()
+  document
+    .querySelector(`[data-paragraph-index="${index}"]`)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+}
+
 const availableViews = computed(() => {
   const views: Array<{ key: LessonDetailViewKey; label: string; available: boolean }> = [
     { key: 'summary', label: t('lessons.summary'), available: hasSummary.value },
+    { key: 'ideas', label: t('lessonIdeas.title'), available: !!lessonIdeas.value || lessonIdeasLoadFailed.value },
     { key: 'edited', label: t('lessons.editedTranscript'), available: hasEdited.value },
     { key: 'documents', label: t('lessons.documents'), available: hasDocuments.value },
     { key: 'sources', label: t('lessons.sources'), available: hasSources.value },
@@ -2240,16 +2269,18 @@ const canEdition = computed(() => hasCorrectedTranscript.value || selectedProces
 const canExtraction = computed(() => hasEditedTranscript.value || selectedProcesses.value.edition)
 const canSources = computed(() => hasSourcesExtracted.value || selectedProcesses.value.extraction)
 const canSummary = computed(() => hasEditedTranscript.value || selectedProcesses.value.edition)
+const canIdeas = computed(() => hasEditedTranscript.value || selectedProcesses.value.edition)
 const canBrief = computed(() => !!props.lesson.summary || selectedProcesses.value.summary)
 
 // Uncheck options that become disabled
-watch([canTranscribe, canCorrect, canEdition, canExtraction, canSources, canSummary, canBrief], () => {
+watch([canTranscribe, canCorrect, canEdition, canExtraction, canSources, canSummary, canIdeas, canBrief], () => {
   if (!canTranscribe.value) selectedProcesses.value.transcribe = false
   if (!canCorrect.value) selectedProcesses.value.correct = false
   if (!canEdition.value) selectedProcesses.value.edition = false
   if (!canExtraction.value) selectedProcesses.value.extraction = false
   if (!canSources.value) selectedProcesses.value.sources = false
   if (!canSummary.value) selectedProcesses.value.summary = false
+  if (!canIdeas.value) selectedProcesses.value.ideas = false
   if (!canBrief.value) selectedProcesses.value.brief = false
 })
 
@@ -2283,7 +2314,7 @@ const openProcessModal = async () => {
   }
 
   selectedProcesses.value = {
-    transcribe: false, correct: false, edition: false, extraction: false, summary: false, brief: false, sources: false,
+    transcribe: false, correct: false, edition: false, extraction: false, summary: false, ideas: false, brief: false, sources: false,
   }
   useFlexMode.value = false
   showProcessModal.value = true
@@ -2307,6 +2338,7 @@ const openProcessModal = async () => {
 
     loadPrompts(config?.transcribe, availableTranscribePrompts, selectedTranscribePrompt)
     loadPrompts(config?.summary, availableSummaryPrompts, selectedSummaryPrompt)
+    loadPrompts(config?.ideas, availableIdeasPrompts, selectedIdeasPrompt)
     loadPrompts(config?.correction, availableCorrectionPrompts, selectedCorrectionPrompt)
     loadPrompts(config?.edition, availableEditionPrompts, selectedEditionPrompt)
     loadPrompts(config?.extraction, availableExtractionPrompts, selectedExtractionPrompt)
@@ -2325,6 +2357,7 @@ const selectAllRemaining = () => {
   // Sources checking can always be re-run, select if extraction will be done or sources exist
   if (canSources.value) selectedProcesses.value.sources = true
   if (!props.lesson.summary) selectedProcesses.value.summary = true
+  if (!lessonIdeas.value || lessonIdeas.value.is_outdated) selectedProcesses.value.ideas = true
   if (!props.lesson.brief) selectedProcesses.value.brief = true
 }
 
@@ -2336,13 +2369,13 @@ const createTasks = async () => {
   }
   try {
     isCreatingTasks.value = true
-    const taskOrder = ['transcribe', 'correct', 'edition', 'extraction', 'summary', 'brief', 'sources']
+    const taskOrder = ['transcribe', 'correct', 'edition', 'extraction', 'summary', 'ideas', 'brief', 'sources']
     const orderedTasks = taskOrder.filter(
       (taskType) => selectedTasks.includes(taskType) && (taskType !== 'transcribe' || canTranscribe.value),
     )
     const taskTypeMap: Record<string, string> = {
       transcribe: 'transcription', correct: 'correction', edition: 'edition',
-      extraction: 'extraction', summary: 'summary', brief: 'brief', sources: 'sources',
+      extraction: 'extraction', summary: 'summary', ideas: 'ideas', brief: 'brief', sources: 'sources',
     }
     for (const taskType of orderedTasks) {
       const parameters: Record<string, unknown> = { lesson_id: props.lesson.id }
@@ -2351,6 +2384,7 @@ const createTasks = async () => {
       if (taskType === 'edition')    { parameters.words_per_group = 1000; parameters.max_concurrency = 10; parameters.prompt_type = selectedEditionPrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'extraction') { parameters.max_concurrency = 10; parameters.prompt_type = selectedExtractionPrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'summary')    { parameters.prompt_type = selectedSummaryPrompt.value; parameters.use_flex = useFlexMode.value }
+      if (taskType === 'ideas')      { parameters.prompt_type = selectedIdeasPrompt.value; parameters.use_flex = useFlexMode.value }
       if (taskType === 'brief')      { parameters.use_flex = useFlexMode.value }
       if (taskType === 'sources')    { parameters.prompt_type = selectedSourcesPrompt.value; parameters.use_flex = useFlexMode.value }
       await tasksApi.create({ task_type: taskTypeMap[taskType] as import('@/api/types').TaskType, parameters })
@@ -2826,6 +2860,55 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableSummaryPrompts"
+                    :key="prompt.name"
+                    :value="prompt.name"
+                  >
+                    {{ prompt.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Ideas (needs edited text) -->
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">
+              <label :class="[
+                'flex items-center gap-3 p-3 rounded-lg border transition-colors',
+                canIdeas
+                  ? 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer'
+                  : 'border-gray-100 dark:border-gray-800 opacity-50 cursor-not-allowed'
+              ]">
+                <input
+                  type="checkbox"
+                  v-model="selectedProcesses.ideas"
+                  :disabled="!canIdeas"
+                  class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500 disabled:opacity-50"
+                />
+                <div class="flex-1">
+                  <div class="text-sm font-medium text-gray-900 dark:text-white">
+                    {{ t('lessons.processIdeas') }}
+                  </div>
+                  <div v-if="!(selectedProcesses.ideas && lessonIdeas)" class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('lessons.processIdeasDesc') }}
+                  </div>
+                  <p
+                    v-else
+                    class="flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                  >
+                    <ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                    <span>{{ t('lessons.replaceIdeasWarning') }}</span>
+                  </p>
+                </div>
+              </label>
+              <div v-if="selectedProcesses.ideas && availableIdeasPrompts.length > 0">
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {{ t('lessons.ideasPromptType') }}
+                </label>
+                <select
+                  v-model="selectedIdeasPrompt"
+                  class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option
+                    v-for="prompt in availableIdeasPrompts"
                     :key="prompt.name"
                     :value="prompt.name"
                   >
@@ -3785,6 +3868,17 @@ const saveParagraph = async () => {
             v-if="isPlaying && (activeView === 'transcript' || activeView === 'edited' || (activeView === 'summary' && showSummaryWithEdited))"
             class="h-16 print:hidden"
           ></div>
+
+          <!-- Ideas View -->
+          <LessonIdeasPanel
+            v-if="activeView === 'ideas'"
+            :ideas="lessonIdeas"
+            :load-failed="lessonIdeasLoadFailed"
+            :render-text="renderIdeaText"
+            :render-plain="renderIdeaPlain"
+            :render-paragraph="renderIdeaParagraph"
+            @open-paragraph="openEditedParagraph"
+          />
 
           <!-- Summary View -->
           <div v-if="activeView === 'summary'">

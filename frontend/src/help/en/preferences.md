@@ -15,6 +15,8 @@ The Preferences section configures processing behavior and prompts.
 - **Writing**: multiple prompts, model preset, max tokens
 - **Sources**: extraction and verification (prompts, preset, tokens)
 - **Summary**: prompts, preset, max tokens
+- **Ideas**: extraction prompts, preset, max tokens, and the list of idea types (name, description, summary length)
+- **Synthesis**: default target length, then prompt, preset and max tokens for the grouping of the ideas and for the plan
 - **Short summary**: dedicated prompt, dedicated preset, max tokens
 - **Alignment**: thresholds for summary/edited and edited/transcript alignment
 

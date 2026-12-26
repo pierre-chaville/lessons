@@ -12,6 +12,11 @@
     "signOut": "Se déconnecter"
   },
   "lessons": {
+    "processIdeas": "Idées",
+    "processIdeasDesc": "Extraire les idées de la version rédigée",
+    "ideasPromptType": "Type de Prompt d'Idées",
+    "replaceIdeasWarning": "Les idées seront remplacées par cette tâche.",
+    "processStatusIdeas": "Extraction des idées en cours",
     "title": "Sessions",
     "lessonTitle": "Titre",
     "addNew": "Nouvelle Session",
@@ -413,6 +418,113 @@
     "importInvalidJson": "Fichier JSON invalide : il doit contenir une liste de thèmes ou un objet « themes »",
     "importHint": "Fusionne par nom sous le même parent : les thèmes manquants sont créés, rien n'est supprimé"
   },
+  "lessonIdeas": {
+    "title": "Idées",
+    "empty": "Les idées de cette session n'ont pas encore été extraites.",
+    "loadFailed": "Impossible de charger les idées.",
+    "outdated": "La version rédigée a changé depuis l'extraction : relancez l'extraction des idées pour les mettre à jour.",
+    "centralQuestion": "Question centrale",
+    "mainThread": "Fil conducteur",
+    "unknownType": "type inconnu",
+    "verbatimNotFound": "Citation non retrouvée dans les paragraphes cités.",
+    "sourceParagraphs": "Paragraphes sources : {ids}",
+    "openInEdited": "Voir dans la version rédigée"
+  },
+  "synthesis": {
+    "loading": "Chargement de la synthèse...",
+    "cancel": "Annuler",
+    "empty": "Les idées ne sont pas encore regroupées.",
+    "emptyNoIdeas": "Extrayez d'abord les idées des sessions.",
+    "locked": "La synthèse est verrouillée lorsque le livret est prêt ou archivé.",
+    "outdated": "Les sessions du livret ou leurs idées ont changé depuis cette version. Regroupez à nouveau les idées pour en tenir compte.",
+    "angle": "Angle :",
+    "version": "Version",
+    "versionPlan": "chapitres : {chapters}, sections : {sections}",
+    "current": "actuelle",
+    "makeCurrent": "Rendre actuelle",
+    "group": "Regrouper les idées",
+    "regroup": "Regrouper à nouveau",
+    "plan": "Créer le plan",
+    "replan": "Refaire le plan",
+    "groups": "{count} groupe | {count} groupes",
+    "unplanned": "Hors du plan ({count})",
+    "unassigned": "Idées non classées ({count})",
+    "unassignedHint": "Le modèle n'a placé ces idées dans aucun groupe : elles ne seront pas dans la synthèse.",
+    "emptyChapter": "Aucune section dans ce chapitre.",
+    "ideasCount": "Idées : {count}",
+    "sectionIdeas": "Idées : {ideas} · sessions : {lessons}",
+    "lessons": {
+      "title": "Idées des sessions",
+      "total": "Sessions : {lessons} · idées : {ideas}",
+      "count": {
+        "ready": "à jour : {count}",
+        "in_progress": "en cours : {count}",
+        "outdated": "périmées : {count}",
+        "missing": "sans idées : {count}"
+      },
+      "state": {
+        "in_progress": "Extraction en cours",
+        "outdated": "Idées périmées",
+        "missing": "Sans idées"
+      },
+      "notValidated": "Sessions non validées : {count}. Le livret ne pourra passer en Prêt que lorsque toutes seront validées.",
+      "lessonNotValidated": "Non validée",
+      "noEditedText": "Pas de version rédigée",
+      "extract": "Extraire les idées manquantes ({count})",
+      "detail": "Voir les sessions"
+    },
+    "running": {
+      "synthesis_group": "Regroupement des idées en cours. Cela peut prendre plusieurs minutes.",
+      "synthesis_plan": "Création du plan en cours. Cela peut prendre plusieurs minutes."
+    },
+    "failed": {
+      "synthesis_group": "Le dernier regroupement a échoué. Rien n'a été modifié ; la cause est indiquée dans la page des tâches.",
+      "synthesis_plan": "La dernière création de plan a échoué. Rien n'a été modifié ; la cause est indiquée dans la page des tâches."
+    },
+    "errors": {
+      "load": "Impossible de charger la synthèse.",
+      "launch": "Impossible de lancer cette étape.",
+      "extract": "Impossible de lancer l'extraction des idées. Vous devez être éditeur de toutes les sessions concernées.",
+      "save": "Impossible d'enregistrer la synthèse.",
+      "conflict": "La synthèse a changé entre-temps ou une étape est déjà en cours. Vos modifications n'ont pas été enregistrées."
+    },
+    "launch": {
+      "groupTitle": "Regrouper les idées",
+      "groupDescription": "Les idées de toutes les sessions sont réunies en groupes ; chaque groupe deviendra une section. Une nouvelle version est créée.",
+      "planTitle": "Créer le plan",
+      "planDescription": "Les groupes sont organisés en chapitres.",
+      "planReplaces": "Cette version a déjà un plan : le nouveau plan sera créé dans une nouvelle version.",
+      "angle": "Angle de la synthèse (facultatif)",
+      "anglePlaceholder": "Ex. : ce que Pourim révèle du rapport entre le caché et le dévoilé",
+      "targetWords": "Longueur visée (mots)",
+      "groupRange": "Nombre de groupes",
+      "planRange": "Nombre de chapitres",
+      "minimum": "Minimum",
+      "maximum": "Maximum",
+      "rangeHint": "Laissez vide pour un calcul automatique.",
+      "rangeIncomplete": "Indiquez les deux valeurs, ou aucune.",
+      "rangeInverted": "Le minimum dépasse le maximum.",
+      "missingIdeas": "Sessions sans idées, qui seront ignorées : {count}",
+      "ideasInProgress": "Sessions dont l'extraction est en cours : {count}",
+      "outdatedIdeas": "Sessions dont les idées ne sont plus à jour : {count}",
+      "notValidated": "Sessions non validées : {count}",
+      "submit": "Lancer"
+    },
+    "edit": {
+      "open": "Modifier le plan",
+      "title": "Titre de la synthèse",
+      "chapterTitle": "Titre du chapitre",
+      "sectionTitle": "Titre de la section",
+      "summary": "Résumé",
+      "moveTo": "Déplacer dans un chapitre",
+      "outOfPlan": "Hors du plan",
+      "addChapter": "Ajouter un chapitre",
+      "removeChapter": "Supprimer le chapitre",
+      "removeChapterHint": "Ses sections sont conservées hors du plan.",
+      "titleRequired": "Chaque chapitre et chaque section doit avoir un titre.",
+      "save": "Enregistrer"
+    }
+  },
   "speakers": {
     "title": "Intervenants",
     "addNew": "Nouvel intervenant",
@@ -554,6 +666,16 @@
     "completionRunningMessage": "la liste sera actualisée à la fin."
   },
   "booklets": {
+    "tabs": {
+      "composition": "Composition",
+      "synthesis": "Synthèse"
+    },
+    "type": {
+      "label": "Type",
+      "collection": "Recueil de sessions",
+      "synthesis": "Synthèse",
+      "hint": "Une synthèse réunit les idées des sessions dans un nouveau texte organisé en chapitres."
+    },
     "replaceTranscriptsWarning": "Les transcriptions existantes des sessions du livret, et leurs corrections, seront remplacées. Relancez aussi les étapes suivantes pour les mettre à jour.",
     "title": "Livrets",
     "addNew": "Nouveau Livret",
@@ -769,6 +891,9 @@
     "error": "Erreur",
     "parameters": "Paramètres",
     "taskTypes": {
+      "synthesis_group": "Synthèse : regroupement",
+      "synthesis_plan": "Synthèse : plan",
+      "ideas": "Extraction des Idées",
       "transcription": "Transcription",
       "correction": "Correction",
       "edition": "Rédaction",
@@ -982,6 +1107,26 @@
     }
   },
   "preferences": {
+    "synthesis": "Synthèse",
+    "synthesisSettings": "Paramètres de la synthèse multi-documents",
+    "synthesisTargetWords": "Longueur visée par défaut (mots)",
+    "synthesisTargetWordsDesc": "Sert à calculer le nombre de groupes ; modifiable à chaque lancement.",
+    "synthesisSteps": {
+      "grouping": "Regroupement des idées",
+      "groupingDesc": "L'angle, le nombre de groupes et le catalogue des idées sont ajoutés automatiquement à la fin du prompt. Choisissez un modèle puissant.",
+      "plan": "Plan",
+      "planDesc": "L'angle, le nombre de chapitres et la liste des groupes sont ajoutés automatiquement à la fin du prompt. Choisissez un modèle puissant."
+    },
+    "addType": "Ajouter un type",
+    "ideas": "Idées",
+    "ideasSettings": "Paramètres d'extraction des idées",
+    "ideasPrompts": "Prompts d'extraction des idées",
+    "ideasPromptsDesc": "La liste des types d'idées et le texte de la session sont ajoutés automatiquement à la fin du prompt.",
+    "ideaTypes": "Types d'idées",
+    "ideaTypesDesc": "Chaque idée extraite reçoit l'un de ces types. La longueur indiquée s'applique au résumé de l'idée.",
+    "ideaTypeName": "Nom",
+    "ideaTypeDescription": "Description",
+    "ideaTypeSummarySize": "Longueur du résumé",
     "title": "Préférences",
     "loading": "Chargement des préférences...",
     "save": "Enregistrer",

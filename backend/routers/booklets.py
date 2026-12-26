@@ -37,6 +37,7 @@ from schemas.booklet import (
 from services import booklet as booklet_service
 from services import exports as export_service
 from services.audit import log_event
+from services.lesson_ideas import IDEAS_TASK_TYPE
 import crud
 
 router = APIRouter(prefix="/booklets", tags=["Booklets"])
@@ -53,6 +54,7 @@ _BOOKLET_TASK_ALIASES: Dict[str, str] = {
     "sources": "sources",
     "summary": "summary",
     "brief": "brief",
+    IDEAS_TASK_TYPE: IDEAS_TASK_TYPE,
 }
 _SUPPORTED_BOOKLET_TASK_TYPES = {
     "transcription",
@@ -62,6 +64,7 @@ _SUPPORTED_BOOKLET_TASK_TYPES = {
     "sources",
     "summary",
     "brief",
+    IDEAS_TASK_TYPE,
 }
 
 
@@ -478,6 +481,8 @@ def launch_booklet_tasks(
         if row.lesson_id is None:
             continue
         if body.only_included_lessons and not row.is_included:
+            continue
+        if body.lesson_ids is not None and row.lesson_id not in body.lesson_ids:
             continue
         if row.lesson_id not in lesson_ids:
             lesson_ids.append(row.lesson_id)

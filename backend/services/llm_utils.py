@@ -1,20 +1,27 @@
 """Utility functions for LLM operations using LangChain"""
-from typing import Union, Optional, Dict, Any
+from typing import Union, Optional, Dict, Any, TypeVar
 from threading import Lock, local
 from langchain_openai import ChatOpenAI
 from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import BaseCallbackHandler
+import asyncio
 import sys
 from pathlib import Path
 import os
 import logging
 from dotenv import dotenv_values, find_dotenv
+from pydantic import BaseModel
+from sqlmodel import Session
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import load_config
+from models import ModelPreset
 
 logger = logging.getLogger(__name__)
+STRUCTURED_MAX_ATTEMPTS = 3
+STRUCTURED_RETRY_DELAY = 2  # seconds, doubled after each attempt
+StructuredOutput = TypeVar("StructuredOutput", bound=BaseModel)
 _token_usage_lock = Lock()
 _token_usage_local = local()
 
@@ -280,6 +287,112 @@ class TokenUsageCallbackHandler(BaseCallbackHandler):
             ),
             state=self._token_usage_state,
         )
+
+
+class LLMOutputTruncatedError(Exception):
+    """The structured output was cut at the max_tokens limit."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "LLM output truncated: increase the max tokens of the prompt in Preferences"
+        )
+
+
+# Error fragments of models that refuse a forced tool call (e.g. reasoning
+# models); for those, structured output is retried with the JSON-schema method.
+_FORCED_TOOL_ERRORS = ("tool_choice", "function tools with reasoning_effort")
+
+
+def _refuses_forced_tools(error: Exception) -> bool:
+    text = str(error).lower()
+    return "400" in text and any(marker in text for marker in _FORCED_TOOL_ERRORS)
+
+
+async def invoke_structured(llm: Any, schema: type[StructuredOutput], prompt: str) -> StructuredOutput:
+    """One LLM call returning a ``schema`` instance.
+
+    Raises LLMOutputTruncatedError when the output reached max_tokens, and
+    ValueError when it does not match the schema.
+    """
+
+    async def invoke(**options: Any) -> dict[str, Any]:
+        return await llm.with_structured_output(schema, include_raw=True, **options).ainvoke(prompt)
+
+    try:
+        try:
+            response = await invoke()
+        except Exception as error:
+            if not _refuses_forced_tools(error):
+                raise
+            logger.info("Model refuses forced tool calls; retrying with json_schema output")
+            response = await invoke(method="json_schema")
+    except Exception as error:
+        # Raised by the OpenAI SDK itself in json_schema mode.
+        if type(error).__name__ == "LengthFinishReasonError":
+            raise LLMOutputTruncatedError() from error
+        raise
+
+    metadata = getattr(response.get("raw"), "response_metadata", None) or {}
+    if metadata.get("finish_reason") == "length" or metadata.get("stop_reason") == "max_tokens":
+        raise LLMOutputTruncatedError()
+    parsed = response.get("parsed")
+    if parsed is None:
+        raise ValueError(f"LLM returned no valid structured output: {response.get('parsing_error')}")
+    return parsed
+
+
+async def invoke_structured_with_retry(
+    llm: Any, schema: type[StructuredOutput], prompt: str
+) -> StructuredOutput:
+    """``invoke_structured`` with several attempts, except when the output is truncated."""
+    for attempt in range(1, STRUCTURED_MAX_ATTEMPTS + 1):
+        try:
+            return await invoke_structured(llm, schema, prompt)
+        except LLMOutputTruncatedError:
+            raise  # The same limit would be reached again.
+        except Exception as error:
+            if attempt == STRUCTURED_MAX_ATTEMPTS:
+                raise
+            delay = STRUCTURED_RETRY_DELAY * 2 ** (attempt - 1)
+            logger.warning(
+                "%s call failed (attempt %s/%s), retrying in %ss: %s",
+                schema.__name__,
+                attempt,
+                STRUCTURED_MAX_ATTEMPTS,
+                delay,
+                error,
+            )
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")
+
+
+def get_prompt_llm(
+    session: Session, prompt_config: Dict[str, Any], task_name: str, use_flex: bool = False
+) -> tuple[Any, Dict[str, Any]]:
+    """Model of a configured prompt (its preset, or the defaults), and what to record about it."""
+    max_tokens = prompt_config.get("max_tokens")
+    preset_id = prompt_config.get("model_preset_id")
+    preset = session.get(ModelPreset, preset_id) if preset_id is not None else None
+    if preset_id is not None and preset is None:
+        logger.warning("%s prompt references missing model preset id=%s; using defaults", task_name, preset_id)
+    if preset:
+        llm = get_llm_model(
+            provider=preset.provider,
+            model=preset.model_id,
+            temperature=preset.temperature,
+            max_tokens=max_tokens,
+            thinking_mode=preset.thinking_mode or None,
+            use_flex=use_flex,
+        )
+    else:
+        llm = get_llm_model(task_name=task_name, max_tokens=max_tokens, use_flex=use_flex)
+    return llm, {
+        "provider": preset.provider if preset else None,
+        "model": preset.model_id if preset else None,
+        "temperature": preset.temperature if preset else None,
+        "max_tokens": max_tokens,
+    }
+
 
 def _load_api_key_from_env_file(key_name: str) -> str:
     candidates = [

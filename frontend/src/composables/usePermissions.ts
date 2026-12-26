@@ -40,6 +40,18 @@ const PERMISSIONS: Record<Resource, Record<string, Role[]>> = {
     create: ['editor', 'publisher', 'admin'],  // editors also need per-lesson assignment check
     cancel: ['admin'],
   },
+  booklets: {
+    read:          ['editor', 'publisher', 'admin'],
+    create:        ['editor', 'publisher', 'admin'],
+    update:        ['editor', 'publisher', 'admin'],
+    change_status: ['publisher', 'admin'],  // archiving is admin only
+    delete:        ['admin'],
+  },
+  syntheses: {
+    read:     ['reader', 'editor', 'publisher', 'admin'],  // readers: only when the booklet is ready
+    generate: ['publisher', 'admin'],
+    update:   ['editor', 'publisher', 'admin'],
+  },
   configuration: {
     read:   ['publisher', 'admin'],
     update: ['admin'],

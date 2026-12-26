@@ -26,6 +26,7 @@ Un bandeau indique lorsqu'un traitement est en cours.
 Les onglets apparaissent selon les donnees presentes:
 
 - Resume
+- Idees
 - Version redigee
 - Sources
 - Transcription
@@ -37,6 +38,15 @@ Les onglets apparaissent selon les donnees presentes:
 - Exporter/importer des contenus (Markdown, Word, PDF selon onglet)
 - Consulter l'historique et restaurer des versions
 - Lancer les etapes restantes du pipeline
+
+## Onglet Idees
+
+L'etape **Idees** du lancement des taches extrait les idees de la version redigee: question centrale, fil conducteur, puis les idees regroupees par partie, avec leur type, un resume et une citation.
+
+- Les idees ne sont pas modifiables a la main: relancez l'extraction pour les mettre a jour
+- **Paragraphes sources** affiche les paragraphes sur lesquels l'idee s'appuie
+- Une citation non retrouvee dans ces paragraphes est signalee
+- Un bandeau previent lorsque la version redigee a change depuis l'extraction
 
 ## Termes hébreux
 

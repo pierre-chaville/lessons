@@ -61,6 +61,14 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 | **Tasks**      | read   | ❌     | ✅*    | ✅        | ✅    |
 |                | create | ❌     | ✅*    | ✅        | ✅    |
 |                | cancel | ❌     | ❌     | ❌        | ✅    |
+| **Booklets**   | read   | ❌     | ✅     | ✅        | ✅    |
+|                | create | ❌     | ✅     | ✅        | ✅    |
+|                | update | ❌     | ✅     | ✅        | ✅    |
+|                | change status | ❌ | ❌  | ✅‡       | ✅    |
+|                | delete | ❌     | ❌     | ❌        | ✅    |
+| **Syntheses**  | read   | ✅§    | ✅     | ✅        | ✅    |
+|                | generate | ❌   | ❌     | ✅        | ✅    |
+|                | update | ❌     | ✅     | ✅        | ✅    |
 | **Model presets** | read | ❌   | ❌     | ✅        | ✅    |
 |                | create | ❌     | ❌     | ❌        | ✅    |
 |                | update | ❌     | ❌     | ❌        | ✅    |
@@ -76,11 +84,21 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 
 † **Publishers manage users with restrictions**: they cannot grant the `admin` role (create, invite or role change), and cannot change the role of or delete a user who is `admin`. "Manage" covers creating, inviting, revoking invitations, changing roles and deleting users.
 
+‡ **Only admins can archive a booklet.** Publishers can make the other status changes.
+
+§ **Readers can read a synthesis only when its booklet is `ready`.** This is a resource-level check, in addition to the role check; lists are filtered in the query. Readers use dedicated endpoints that return the synthesis and the lesson paragraphs it cites, and give no access to the rest of the booklet.
+
+**Booklets**: ordered collections of lessons. *Update* covers the metadata and the composition (lessons, chapters, order, CSV import). Previews and exports are a *read*. Launching lesson tasks in bulk from a booklet is a *task creation*: editors must be assigned to **all** the lessons concerned.
+
+**Syntheses**: the multi-document synthesis of a booklet. *Generate* covers launching the grouping, plan and writing steps, including writing a single section again, and choosing which version is current. *Update* covers editing the plan and the text by hand; it is refused when the booklet is `ready` or `archived`. Synthesis tasks are created only by the booklet endpoints: `POST /tasks` must reject their task types.
+
+**Lesson ideas**: the ideas extracted from a lesson have no resource of their own. Reading them is a *lesson read*; extracting them is a *task creation* on the lesson, so editors can do it only on lessons they are assigned to. They cannot be edited by hand.
+
 **My preferences**: personal display settings of the signed-in user (e.g. how Hebrew is displayed in lessons). A user only ever reads and updates **their own** preferences, identified by the token's user id — no endpoint takes a user id, so nobody (admin included) reads or changes another user's preferences.
 
 **Speakers**: the people who may speak in lessons (name, voice sample, display order), used by multimodal transcription to tell speakers apart. Reading covers listing speakers and playing their voice samples; uploading or removing a voice sample is an *update*. Choosing the speakers **of a lesson** is a *lesson update* (`PATCH /lessons/{id}` with `speaker_ids`), so editors can do it on lessons they are assigned to; it does not grant any right on speakers themselves.
 
-**Glossary**: covers the Hebrew-keyed glossary and the read-only legacy glossary. YAML export (glossary and legacy) is a *read*; YAML import is a *create/update*. Exception: reading a **lesson** includes the display data (Hebrew, transliteration, translation, type, Sefaria title/ref) of the glossary entries that appear in that lesson's edited text, summary and transcript (`GET /lessons/{id}/hebrew-terms`), so every role that can read the lesson can display it in their chosen Hebrew mode. This does not grant access to the glossary itself.
+**Glossary**: covers the Hebrew-keyed glossary and the read-only legacy glossary. YAML export (glossary and legacy) is a *read*; YAML import is a *create/update*. Exception: reading a **lesson** includes the display data (Hebrew, transliteration, translation, type, Sefaria title/ref) of the glossary entries that appear in that lesson's edited text, summary, transcript and ideas (`GET /lessons/{id}/hebrew-terms`), so every role that can read the lesson can display it in their chosen Hebrew mode. This does not grant access to the glossary itself.
 
 ### Backend Enforcement
 
@@ -118,6 +136,8 @@ const PERMISSIONS = {
   speakers:      { read: ['reader','editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   glossary:      { read: ['editor','publisher','admin'], create: ['publisher','admin'], update: ['publisher','admin'], delete: ['publisher','admin'] },
   tasks:         { read: ['editor','publisher','admin'], create: ['editor','publisher','admin'], cancel: ['admin'] }, // editor: only on assigned lessons, see below
+  booklets:      { read: ['editor','publisher','admin'], create: ['editor','publisher','admin'], update: ['editor','publisher','admin'], change_status: ['publisher','admin'], delete: ['admin'] }, // archiving: admin only, see above
+  syntheses:     { read: ['reader','editor','publisher','admin'], generate: ['publisher','admin'], update: ['editor','publisher','admin'] }, // reader: only when the booklet is ready, see above
   model_presets: { read: ['publisher','admin'], create: ['admin'], update: ['admin'], delete: ['admin'] },
   configuration: { read: ['publisher','admin'], update: ['admin'] },
   users:         { read: ['publisher','admin'], manage: ['publisher','admin'] }, // publisher: cannot grant or touch admin, see below

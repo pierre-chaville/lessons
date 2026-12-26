@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Tab, TabGroup, TabList } from '@headlessui/vue'
 import {
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
@@ -21,6 +22,7 @@ import { configApi } from '@/api/config'
 import type {
   BookletDetail,
   BookletStatus,
+  BookletType,
   LessonListItem,
   CourseTreeNode,
   BookletItem,
@@ -29,6 +31,7 @@ import type {
 } from '@/api/types'
 import CourseTreeItem from '@/components/CourseTreeItem.vue'
 import BookletDocumentModal from '@/components/BookletDocumentModal.vue'
+import SynthesisPanel from '@/components/syntheses/SynthesisPanel.vue'
 import { useToast } from '@/composables/useToast'
 import { usePermissions } from '@/composables/usePermissions'
 
@@ -42,7 +45,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const toast = useToast()
-const { role } = usePermissions()
+const { can, role } = usePermissions()
 const loading = ref(false)
 const mutating = ref(false)
 const showBookletExportModal = ref(false)
@@ -72,11 +75,13 @@ const selectedProcesses = ref({
   extraction: false,
   sources: false,
   summary: false,
+  ideas: false,
   brief: false,
 })
 
 const availableTranscribePrompts = ref<NamedPrompt[]>([])
 const availableSummaryPrompts = ref<NamedPrompt[]>([])
+const availableIdeasPrompts = ref<NamedPrompt[]>([])
 const availableCorrectionPrompts = ref<NamedPrompt[]>([])
 const availableEditionPrompts = ref<NamedPrompt[]>([])
 const availableExtractionPrompts = ref<NamedPrompt[]>([])
@@ -84,6 +89,7 @@ const availableSourcesPrompts = ref<NamedPrompt[]>([])
 
 const selectedTranscribePrompt = ref('')
 const selectedSummaryPrompt = ref('')
+const selectedIdeasPrompt = ref('')
 const selectedCorrectionPrompt = ref('')
 const selectedEditionPrompt = ref('')
 const selectedExtractionPrompt = ref('')
@@ -102,7 +108,14 @@ const bookletForm = ref({
   subtitle: '',
   description: '',
   status: 'draft' as BookletStatus,
+  booklet_type: 'collection' as BookletType,
 })
+
+/** Tabs of a synthesis booklet; a collection only has its composition. */
+const BOOKLET_TABS = ['composition', 'synthesis'] as const
+const selectedTab = ref(0)
+const hasSynthesis = computed(() => detail.value?.booklet_type === 'synthesis' && can('syntheses', 'read'))
+const activeTab = computed(() => (hasSynthesis.value ? BOOKLET_TABS[selectedTab.value] : 'composition'))
 
 const statusClass = (status: string) => {
   if (status === 'ready') return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
@@ -347,6 +360,7 @@ const openEditBookletModal = () => {
     subtitle: detail.value.subtitle || '',
     description: detail.value.description || '',
     status: (detail.value.status as BookletStatus) || 'draft',
+    booklet_type: detail.value.booklet_type,
   }
   showEditBookletModal.value = true
 }
@@ -368,6 +382,7 @@ const saveBookletMeta = async () => {
     if (canEditBookletMetadata.value) {
       await bookletsApi.update(props.bookletId, {
         title: bookletForm.value.title.trim(),
+        booklet_type: bookletForm.value.booklet_type,
         subtitle: bookletForm.value.subtitle.trim() || null,
         description: bookletForm.value.description.trim() || null,
       })
@@ -597,6 +612,7 @@ const openProcessModal = async () => {
     extraction: false,
     sources: false,
     summary: false,
+    ideas: false,
     brief: false,
   }
   useFlexMode.value = true
@@ -605,6 +621,7 @@ const openProcessModal = async () => {
     const config = await configApi.get()
     loadPrompts((config as AppConfig).transcribe, availableTranscribePrompts, selectedTranscribePrompt)
     loadPrompts((config as AppConfig).summary, availableSummaryPrompts, selectedSummaryPrompt)
+    loadPrompts((config as AppConfig).ideas, availableIdeasPrompts, selectedIdeasPrompt)
     loadPrompts((config as AppConfig).correction, availableCorrectionPrompts, selectedCorrectionPrompt)
     loadPrompts((config as AppConfig).edition, availableEditionPrompts, selectedEditionPrompt)
     loadPrompts((config as AppConfig).extraction, availableExtractionPrompts, selectedExtractionPrompt)
@@ -627,6 +644,7 @@ const selectAllProcesses = () => {
     extraction: true,
     sources: true,
     summary: true,
+    ideas: true,
     brief: true,
   }
 }
@@ -648,6 +666,7 @@ const launchBookletTasks = async () => {
     extraction: 'extraction',
     sources: 'sources',
     summary: 'summary',
+    ideas: 'ideas',
     brief: 'brief',
   }
   const taskParametersByType: Record<string, Record<string, unknown>> = {}
@@ -690,6 +709,12 @@ const launchBookletTasks = async () => {
   if (selected.includes('summary')) {
     taskParametersByType.summary = {
       prompt_type: selectedSummaryPrompt.value,
+      use_flex: useFlexMode.value,
+    }
+  }
+  if (selected.includes('ideas')) {
+    taskParametersByType.ideas = {
+      prompt_type: selectedIdeasPrompt.value,
       use_flex: useFlexMode.value,
     }
   }
@@ -846,7 +871,10 @@ onMounted(async () => {
     loadingPicker.value = false
   }
 })
-watch(() => props.bookletId, loadDetail)
+watch(() => props.bookletId, () => {
+  selectedTab.value = 0
+  void loadDetail()
+})
 </script>
 
 <template>
@@ -923,7 +951,27 @@ watch(() => props.bookletId, loadDetail)
         </div>
       </div>
 
-      <div class="p-5">
+      <TabGroup v-if="hasSynthesis" as="div" :selected-index="selectedTab" @change="selectedTab = $event">
+        <TabList class="flex gap-6 border-b border-gray-200 px-5 dark:border-gray-700">
+          <Tab v-for="tab in BOOKLET_TABS" :key="tab" v-slot="{ selected }" class="focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <span
+              :class="[
+                '-mb-px block border-b-2 py-3 text-sm font-medium',
+                selected
+                  ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                  : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white',
+              ]"
+            >
+              {{ t(`booklets.tabs.${tab}`) }}
+            </span>
+          </Tab>
+        </TabList>
+      </TabGroup>
+
+      <div v-if="activeTab === 'synthesis'" class="p-5">
+        <SynthesisPanel :booklet-id="detail.id" :editable="isDraft" />
+      </div>
+      <div v-else class="p-5">
         <div class="mb-3 flex items-center justify-between gap-3">
           <h4 class="text-sm font-semibold text-gray-900 dark:text-white">
             {{ t('booklets.itemsTitle') }}
@@ -1307,6 +1355,37 @@ watch(() => props.bookletId, loadDetail)
               <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors">
                 <input
                   type="checkbox"
+                  v-model="selectedProcesses.ideas"
+                  class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                />
+                <div class="flex-1">
+                  <div class="text-sm font-medium text-gray-900 dark:text-white">
+                    {{ t('lessons.processIdeas') }}
+                  </div>
+                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('lessons.processIdeasDesc') }}
+                  </div>
+                </div>
+              </label>
+              <div v-if="selectedProcesses.ideas && availableIdeasPrompts.length > 0">
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {{ t('lessons.ideasPromptType') }}
+                </label>
+                <select
+                  v-model="selectedIdeasPrompt"
+                  class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option v-for="prompt in availableIdeasPrompts" :key="prompt.name" :value="prompt.name">
+                    {{ prompt.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-3 items-start">
+              <label class="flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors">
+                <input
+                  type="checkbox"
                   v-model="selectedProcesses.brief"
                   class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
                 />
@@ -1390,6 +1469,21 @@ watch(() => props.bookletId, loadDetail)
               class="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100"
               :placeholder="t('booklets.placeholders.description')"
             />
+          </div>
+          <div>
+            <label for="booklet-type" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              {{ t('booklets.type.label') }}
+            </label>
+            <select
+              id="booklet-type"
+              v-model="bookletForm.booklet_type"
+              :disabled="!canEditBookletMetadata"
+              class="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="collection">{{ t('booklets.type.collection') }}</option>
+              <option value="synthesis">{{ t('booklets.type.synthesis') }}</option>
+            </select>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('booklets.type.hint') }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
