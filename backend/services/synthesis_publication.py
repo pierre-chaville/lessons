@@ -17,7 +17,7 @@ from schemas.synthesis import (
     SynthesisLessonReference,
 )
 from services.hebrew_terms import find_hebrew_terms
-from services.synthesis import SynthesisNotFoundError, get_chapters, get_sections
+from services.synthesis import SynthesisNotFoundError, get_chapters, get_sections, get_version
 from services.synthesis_citations import build_citations
 
 
@@ -59,11 +59,21 @@ def list_published(session: Session) -> PublishedSynthesisList:
 
 
 def get_published(session: Session, booklet_id: int) -> PublishedSynthesis:
-    """Text of a finished synthesis and the paragraphs it cites."""
+    """A finished synthesis, or SynthesisNotFoundError."""
     row = session.exec(_published_query().where(Booklet.id == booklet_id)).first()
     if row is None:
         raise SynthesisNotFoundError("Synthesis not found")
-    booklet, version = row
+    return build_document(session, *row)
+
+
+def get_version_document(session: Session, booklet_id: int, version_id: int) -> PublishedSynthesis:
+    """Any version, finished or not: for the people who make the synthesis."""
+    version = get_version(session, booklet_id, version_id)
+    return build_document(session, session.get_one(Booklet, booklet_id), version)
+
+
+def build_document(session: Session, booklet: Booklet, version: BookletSynthesis) -> PublishedSynthesis:
+    """Written sections of a version, in the order of the plan, and the paragraphs they cite."""
     sections = [section for section in get_sections(session, version.id) if section.content]
     chapters = [
         PublishedChapter(

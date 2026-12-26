@@ -1,9 +1,11 @@
 """Synthesis of a booklet: writing of the sections, citations, reader endpoints (fake LLM, SQLite)."""
 
 from collections.abc import Iterator
+from io import BytesIO
 import re
 from types import SimpleNamespace
 
+from docx import Document
 from fastapi import FastAPI
 import httpx
 import pytest
@@ -400,6 +402,58 @@ async def test_readers_only_see_finished_syntheses(session, version, monkeypatch
         session.add(booklet)
         _set_status(session, version, "ready")
         assert not await visible()
+
+
+@pytest.mark.anyio
+async def test_export(session, version, monkeypatch) -> None:
+    crud.create_glossary_entry(session, {"hebrew": "עֲמָלֵק", "translit": "Amalek"})
+    _use(monkeypatch, A="# Titre\n\nעֲמָלֵק [E2:P002][E1:P002].", B=RuntimeError("down"), C="C [E2:P003].")
+    base = f"/booklets/{version.booklet_id}/synthesis/versions/{version.id}/exports"
+    published = f"/syntheses/{version.booklet_id}/exports"
+    async with _client(session, "editor") as client:
+        assert (await client.get(f"{base}/md")).status_code == 400  # no text
+        await _write(session, version)
+        markdown = (await client.get(f"{base}/md", params={"lang": "fr"})).text
+        assert markdown == (
+            "# Pourim\n\n## Table des matières\n\n1. C1\n   - A\n2. C2\n   - C\n\n---\n\n"
+            "## 1. C1\n\n### A\n\n#### Titre\n\nעֲמָלֵק [1][2].\n\n## 2. C2\n\n### C\n\nC [3].\n\n"
+            "---\n\n## Sources\n\n[1] L2, § 2\n\n[2] L1, § 2\n\n[3] L2, § 3\n"
+        )
+        options = {
+            "include_table_of_contents": False,
+            "include_cited_paragraphs": True,
+            "hebrew_primary": "translit",
+            "hebrew_supplement": "none",
+        }
+        markdown = (await client.get(f"{base}/md", params=options)).text
+        assert "contents" not in markdown and "Amalek [1][2]." in markdown
+        assert markdown.endswith("[1] L2, § 2\n\n> Texte 2.2\n\n[2] L1, § 2\n\n> Texte 1.2\n\n[3] L2, § 3\n\n> Texte 2.3\n")
+        word = await client.get(f"{base}/docx")
+        paragraphs = [paragraph.text for paragraph in Document(BytesIO(word.content)).paragraphs]
+        assert "עֲמָלֵק [1][2]." in paragraphs and "[2] L1, § 2" in paragraphs
+        assert (await client.get(f"{base}/odt")).status_code == 422
+    async with _client(session, "reader") as client:
+        assert (await client.get(f"{base}/md")).status_code == 403
+        assert (await client.get(f"{published}/md")).status_code == 404
+        _set_status(session, version, "ready")
+        assert (await client.get(f"{published}/md")).status_code == 200
+        crud.delete_lesson(session, 2)
+        assert "[1] Deleted lesson\n\n[2] L1, § 2" in (await client.get(f"{published}/md")).text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", ["ready", "archived"])
+async def test_writing_is_locked(session, version, monkeypatch, status: str) -> None:
+    _use(monkeypatch)
+    _set_status(session, version, status)
+    base = f"/booklets/{version.booklet_id}/synthesis/versions/{version.id}"
+    async with _client(session, "admin") as client:
+        for body in ({}, {"rewrite_all": True}, {"section_id": 1}):
+            assert (await client.post(f"{base}/write", json=body)).status_code == 409
+        text_url = f"{base}/sections/{_section(session, 'A').id}/text"
+        assert (await client.put(text_url, json={"content_revision": 0, "content": "x"})).status_code == 409
+    assert session.exec(select(Task)).all() == []
+    assert len(session.exec(select(BookletSynthesis)).all()) == 1
 
 
 def test_startup_migration_adds_the_text_columns(monkeypatch: pytest.MonkeyPatch) -> None:

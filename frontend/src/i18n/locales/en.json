@@ -558,6 +558,12 @@
       "cite": "Cite",
       "citeReference": "Cite {reference}"
     },
+    "export": {
+      "open": "Export the synthesis",
+      "title": "Export the synthesis",
+      "citedParagraphs": "Add the text of the cited paragraphs",
+      "citedParagraphsHint": "Each source of the final list is followed by the lesson paragraph. The document is much longer."
+    },
     "citation": {
       "title": "Citation {number}",
       "unavailable": "The cited lesson is no longer available",

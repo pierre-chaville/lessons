@@ -3,6 +3,7 @@ import type {
   BookletSynthesisOverview,
   PublishedSynthesis,
   PublishedSynthesisList,
+  SynthesisExportOptions,
   SynthesisGroupRequest,
   SynthesisParagraph,
   SynthesisPlanRequest,
@@ -14,6 +15,22 @@ import type {
 } from './types'
 
 const base = (bookletId: number) => `/booklets/${bookletId}/synthesis`
+
+const exportFile = (url: string, { format, hebrew, ...options }: SynthesisExportOptions) =>
+  apiClient
+    .get<Blob>(`${url}/exports/${format}`, {
+      responseType: 'blob',
+      params: {
+        ...options,
+        ...(hebrew && {
+          hebrew_primary: hebrew.primary,
+          hebrew_supplement: hebrew.supplement,
+          hebrew_frequency: hebrew.frequency,
+          hebrew_quotations: hebrew.quotations_in_hebrew,
+        }),
+      },
+    })
+    .then((r) => r.data)
 
 export const synthesesApi = {
   overview: (bookletId: number) =>
@@ -51,6 +68,12 @@ export const synthesesApi = {
     apiClient
       .put<SynthesisVersion>(`${base(bookletId)}/versions/${versionId}/sections/${sectionId}/text`, data)
       .then((r) => r.data),
+
+  exportVersion: (bookletId: number, versionId: number, options: SynthesisExportOptions) =>
+    exportFile(`${base(bookletId)}/versions/${versionId}`, options),
+
+  exportPublished: (bookletId: number, options: SynthesisExportOptions) =>
+    exportFile(`/syntheses/${bookletId}`, options),
 
   /** Finished syntheses, for every role. */
   listPublished: () => apiClient.get<PublishedSynthesisList>('/syntheses').then((r) => r.data),

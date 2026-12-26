@@ -37,6 +37,7 @@ backend/bench/
   score.py                 # metrics computation
   judge.py                 # LLM-judge metrics: planning, cost, calls, cached judgments
   sefaria.py               # Sefaria texts (reference checks of faithfulness)
+  synthesis.py             # faithfulness of a multi-document synthesis, from its Markdown export
   review_app/              # local FastAPI + Vue.js UI to browse the results
   results/                 # SQLite database, Sefaria cache, audio cuts (git-ignored)
 ```
@@ -948,6 +949,28 @@ not include the reasoning tokens of thinking models: compare with the actual cos
 `--limit 1` run. Judge calls count
 too: for edition and summary they cost about as much as the generation itself (the judge reads the
 whole input for faithfulness).
+
+## Faithfulness of a synthesis
+
+A multi-document synthesis (Synthesis tab of a booklet) is not a step of the campaigns: there is no
+gold for it. `bench/synthesis.py` checks the text of one synthesis, section by section, because a
+valid reference does not prove that the claim is supported:
+
+1. in the app, **Export the synthesis** in Markdown with **Add the text of the cited paragraphs**
+   (this file is private data, like `data/`: keep it out of git);
+2. from `backend/`: `python -m bench.synthesis <export.md> --config bench/configs/<campaign>.yaml`
+   (only the `judge` section of the campaign is used; `--limit 3` for a quick test, `--no-sefaria`
+   to skip the reference checks). The estimated cost is shown before the calls.
+
+The source of a section is the set of paragraphs it cites, so a claim that comes from a paragraph
+that is not cited is counted as not supported. The value is the one of `faithfulness` with its
+default policy. Two more findings are computed without any call and do not change the value:
+`misplaced` (the evidence is in another paragraph than the one cited after the claim) and `uncited`
+(no citation after the claim in its paragraph).
+
+The report is written in `reports/<name>_faithfulness.md`. The judgments are stored in
+`results/synthesis/<name>.json`: after a failure, or when some sections change, only the missing
+ones are judged again.
 
 ## Review app
 

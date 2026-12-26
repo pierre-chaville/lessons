@@ -7,6 +7,7 @@ import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import { bookletsApi } from '@/api/booklets'
 import { synthesesApi } from '@/api/syntheses'
 import type {
+  SynthesisExportOptions,
   SynthesisGroupRequest,
   SynthesisPlanRequest,
   SynthesisPlanUpdate,
@@ -19,6 +20,7 @@ import { usePermissions } from '@/composables/usePermissions'
 import { useSynthesisText } from '@/composables/useSynthesisText'
 import { useToast } from '@/composables/useToast'
 import { writingProgress, type SynthesisLaunchStep } from '@/utils/synthesisText'
+import SynthesisExportButton from './SynthesisExportButton.vue'
 import SynthesisLaunchDialog from './SynthesisLaunchDialog.vue'
 import SynthesisLessonsStatus from './SynthesisLessonsStatus.vue'
 import SynthesisPlanEditor from './SynthesisPlanEditor.vue'
@@ -176,6 +178,12 @@ const saveSection = (sectionId: number, update: SynthesisSectionTextUpdate): Pro
   }, 'synthesis.errors.save')
 }
 
+const exportVersion = (options: SynthesisExportOptions): Promise<Blob> => {
+  const versionId = version.value?.id
+  if (versionId == null) return Promise.reject(new Error('No version to export'))
+  return synthesesApi.exportVersion(props.bookletId, versionId, options)
+}
+
 const makeCurrent = async () => {
   const versionId = version.value?.id
   if (versionId == null) return
@@ -243,6 +251,12 @@ const primaryButton =
       </p>
 
       <div v-if="!isEditing" class="flex flex-wrap gap-2">
+        <SynthesisExportButton
+          v-if="version && progress.written > 0"
+          :title="version.title"
+          :has-hebrew-terms="version.hebrew_terms.length > 0"
+          :export-document="exportVersion"
+        />
         <button
           v-if="canGenerate && summary && !summary.is_current"
           type="button"

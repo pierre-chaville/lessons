@@ -6,9 +6,9 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlmodel import Session
 
 from auth import _extract_role, require_roles
@@ -26,8 +26,15 @@ from schemas.synthesis import (
     SynthesisWriteRequest,
 )
 from schemas.task import TaskResponse
+from schemas.user_preference import (
+    HebrewDisplaySettings,
+    HebrewPrimaryForm,
+    HebrewSupplementForm,
+    HebrewSupplementFrequency,
+)
 from services import synthesis as synthesis_service
-from services import synthesis_publication, synthesis_writing
+from services import synthesis_export, synthesis_publication, synthesis_writing
+from services.exports import ExportFormat
 from services.synthesis import SynthesisConflictError, SynthesisError, SynthesisNotFoundError
 
 router = APIRouter(prefix="/booklets/{booklet_id}/synthesis", tags=["Syntheses"])
@@ -49,6 +56,47 @@ def _http_errors() -> Iterator[None]:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     except SynthesisError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+
+
+def _export_options(
+    lang: str | None = Query(None),
+    include_table_of_contents: bool = Query(True),
+    include_cited_paragraphs: bool = Query(False),
+    hebrew_primary: HebrewPrimaryForm | None = Query(None),
+    hebrew_supplement: HebrewSupplementForm = Query("alternate"),
+    hebrew_frequency: HebrewSupplementFrequency = Query("first"),
+    hebrew_quotations: bool = Query(True),
+) -> dict[str, Any]:
+    """Options of an export. Without ``hebrew_primary``, Hebrew terms are exported as stored."""
+    return {
+        "language": lang,
+        "include_table_of_contents": include_table_of_contents,
+        "include_cited_paragraphs": include_cited_paragraphs,
+        "hebrew_display": HebrewDisplaySettings(
+            primary=hebrew_primary,
+            supplement=hebrew_supplement,
+            frequency=hebrew_frequency,
+            quotations_in_hebrew=hebrew_quotations,
+        )
+        if hebrew_primary is not None
+        else None,
+    }
+
+
+ExportOptions = Annotated[dict[str, Any], Depends(_export_options)]
+
+
+def _export_response(
+    session: Session, document: PublishedSynthesis, export_format: ExportFormat, options: dict[str, Any]
+) -> Response:
+    content, filename, media_type = synthesis_export.export_synthesis(
+        session, document, export_format, **options
+    )
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 def _actor(claims: dict[str, Any]) -> dict[str, Any]:
@@ -175,6 +223,22 @@ def update_section_text(
         )
 
 
+
+@router.get("/versions/{version_id}/exports/{export_format}")
+def export_synthesis_version(
+    booklet_id: int,
+    version_id: int,
+    export_format: ExportFormat,
+    options: ExportOptions,
+    session: Session = Depends(get_session),
+    _: dict[str, Any] = Depends(require_roles(SYNTHESIS_READ_ROLES)),
+) -> Response:
+    """Export the written sections of any version."""
+    with _http_errors():
+        document = synthesis_publication.get_version_document(session, booklet_id, version_id)
+        return _export_response(session, document, export_format, options)
+
+
 @published_router.get("", response_model=PublishedSynthesisList)
 def list_published_syntheses(
     session: Session = Depends(get_session),
@@ -193,3 +257,17 @@ def get_published_synthesis(
     """Text of a finished synthesis, with the lesson paragraphs it cites."""
     with _http_errors():
         return synthesis_publication.get_published(session, booklet_id)
+
+
+@published_router.get("/{booklet_id}/exports/{export_format}")
+def export_published_synthesis(
+    booklet_id: int,
+    export_format: ExportFormat,
+    options: ExportOptions,
+    session: Session = Depends(get_session),
+    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+) -> Response:
+    """Export a finished synthesis."""
+    with _http_errors():
+        document = synthesis_publication.get_published(session, booklet_id)
+        return _export_response(session, document, export_format, options)

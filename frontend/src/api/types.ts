@@ -900,6 +900,15 @@ export interface SynthesisSectionTextUpdate {
   content: string
 }
 
+export interface SynthesisExportOptions {
+  format: 'md' | 'docx' | 'pdf'
+  lang: string
+  include_table_of_contents: boolean
+  include_cited_paragraphs: boolean
+  /** Hebrew display of the document; omitted = exported as stored */
+  hebrew?: HebrewDisplaySettings
+}
+
 /** Finished synthesis, as shown to readers. */
 export interface PublishedSynthesisSummary {
   booklet_id: number

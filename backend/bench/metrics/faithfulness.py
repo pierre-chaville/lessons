@@ -244,20 +244,21 @@ def _check_references(claims: dict[int, dict], verdicts: list[dict], judge) -> l
     return results
 
 
-def judge(output: str, *, input_text: str, item=None, options: Optional[dict] = None, judge=None) -> dict:
+def judge(output: str, *, input_text: str, item=None, options: Optional[dict] = None, judge=None,
+          split_prompt: str = SPLIT_PROMPT, check_prompt: str = CHECK_PROMPT) -> dict:
     options = options or {}
     per_call = int(options.get("claims_per_call", DEFAULT_CLAIMS_PER_CALL))
     source = _source(input_text or "")[0]
     if not output.strip() or not source.strip():
         return {"claims": [], "verdicts": [], "references": []}
-    parsed = judge.ask(Claims, SPLIT_PROMPT.format(output=output))
+    parsed = judge.ask(Claims, split_prompt.format(output=output))
     claims = [{"id": i, "claim": c.claim.strip(), "output_quote": c.output_quote.strip()}
               for i, c in enumerate((c for c in parsed.claims if c.claim.strip()), start=1)]
     verdicts: list[dict] = []
     for start in range(0, len(claims), per_call):
         batch = claims[start:start + per_call]
         listing = "\n".join(f"{c['id']}. {c['claim']}" for c in batch)
-        result = judge.ask(ClaimVerdicts, CHECK_PROMPT.format(source=source, claims=listing))
+        result = judge.ask(ClaimVerdicts, check_prompt.format(source=source, claims=listing))
         ids = {c["id"] for c in batch}
         verdicts.extend(v.model_dump() for v in result.verdicts if v.id in ids)
     references = []

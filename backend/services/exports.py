@@ -486,7 +486,7 @@ def _build_sources_markdown(lesson: Lesson, session: Session, *, detailed: bool,
     return "\n".join(lines).strip() or labels["no_sources"]
 
 
-def _render_hebrew_for_export(
+def render_hebrew_for_export(
     session: Session, markdown: str, hebrew_display: HebrewDisplaySettings
 ) -> str:
     """Hebrew terms of a Hebrew-mode text shown in the display mode chosen for the export."""
@@ -571,7 +571,7 @@ def build_lesson_markdown_export(
         raise HTTPException(status_code=400, detail=f"Unsupported lesson export type: {export_type}")
 
     if hebrew_display is not None and hebrew_mode != HebrewMode.TRANSLIT:
-        content = _render_hebrew_for_export(session, content, hebrew_display)
+        content = render_hebrew_for_export(session, content, hebrew_display)
 
     lines: List[str] = []
     if preface:

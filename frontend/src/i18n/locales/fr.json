@@ -558,6 +558,12 @@
       "cite": "Citer",
       "citeReference": "Citer {reference}"
     },
+    "export": {
+      "open": "Exporter la synthèse",
+      "title": "Exporter la synthèse",
+      "citedParagraphs": "Ajouter le texte des paragraphes cités",
+      "citedParagraphsHint": "Chaque source de la liste finale est suivie du paragraphe de la session. Le document est nettement plus long."
+    },
     "citation": {
       "title": "Citation {number}",
       "unavailable": "La session citée n'est plus disponible",

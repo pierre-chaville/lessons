@@ -5,7 +5,7 @@ extraction 12, whose copy of the lesson text never changes. The numbers shown to
 the user are computed on reading, so they always follow the order of the plan.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 import re
 from typing import NamedTuple
 
@@ -55,6 +55,11 @@ def normalize_citations(content: str, allowed: Iterable[str]) -> tuple[str, int]
         return match[1] + "".join(f"[{reference}]" for reference in references) if references else ""
 
     return _CITATION.sub(replace, content), unknown
+
+
+def number_citations(content: str, numbers: Mapping[str, int]) -> str:
+    """Text with ``[1]`` instead of ``[E12:P003]``."""
+    return _STORED_CITATION.sub(lambda match: f"[{numbers[match[1]]}]" if match[1] in numbers else "", content)
 
 
 def count_uncited_paragraphs(content: str) -> int:

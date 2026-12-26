@@ -28,6 +28,8 @@ Un livret de type **Synthese** a un onglet **Synthese**, qui construit un plan p
 
 Dans la vue **Texte**, cliquer sur un numero de citation affiche le paragraphe cite et un lien vers la session. Chaque section peut etre modifiee ou redigee a nouveau; les paragraphes sans reference et les references invalides sont signales.
 
+**Exporter la synthese** produit un document Word, PDF ou Markdown avec les citations numerotees et la liste des sources a la fin. Le bouton **Exporter** du livret exporte, lui, les sessions.
+
 Relancer une etape cree une nouvelle version: les precedentes, avec leurs modifications, restent disponibles. Les idees que le modele n'a pas classees sont listees en bas de page.
 
 Le regroupement, le plan et la redaction sont lances par les publieurs et les administrateurs; les editeurs peuvent modifier le plan et le texte. Tout est verrouille quand le livret est **Pret** ou **Archive**. Quand il est **Pret**, tous les utilisateurs peuvent lire la version actuelle dans la page **Syntheses**.

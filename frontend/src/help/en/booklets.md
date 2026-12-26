@@ -28,6 +28,8 @@ A booklet of type **Synthesis** has a **Synthesis** tab, which builds a plan and
 
 In the **Text** view, click a citation number to see the cited paragraph and a link to the lesson. Each section can be edited or written again; paragraphs without reference and invalid references are flagged.
 
+**Export the synthesis** produces a Word, PDF or Markdown document with numbered citations and the list of sources at the end. The **Export** button of the booklet exports the lessons instead.
+
 Running a step again creates a new version: the previous ones, with their edits, stay available. The ideas that the model did not place are listed at the bottom of the page.
 
 Publishers and admins launch the grouping, the plan and the writing; editors can edit the plan and the text. Everything is locked when the booklet is **Ready** or **Archived**. When it is **Ready**, every user can read the current version on the **Syntheses** page.

@@ -90,7 +90,7 @@ Roles are managed in Clerk and transmitted via JWT claims. A user has exactly on
 
 **Booklets**: ordered collections of lessons. *Update* covers the metadata and the composition (lessons, chapters, order, CSV import). Previews and exports are a *read*. Launching lesson tasks in bulk from a booklet is a *task creation*: editors must be assigned to **all** the lessons concerned.
 
-**Syntheses**: the multi-document synthesis of a booklet. *Generate* covers launching the grouping, plan and writing steps, including writing a single section again, and choosing which version is current. *Update* covers editing the plan and the text by hand; it is refused when the booklet is `ready` or `archived`. Synthesis tasks are created only by the booklet endpoints: `POST /tasks` must reject their task types.
+**Syntheses**: the multi-document synthesis of a booklet. *Generate* covers launching the grouping, plan and writing steps, including writing a single section again, and choosing which version is current. *Update* covers editing the plan and the text by hand; it is refused when the booklet is `ready` or `archived`. Synthesis tasks are created only by the booklet endpoints: `POST /tasks` must reject their task types. Exporting a synthesis is a *read*: readers can export the ones that they can read.
 
 **Lesson ideas**: the ideas extracted from a lesson have no resource of their own. Reading them is a *lesson read*; extracting them is a *task creation* on the lesson, so editors can do it only on lessons they are assigned to. They cannot be edited by hand.
 

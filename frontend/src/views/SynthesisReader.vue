@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
 import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
 import { synthesesApi } from '@/api/syntheses'
-import type { PublishedSynthesis } from '@/api/types'
+import type { PublishedSynthesis, SynthesisExportOptions } from '@/api/types'
+import SynthesisExportButton from '@/components/syntheses/SynthesisExportButton.vue'
 import SynthesisTextView from '@/components/syntheses/SynthesisTextView.vue'
 
 const props = defineProps<{ bookletId: number | null }>()
@@ -14,6 +15,11 @@ const { t } = useI18n()
 
 const synthesis = ref<PublishedSynthesis | null>(null)
 const errorKey = ref<string | null>(null)
+
+const exportSynthesis = (options: SynthesisExportOptions): Promise<Blob> => {
+  if (!synthesis.value) return Promise.reject(new Error('No synthesis to export'))
+  return synthesesApi.exportPublished(synthesis.value.booklet_id, options)
+}
 
 const goToChapter = (chapterId: number) =>
   document.getElementById(`synthesis-chapter-${chapterId}`)?.scrollIntoView({ behavior: 'smooth' })
@@ -39,14 +45,22 @@ watch(
 
 <template>
   <div>
-    <button
-      type="button"
-      class="mb-6 inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
-      @click="emit('back')"
-    >
-      <ArrowLeftIcon class="h-4 w-4" />
-      {{ t('syntheses.back') }}
-    </button>
+    <div class="mb-6 flex items-center justify-between gap-3">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+        @click="emit('back')"
+      >
+        <ArrowLeftIcon class="h-4 w-4" />
+        {{ t('syntheses.back') }}
+      </button>
+      <SynthesisExportButton
+        v-if="synthesis"
+        :title="synthesis.title"
+        :has-hebrew-terms="synthesis.hebrew_terms.length > 0"
+        :export-document="exportSynthesis"
+      />
+    </div>
 
     <p v-if="errorKey" class="py-8 text-center text-sm text-red-600 dark:text-red-400">{{ t(errorKey) }}</p>
     <p v-else-if="!synthesis" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
