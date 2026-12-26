@@ -66,12 +66,14 @@ This is also useful outside a synthesis: it gives a structured summary of the le
 - **Input:** the plan, the paragraphs cited by the ideas of the section, and the titles and summaries of the neighbouring sections, to reduce repetition.
 - **Citations** are stored as stable references (lesson, extraction, paragraph). The numbers `[1]`, `[2]` are computed at display and export, so they follow the order of the plan.
 - **Validation:** references that were not in the input are removed and flagged; paragraphs without any citation are flagged. `used_paragraph_refs` is not needed: references are read from the text.
-- **Hebrew mode:** set on the prompt, as for the existing prompts. Lessons with different Hebrew modes can be mixed in the input.
+- **Hebrew mode:** there is no setting. Terms written in the Hebrew alphabet are found in the generated text and displayed in the user's mode, as for the ideas. Lessons with different Hebrew modes can be mixed in the input.
+- **Stored form:** citations are written `[E12:P003]` in the text: extraction 12, paragraph 3.
 
 ### Running steps again
 
 - Re-running step 2 or 3 creates a new synthesis version from the previous steps. The first plan completes the version created by the grouping. The previous version, with its manual edits, is kept and can be made current again.
 - Step 4 can be run again for one section. A warning is shown if the section was edited by hand.
+- Writing everything again creates a new version with the same plan. A new plan also starts without text: the previous texts stay in their version.
 - Each section is saved as soon as it is written. After a failure or a worker restart, relaunching writes only the missing sections.
 
 ## 4. Permissions
@@ -100,7 +102,7 @@ Booklets are not in the `AGENTS.md` matrix today. Add these rows there **before 
 | `lesson_idea` | extraction, position, part, title, type, summary, paragraph IDs, verbatim, `verbatim_found` |
 | `booklet_synthesis` | booklet, version number, title, angle, target length, extractions used, prompts and models used, `revision` (detects concurrent edits), `is_current`. A version without chapters has no plan yet |
 | `synthesis_chapter` | synthesis, position, title, summary |
-| `synthesis_section` | synthesis, chapter (empty before step 3), position, title, summary, idea IDs. Added in phase 3: text, Hebrew mode, status, `is_edited`, flags |
+| `synthesis_section` | synthesis, chapter (empty before step 3), position, title, summary, idea IDs. Text: content (empty until written), `content_revision`, `is_edited`, `content_report` (references removed, paragraphs without citation) |
 
 `booklet` gets a `booklet_type` column, `collection` by default. A collection can be turned into a synthesis. The existing booklet "chapter" items are not reused: they organize the list of lessons.
 

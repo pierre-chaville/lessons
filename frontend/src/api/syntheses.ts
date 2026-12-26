@@ -1,10 +1,15 @@
 import { apiClient } from './client'
 import type {
   BookletSynthesisOverview,
+  PublishedSynthesis,
+  PublishedSynthesisList,
   SynthesisGroupRequest,
+  SynthesisParagraph,
   SynthesisPlanRequest,
   SynthesisPlanUpdate,
+  SynthesisSectionTextUpdate,
   SynthesisVersion,
+  SynthesisWriteRequest,
   Task,
 } from './types'
 
@@ -28,4 +33,28 @@ export const synthesesApi = {
 
   makeCurrent: (bookletId: number, versionId: number) =>
     apiClient.post(`${base(bookletId)}/versions/${versionId}/current`),
+
+  launchWriting: (bookletId: number, versionId: number, data: SynthesisWriteRequest) =>
+    apiClient.post<Task>(`${base(bookletId)}/versions/${versionId}/write`, data).then((r) => r.data),
+
+  sectionParagraphs: (bookletId: number, versionId: number, sectionId: number) =>
+    apiClient
+      .get<SynthesisParagraph[]>(`${base(bookletId)}/versions/${versionId}/sections/${sectionId}/paragraphs`)
+      .then((r) => r.data),
+
+  updateSectionText: (
+    bookletId: number,
+    versionId: number,
+    sectionId: number,
+    data: SynthesisSectionTextUpdate,
+  ) =>
+    apiClient
+      .put<SynthesisVersion>(`${base(bookletId)}/versions/${versionId}/sections/${sectionId}/text`, data)
+      .then((r) => r.data),
+
+  /** Finished syntheses, for every role. */
+  listPublished: () => apiClient.get<PublishedSynthesisList>('/syntheses').then((r) => r.data),
+
+  published: (bookletId: number) =>
+    apiClient.get<PublishedSynthesis>(`/syntheses/${bookletId}`).then((r) => r.data),
 }

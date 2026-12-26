@@ -42,6 +42,13 @@ Lesson excerpts:
 {context}
 `
 
+const defaultSynthesis = (): AppConfig['synthesis'] => ({
+  target_words: 15000,
+  grouping: { prompt: '', model_preset_id: null, max_tokens: 32000 },
+  plan: { prompt: '', model_preset_id: null, max_tokens: 16000 },
+  writing: { prompt: '', model_preset_id: null, max_tokens: 16000 },
+})
+
 const defaultTranscribePrompt = (name = ''): TranscribePrompt => ({
   name,
   mode: 'asr',
@@ -73,11 +80,7 @@ const config = ref<AppConfig>({
     prompts: [{ name: 'Default', text: '', model_preset_id: null, max_tokens: 1200, hebrew_mode: DEFAULT_HEBREW_MODE }],
   },
   ideas: { idea_types: [], prompts: [] },
-  synthesis: {
-    target_words: 15000,
-    grouping: { prompt: '', model_preset_id: null, max_tokens: 32000 },
-    plan: { prompt: '', model_preset_id: null, max_tokens: 16000 },
-  },
+  synthesis: defaultSynthesis(),
   brief: { model_preset_id: null, max_tokens: 1000, prompt: '' },
   glossary: { model_preset_id: null, max_tokens: 8000, prompt: '' },
   transcribe: {
@@ -164,13 +167,7 @@ const normalizeConfigShape = () => {
   if (!Array.isArray(config.value.ideas?.prompts) || !Array.isArray(config.value.ideas?.idea_types)) {
     config.value.ideas = { idea_types: [], prompts: [] }
   }
-  if (!config.value.synthesis?.grouping || !config.value.synthesis?.plan) {
-    config.value.synthesis = {
-      target_words: 15000,
-      grouping: { prompt: '', model_preset_id: null, max_tokens: 32000 },
-      plan: { prompt: '', model_preset_id: null, max_tokens: 16000 },
-    }
-  }
+  config.value.synthesis = { ...defaultSynthesis(), ...config.value.synthesis }
   if (!config.value.transcribe) config.value.transcribe = { language: 'fr', prompts: [] }
   if (!config.value.transcribe.language) config.value.transcribe.language = 'fr'
   const transcribePrompts = Array.isArray(config.value.transcribe.prompts) ? config.value.transcribe.prompts : []

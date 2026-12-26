@@ -18,16 +18,19 @@ La section Livrets permet de composer des documents multi-sessions et de piloter
 
 ## Synthese multi-documents
 
-Un livret de type **Synthese** a un onglet **Synthese**, qui construit un plan a partir des idees de ses sessions. Le type se choisit a la creation, ou plus tard avec **Modifier**.
+Un livret de type **Synthese** a un onglet **Synthese**, qui construit un plan puis un texte a partir des idees de ses sessions. Le type se choisit a la creation, ou plus tard avec **Modifier**.
 
 1. **Idees**: l'onglet indique les sessions dont les idees manquent ou ne sont plus a jour, et permet de les extraire
 2. **Regrouper les idees**: les idees proches de toutes les sessions sont reunies en groupes. L'angle et la longueur visee sont facultatifs
 3. **Creer le plan**: les groupes deviennent les sections d'un plan en chapitres
 4. **Modifier le plan**: renommer, reordonner, deplacer une section ou la sortir du plan
+5. **Rediger**: chaque section est redigee a partir des paragraphes des sessions et enregistree des qu'elle est prete. En cas d'echec, relancer ne redige que les sections manquantes
+
+Dans la vue **Texte**, cliquer sur un numero de citation affiche le paragraphe cite et un lien vers la session. Chaque section peut etre modifiee ou redigee a nouveau; les paragraphes sans reference et les references invalides sont signales.
 
 Relancer une etape cree une nouvelle version: les precedentes, avec leurs modifications, restent disponibles. Les idees que le modele n'a pas classees sont listees en bas de page.
 
-Le regroupement et le plan sont lances par les publieurs et les administrateurs; les editeurs peuvent modifier le plan. Tout est verrouille quand le livret est **Pret** ou **Archive**.
+Le regroupement, le plan et la redaction sont lances par les publieurs et les administrateurs; les editeurs peuvent modifier le plan et le texte. Tout est verrouille quand le livret est **Pret** ou **Archive**. Quand il est **Pret**, tous les utilisateurs peuvent lire la version actuelle dans la page **Syntheses**.
 
 ## Exports et traitements
 

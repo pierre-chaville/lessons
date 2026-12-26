@@ -31,6 +31,8 @@ import GlossaryList from './views/GlossaryList.vue';
 import SpeakersList from './views/SpeakersList.vue';
 import BookletsList from './views/BookletsList.vue';
 import BookletDetail from './views/BookletDetail.vue';
+import SynthesesList from './views/SynthesesList.vue';
+import SynthesisReader from './views/SynthesisReader.vue';
 import ProcessingTasks from './views/ProcessingTasks.vue';
 import UsersManagement from './views/UsersManagement.vue';
 import AuditLogViewer from './views/AuditLogViewer.vue';
@@ -59,7 +61,7 @@ const getInitialRoute = () => {
   const path = raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
 
   // Known routes
-  const routes = ['/search', '/assistant', '/courses', '/themes', '/speakers', '/glossary', '/booklets', '/booklets/detail', '/processing', '/users', '/admin', '/admin/audit-log', '/model-presets', '/preferences'];
+  const routes = ['/syntheses', '/search', '/assistant', '/courses', '/themes', '/speakers', '/glossary', '/booklets', '/booklets/detail', '/processing', '/users', '/admin', '/admin/audit-log', '/model-presets', '/preferences'];
   const match = routes.find(r => path === r);
   if (match) return match;
 
@@ -69,6 +71,9 @@ const getInitialRoute = () => {
   }
   if (path.startsWith('/booklets/')) {
     return '/booklets/detail';
+  }
+  if (path.startsWith('/syntheses/')) {
+    return '/syntheses/detail';
   }
   if (path === '/booklets') {
     return '/booklets';
@@ -90,6 +95,7 @@ const usersListRef = ref(null);
 const modelPresetsRef = ref(null);
 const bookletsListRef = ref(null);
 const selectedBookletId = ref(null);
+const selectedSynthesisId = ref(null);
 const isHelpDrawerOpen = ref(false);
 const helpMarkdownContent = ref('');
 const helpHtmlContent = ref('');
@@ -122,6 +128,9 @@ const helpPageConfig = computed(() => {
   if (currentRoute.value === '/speakers') return { slug: 'speakers', supportsTour: false, videoUrl: '' };
   if (currentRoute.value === '/booklets' || currentRoute.value === '/booklets/detail') {
     return { slug: 'booklets', supportsTour: false, videoUrl: '' };
+  }
+  if (currentRoute.value === '/syntheses' || currentRoute.value === '/syntheses/detail') {
+    return { slug: 'syntheses', supportsTour: false, videoUrl: '' };
   }
   if (currentRoute.value === '/processing') return { slug: 'processing', supportsTour: false, videoUrl: '' };
   if (currentRoute.value === '/users') return { slug: 'users', supportsTour: false, videoUrl: '' };
@@ -217,6 +226,9 @@ const pageTitle = computed(() => {
       return t('booklets.title');
     case '/booklets/detail':
       return t('booklets.title');
+    case '/syntheses':
+    case '/syntheses/detail':
+      return t('syntheses.title');
     case '/processing':
       return t('nav.processing');
     case '/users':
@@ -276,9 +288,29 @@ const closeBookletDetail = () => {
   window.history.pushState({}, '', '/booklets');
 };
 
+// The synthesis of a booklet is read at /syntheses/<booklet id>.
+const parseSynthesisIdFromPath = () => {
+  const match = window.location.pathname.match(/^\/syntheses\/(\d+)\/?$/);
+  return match ? Number(match[1]) : null;
+};
+
+const openSynthesis = (bookletId) => {
+  selectedSynthesisId.value = bookletId;
+  currentRoute.value = '/syntheses/detail';
+  window.history.pushState({}, '', `/syntheses/${bookletId}`);
+  window.scrollTo(0, 0);
+};
+
+const closeSynthesis = () => {
+  selectedSynthesisId.value = null;
+  currentRoute.value = '/syntheses';
+  window.history.pushState({}, '', '/syntheses');
+};
+
 const handleAppPopState = () => {
   currentRoute.value = getInitialRoute();
   selectedBookletId.value = parseBookletIdFromPath();
+  selectedSynthesisId.value = parseSynthesisIdFromPath();
 };
 
 // Initialize dark mode on mount
@@ -296,6 +328,7 @@ onMounted(() => {
   applyDarkMode(isDarkMode.value);
 
   selectedBookletId.value = parseBookletIdFromPath();
+  selectedSynthesisId.value = parseSynthesisIdFromPath();
   window.addEventListener('popstate', handleAppPopState);
 });
 
@@ -660,6 +693,14 @@ watch(
         </div>
       </div>
 
+      <!-- Finished syntheses -->
+      <div v-else-if="currentRoute === '/syntheses'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <SynthesesList @open="openSynthesis" />
+      </div>
+      <div v-else-if="currentRoute === '/syntheses/detail'" class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <SynthesisReader :booklet-id="selectedSynthesisId" @back="closeSynthesis" />
+      </div>
+
       <!-- Processing View -->
       <div v-else-if="currentRoute === '/processing'">
         <!-- Header -->
@@ -766,7 +807,7 @@ watch(
       </div>
 
       <!-- Placeholder for other views -->
-      <main v-else-if="!isViewingDetail && currentRoute !== '/lessons' && currentRoute !== '/search' && currentRoute !== '/assistant' && currentRoute !== '/courses' && currentRoute !== '/themes' && currentRoute !== '/speakers' && currentRoute !== '/glossary' && currentRoute !== '/booklets' && currentRoute !== '/booklets/detail' && currentRoute !== '/processing' && currentRoute !== '/users' && currentRoute !== '/admin' && currentRoute !== '/admin/audit-log' && currentRoute !== '/model-presets' && currentRoute !== '/preferences'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main v-else-if="!isViewingDetail && currentRoute !== '/lessons' && currentRoute !== '/search' && currentRoute !== '/assistant' && currentRoute !== '/courses' && currentRoute !== '/themes' && currentRoute !== '/speakers' && currentRoute !== '/glossary' && currentRoute !== '/booklets' && currentRoute !== '/booklets/detail' && !currentRoute.startsWith('/syntheses') && currentRoute !== '/processing' && currentRoute !== '/users' && currentRoute !== '/admin' && currentRoute !== '/admin/audit-log' && currentRoute !== '/model-presets' && currentRoute !== '/preferences'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div class="bg-white dark:bg-gray-800 shadow-sm rounded-lg p-8 text-center transition-colors">
           <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">
             {{ pageTitle }}

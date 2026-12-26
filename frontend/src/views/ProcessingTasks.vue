@@ -252,7 +252,8 @@ const getTaskTypeIcon = (taskType: TaskType) => {
     case 'brief':      return SparklesIcon
     case 'ideas':      return LightBulbIcon
     case 'synthesis_group':
-    case 'synthesis_plan': return RectangleGroupIcon
+    case 'synthesis_plan':
+    case 'synthesis_write': return RectangleGroupIcon
     default:           return DocumentTextIcon
   }
 }

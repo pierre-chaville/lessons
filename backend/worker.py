@@ -26,7 +26,8 @@ from services import (
 from services import lessons as lesson_service
 from services.glossary_completion import GLOSSARY_TASK_TYPE, complete_glossary_entries
 from services.lesson_ideas import IDEAS_TASK_TYPE, extract_lesson_ideas
-from services.synthesis import SYNTHESIS_TASK_TYPES, run_synthesis_task
+from services.synthesis import SYNTHESIS_TASK_TYPES, WRITE_TASK_TYPE, run_synthesis_task
+from services.synthesis_writing import run_writing_task
 from services.llm_utils import get_token_usage_tracker, reset_token_usage_tracker
 from services.rag_embeddings import rebuild_stale_rag_embeddings
 from memory_usage import format_memory_mb, get_rss_memory_mb
@@ -739,9 +740,12 @@ def process_synthesis_task(session: Session, task: Task):
 
     params = task.parameters or {}
     reset_token_usage_tracker()
-    report = run_synthesis_task(
-        session=session, task_type=task.task_type, parameters=params, created_by_id=task.created_by_id
-    )
+    if task.task_type == WRITE_TASK_TYPE:
+        report = run_writing_task(session=session, parameters=params)
+    else:
+        report = run_synthesis_task(
+            session=session, task_type=task.task_type, parameters=params, created_by_id=task.created_by_id
+        )
     update_task_status(
         session,
         task,

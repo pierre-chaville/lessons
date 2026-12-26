@@ -2,22 +2,28 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
-import { marked } from 'marked'
+import { Tab, TabGroup, TabList } from '@headlessui/vue'
 import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import { bookletsApi } from '@/api/booklets'
 import { synthesesApi } from '@/api/syntheses'
-import type { SynthesisGroupRequest, SynthesisPlanRequest, SynthesisPlanUpdate } from '@/api/types'
+import type {
+  SynthesisGroupRequest,
+  SynthesisPlanRequest,
+  SynthesisPlanUpdate,
+  SynthesisSection,
+  SynthesisSectionTextUpdate,
+} from '@/api/types'
 import HebrewTermsLayer from '@/components/lessons/HebrewTermsLayer.vue'
 import { useBookletSynthesis } from '@/composables/useBookletSynthesis'
-import { useHebrewDisplay } from '@/composables/useHebrewDisplay'
 import { usePermissions } from '@/composables/usePermissions'
+import { useSynthesisText } from '@/composables/useSynthesisText'
 import { useToast } from '@/composables/useToast'
-import { buildHebrewTermIndex, renderHebrewTerms } from '@/utils/hebrewText'
-import { escapePlainText } from '@/utils/transcriptText'
+import { writingProgress, type SynthesisLaunchStep } from '@/utils/synthesisText'
 import SynthesisLaunchDialog from './SynthesisLaunchDialog.vue'
 import SynthesisLessonsStatus from './SynthesisLessonsStatus.vue'
 import SynthesisPlanEditor from './SynthesisPlanEditor.vue'
 import SynthesisPlanView from './SynthesisPlanView.vue'
+import SynthesisTextPanel from './SynthesisTextPanel.vue'
 
 const props = defineProps<{
   bookletId: number
@@ -28,12 +34,18 @@ const props = defineProps<{
 const { t, d } = useI18n()
 const toast = useToast()
 const { can } = usePermissions()
-const { settings, loadFromServer } = useHebrewDisplay()
 const { overview, version, loadFailed, isStepRunning, refresh, selectVersion } = useBookletSynthesis(
   () => props.bookletId,
 )
+const { termIndex, renderInline } = useSynthesisText(() => version.value?.hebrew_terms ?? [])
 
-const launchStep = ref<'group' | 'plan'>('group')
+/** Views of a version that has a plan. */
+const VIEWS = ['plan', 'text'] as const
+
+const launchStep = ref<SynthesisLaunchStep>('group')
+/** Section to write again, for the `section` step. */
+const launchSection = ref<SynthesisSection | null>(null)
+const selectedView = ref(0)
 const isLaunchOpen = ref(false)
 const isEditing = ref(false)
 const busy = ref(false)
@@ -44,18 +56,24 @@ const summary = computed(() => overview.value?.versions.find((item) => item.id =
 const hasIdeas = computed(() => overview.value?.lessons.some((lesson) => lesson.ideas_count > 0) ?? false)
 const failedTask = computed(() => (overview.value?.task?.status === 'failed' ? overview.value.task : null))
 
-const termIndex = computed(() => buildHebrewTermIndex(version.value?.hebrew_terms ?? []))
-/** Escaped first, so that generated texts can only contain inline markdown and Hebrew terms. */
-const renderText = (text: string): string =>
-  marked.parseInline(renderHebrewTerms(escapePlainText(text), termIndex.value, settings.value)) as string
+const progress = computed(() => (version.value ? writingProgress(version.value) : { written: 0, total: 0 }))
+const missingSections = computed(() => progress.value.total - progress.value.written)
+const isTextView = computed(() => progress.value.total > 0 && VIEWS[selectedView.value] === 'text')
 
 const launchWarnings = computed(() => {
   if (launchStep.value === 'plan') {
     return version.value?.chapters.length ? [t('synthesis.launch.planReplaces')] : []
   }
+  if (launchStep.value === 'section') {
+    if (!launchSection.value?.content) return []
+    return [t(launchSection.value.is_edited ? 'synthesis.launch.sectionEdited' : 'synthesis.launch.sectionReplaced')]
+  }
   const lessons = overview.value?.lessons ?? []
   const count = (state: string) => lessons.filter((lesson) => lesson.ideas_state === state).length
   const notValidated = lessons.filter((lesson) => !lesson.is_validated).length
+  if (launchStep.value !== 'group') {
+    return notValidated > 0 ? [t('synthesis.launch.notValidated', { count: notValidated })] : []
+  }
   return [
     { key: 'missingIdeas', count: count('missing') },
     { key: 'ideasInProgress', count: count('in_progress') },
@@ -67,7 +85,10 @@ const launchWarnings = computed(() => {
 })
 
 watch(() => props.bookletId, () => { isEditing.value = false })
-void loadFromServer()
+watch(
+  () => version.value?.id,
+  () => { selectedView.value = VIEWS.indexOf(progress.value.written > 0 ? 'text' : 'plan') },
+)
 
 /** Run an action, then refresh; a conflict means that something changed in the meantime. */
 const run = async (action: () => Promise<unknown>, failureKey: string): Promise<boolean> => {
@@ -86,8 +107,9 @@ const run = async (action: () => Promise<unknown>, failureKey: string): Promise<
   }
 }
 
-const openLaunch = (step: 'group' | 'plan') => {
+const openLaunch = (step: SynthesisLaunchStep, section: SynthesisSection | null = null) => {
   launchStep.value = step
+  launchSection.value = section
   isLaunchOpen.value = true
 }
 
@@ -103,6 +125,25 @@ const launchPlan = async (options: SynthesisPlanRequest) => {
   if (await run(() => synthesesApi.launchPlan(props.bookletId, versionId, options), 'synthesis.errors.launch')) {
     isLaunchOpen.value = false
   }
+}
+
+const launchWriting = async (useFlex: boolean) => {
+  const versionId = version.value?.id
+  if (versionId == null) return
+  let writtenVersionId = versionId
+  const launched = await run(async () => {
+    const task = await synthesesApi.launchWriting(props.bookletId, versionId, {
+      section_id: launchSection.value?.id,
+      rewrite_all: launchStep.value === 'rewrite',
+      use_flex: useFlex,
+    })
+    writtenVersionId = Number(task.parameters?.version_id ?? versionId)
+  }, 'synthesis.errors.launch')
+  if (!launched) return
+  isLaunchOpen.value = false
+  // Writing everything again creates a new version.
+  await selectVersion(writtenVersionId)
+  selectedView.value = VIEWS.indexOf('text')
 }
 
 const extractIdeas = async (lessonIds: number[]) => {
@@ -125,6 +166,14 @@ const savePlan = async (plan: SynthesisPlanUpdate) => {
     version.value = await synthesesApi.updatePlan(props.bookletId, versionId, plan)
   }, 'synthesis.errors.save')
   if (saved) isEditing.value = false
+}
+
+const saveSection = (sectionId: number, update: SynthesisSectionTextUpdate): Promise<boolean> => {
+  const versionId = version.value?.id
+  if (versionId == null) return Promise.resolve(false)
+  return run(async () => {
+    version.value = await synthesesApi.updateSectionText(props.bookletId, versionId, sectionId, update)
+  }, 'synthesis.errors.save')
 }
 
 const makeCurrent = async () => {
@@ -230,6 +279,24 @@ const primaryButton =
         >
           {{ t(version.chapters.length > 0 ? 'synthesis.replan' : 'synthesis.plan') }}
         </button>
+        <button
+          v-if="canGenerate && progress.written > 0"
+          type="button"
+          :class="secondaryButton"
+          :disabled="busy || isStepRunning"
+          @click="openLaunch('rewrite')"
+        >
+          {{ t('synthesis.rewrite') }}
+        </button>
+        <button
+          v-if="canGenerate && missingSections > 0"
+          type="button"
+          :class="primaryButton"
+          :disabled="busy || isStepRunning"
+          @click="openLaunch('write')"
+        >
+          {{ progress.written > 0 ? t('synthesis.writeMissing', { count: missingSections }) : t('synthesis.write') }}
+        </button>
       </div>
     </div>
 
@@ -252,9 +319,45 @@ const primaryButton =
         @save="savePlan"
         @cancel="isEditing = false"
       />
-      <HebrewTermsLayer v-else :terms="termIndex.byId">
-        <SynthesisPlanView :version="version" :render-text="renderText" />
-      </HebrewTermsLayer>
+      <template v-else>
+        <div v-if="progress.total > 0" class="flex flex-wrap items-center gap-4">
+          <TabGroup :selected-index="selectedView" @change="selectedView = $event">
+            <TabList class="inline-flex rounded-md bg-gray-100 p-1 dark:bg-gray-900/40">
+              <Tab
+                v-for="view in VIEWS"
+                :key="view"
+                v-slot="{ selected }"
+                class="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <span
+                  :class="[
+                    'block rounded px-3 py-1 text-sm font-medium',
+                    selected
+                      ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                      : 'text-gray-600 dark:text-gray-300',
+                  ]"
+                >
+                  {{ t(`synthesis.views.${view}`) }}
+                </span>
+              </Tab>
+            </TabList>
+          </TabGroup>
+          <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('synthesis.text.progress', progress) }}</p>
+        </div>
+        <SynthesisTextPanel
+          v-if="isTextView"
+          :booklet-id="bookletId"
+          :version="version"
+          :can-edit="canUpdate"
+          :can-write="canGenerate"
+          :busy="busy || isStepRunning"
+          :save-section="saveSection"
+          @rewrite="openLaunch('section', $event)"
+        />
+        <HebrewTermsLayer v-else :terms="termIndex.byId">
+          <SynthesisPlanView :version="version" :render-text="renderInline" />
+        </HebrewTermsLayer>
+      </template>
     </template>
 
     <SynthesisLaunchDialog
@@ -267,6 +370,7 @@ const primaryButton =
       @close="isLaunchOpen = false"
       @launch-group="launchGroup"
       @launch-plan="launchPlan"
+      @launch-writing="launchWriting"
     />
   </div>
 </template>

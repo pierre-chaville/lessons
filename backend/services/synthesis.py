@@ -1,6 +1,7 @@
 """Multi-document synthesis of a booklet: grouping of the lesson ideas and plan.
 
-Two LLM steps, each configured in ``config.synthesis``:
+The first two LLM steps, each configured in ``config.synthesis`` (the last one, writing,
+is in ``services/synthesis_writing.py``):
 
 1. ``group``: the ideas of all the lessons are sorted into groups. Always creates a
    new version.
@@ -66,12 +67,14 @@ from services.edited_transcript import edited_transcript_markdown
 from services.hebrew_terms import find_hebrew_terms
 from services.lesson_ideas import IDEAS_TASK_TYPE, build_paragraphs, compute_source_hash
 from services.llm_utils import get_prompt_llm, invoke_structured_with_retry
+from services.synthesis_citations import build_citations
 
 logger = logging.getLogger(__name__)
 
 GROUP_TASK_TYPE = "synthesis_group"
 PLAN_TASK_TYPE = "synthesis_plan"
-SYNTHESIS_TASK_TYPES = frozenset({GROUP_TASK_TYPE, PLAN_TASK_TYPE})
+WRITE_TASK_TYPE = "synthesis_write"
+SYNTHESIS_TASK_TYPES = frozenset({GROUP_TASK_TYPE, PLAN_TASK_TYPE, WRITE_TASK_TYPE})
 ACTIVE_TASK_STATUSES = ("pending", "running")
 
 # Average length of a section (300 to 500 words).
@@ -102,7 +105,7 @@ def _get_booklet(session: Session, booklet_id: int) -> Booklet:
     return booklet
 
 
-def _lock_editable_booklet(session: Session, booklet_id: int) -> Booklet:
+def lock_editable_booklet(session: Session, booklet_id: int) -> Booklet:
     """Booklet row locked until the end of the transaction, if its synthesis can be changed."""
     booklet = session.exec(
         select(Booklet)
@@ -119,14 +122,14 @@ def _lock_editable_booklet(session: Session, booklet_id: int) -> Booklet:
     return booklet
 
 
-def _get_version(session: Session, booklet_id: int, version_id: int) -> BookletSynthesis:
+def get_version(session: Session, booklet_id: int, version_id: int) -> BookletSynthesis:
     version = session.get(BookletSynthesis, version_id, populate_existing=True)
     if version is None or version.booklet_id != booklet_id:
         raise SynthesisNotFoundError("Synthesis version not found")
     return version
 
 
-def _get_chapters(session: Session, version_id: int) -> list[SynthesisChapter]:
+def get_chapters(session: Session, version_id: int) -> list[SynthesisChapter]:
     return list(
         session.exec(
             select(SynthesisChapter)
@@ -136,7 +139,7 @@ def _get_chapters(session: Session, version_id: int) -> list[SynthesisChapter]:
     )
 
 
-def _get_sections(session: Session, version_id: int) -> list[SynthesisSection]:
+def get_sections(session: Session, version_id: int) -> list[SynthesisSection]:
     return list(
         session.exec(
             select(SynthesisSection)
@@ -170,7 +173,7 @@ def _current_extractions(session: Session, lesson_ids: Sequence[int]) -> dict[in
     return {lesson_id: (extraction_id, source_hash) for extraction_id, lesson_id, source_hash in rows}
 
 
-def _get_ideas(session: Session, extraction_ids: Sequence[int]) -> list[tuple[LessonIdea, int]]:
+def get_ideas(session: Session, extraction_ids: Sequence[int]) -> list[tuple[LessonIdea, int]]:
     """Ideas of the extractions with their lesson id, in the order of the extractions."""
     rows = session.exec(
         select(LessonIdea, LessonIdeaExtraction.lesson_id)
@@ -252,7 +255,7 @@ def validate_plan(
     return chapters, sorted(group_numbers - seen), report
 
 
-def _json_lines(rows: Iterable[dict[str, Any]]) -> str:
+def json_lines(rows: Iterable[dict[str, Any]]) -> str:
     return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
 
 
@@ -267,8 +270,8 @@ async def _place_missing(
         f"{task}\n"
         "Pour chaque élément, donnez item_id et le target_id de la destination la plus proche par le thème. "
         "Utilisez uniquement les identifiants fournis, et placez tous les éléments.\n\n"
-        f"Destinations:\n{_json_lines(targets)}\n\n"
-        f"Éléments à placer:\n{_json_lines(items)}"
+        f"Destinations:\n{json_lines(targets)}\n\n"
+        f"Éléments à placer:\n{json_lines(items)}"
     )
     try:
         result = await invoke_structured_with_retry(llm, AssignmentResult, prompt)
@@ -287,7 +290,7 @@ async def _place_missing(
 # ── Step 1: grouping ──────────────────────────────────────────────────────────
 
 
-def _step_config(step: str) -> dict[str, Any]:
+def step_config(step: str) -> dict[str, Any]:
     config = (load_config().get("synthesis") or {}).get(step) or {}
     if not (config.get("prompt") or "").strip():
         raise SynthesisError(f"No prompt configured in config.synthesis.{step}")
@@ -309,7 +312,7 @@ def build_group_prompt(
     lessons_text = "\n".join(
         f"- C{number}: {lesson_titles.get(lesson_id, '')}" for lesson_id, number in lesson_numbers.items()
     )
-    catalog = _json_lines(
+    catalog = json_lines(
         {
             "idea_id": number,
             "cours": f"C{lesson_numbers[lesson_id]}",
@@ -365,19 +368,19 @@ async def group_ideas_async(
     lesson_ids = _included_lesson_ids(session, booklet_id)
     extractions = _current_extractions(session, lesson_ids)
     extraction_ids = [extractions[lesson_id][0] for lesson_id in lesson_ids if lesson_id in extractions]
-    ideas = _get_ideas(session, extraction_ids)
+    ideas = get_ideas(session, extraction_ids)
     if not ideas:
         raise SynthesisError("No ideas have been extracted from the lessons of this booklet")
     lesson_titles = dict(session.exec(select(Lesson.id, Lesson.title).where(col(Lesson.id).in_(lesson_ids))).all())
 
-    step_config = _step_config("grouping")
+    config = step_config("grouping")
     target_words = options.target_words or load_config()["synthesis"]["target_words"]
     if options.min_groups is not None and options.max_groups is not None:
         group_range = (options.min_groups, options.max_groups)
     else:
         group_range = suggest_group_range(target_words, len(ideas))
-    llm, metadata = get_prompt_llm(session, step_config, "synthesis", options.use_flex)
-    prompt = build_group_prompt(step_config["prompt"], options.angle, group_range, ideas, lesson_titles)
+    llm, metadata = get_prompt_llm(session, config, "synthesis", options.use_flex)
+    prompt = build_group_prompt(config["prompt"], options.angle, group_range, ideas, lesson_titles)
     # The LLM works with short numbers; the database ids are restored afterwards.
     idea_ids = {number: idea.id for number, (idea, _) in enumerate(ideas, start=1)}
     ideas_by_number = {
@@ -406,7 +409,7 @@ async def group_ideas_async(
     report["unassigned"] = len(missing)
 
     try:
-        _lock_editable_booklet(session, booklet_id)
+        lock_editable_booklet(session, booklet_id)
         version = BookletSynthesis(
             booklet_id=booklet_id,
             version_number=0,
@@ -416,7 +419,7 @@ async def group_ideas_async(
             generation_metadata={
                 "group": {
                     **metadata,
-                    "prompt": step_config["prompt"],
+                    "prompt": config["prompt"],
                     "group_range": list(group_range),
                     "validation": report,
                 }
@@ -455,7 +458,7 @@ def build_plan_prompt(
     prompt: str, angle: str | None, chapter_range: tuple[int, int], sections: Sequence[SynthesisSection]
 ) -> str:
     """Configured prompt, then the options and the groups, numbered from 1."""
-    catalog = _json_lines(
+    catalog = json_lines(
         {
             "group_index": number,
             "title": section.title,
@@ -485,17 +488,17 @@ async def plan_synthesis_async(
     Completes the version when it has no plan yet; otherwise creates a new version,
     so that a plan (and its manual edits) is never overwritten.
     """
-    version = _get_version(session, booklet_id, version_id)
-    sections = _ordered_sections(_get_chapters(session, version_id), _get_sections(session, version_id))
+    version = get_version(session, booklet_id, version_id)
+    sections = ordered_sections(get_chapters(session, version_id), get_sections(session, version_id))
     if not sections:
         raise SynthesisError("This version has no group of ideas")
-    step_config = _step_config("plan")
+    config = step_config("plan")
     if options.min_chapters is not None and options.max_chapters is not None:
         chapter_range = (options.min_chapters, options.max_chapters)
     else:
         chapter_range = suggest_chapter_range(len(sections))
-    llm, metadata = get_prompt_llm(session, step_config, "synthesis", options.use_flex)
-    prompt = build_plan_prompt(step_config["prompt"], version.angle, chapter_range, sections)
+    llm, metadata = get_prompt_llm(session, config, "synthesis", options.use_flex)
+    prompt = build_plan_prompt(config["prompt"], version.angle, chapter_range, sections)
     section_ids = {number: section.id for number, section in enumerate(sections, start=1)}
     sections_by_number = {
         number: {"item_id": number, "title": section.title, "summary": section.summary}
@@ -523,11 +526,11 @@ async def plan_synthesis_async(
     report["unplanned"] = len(missing)
 
     try:
-        _lock_editable_booklet(session, booklet_id)
-        version = _get_version(session, booklet_id, version_id)
-        current_sections = {section.id: section for section in _get_sections(session, version_id)}
-        if _get_chapters(session, version_id):
-            version, current_sections = _copy_version(session, version, current_sections, created_by_id)
+        lock_editable_booklet(session, booklet_id)
+        version = get_version(session, booklet_id, version_id)
+        current_sections = {section.id: section for section in get_sections(session, version_id)}
+        if get_chapters(session, version_id):
+            version, current_sections = copy_version(session, version, current_sections, created_by_id)
         elif not version.is_current:
             _clear_current(session, booklet_id)
             version.is_current = True
@@ -536,7 +539,7 @@ async def plan_synthesis_async(
             **version.generation_metadata,
             "plan": {
                 **metadata,
-                "prompt": step_config["prompt"],
+                "prompt": config["prompt"],
                 "chapter_range": list(chapter_range),
                 "validation": report,
             },
@@ -549,10 +552,10 @@ async def plan_synthesis_async(
             )
             session.add(row)
             session.flush()
-            _place_sections(
+            place_sections(
                 session, [current_sections[section_ids[number]] for number in chapter.group_indices], row.id
             )
-        _place_sections(session, [current_sections[section_ids[number]] for number in missing], None)
+        place_sections(session, [current_sections[section_ids[number]] for number in missing], None)
         session.commit()
     except Exception:
         session.rollback()
@@ -571,20 +574,20 @@ def _touch(version: BookletSynthesis) -> None:
     version.updated_at = datetime.utcnow()
 
 
-def _place_sections(session: Session, sections: Sequence[SynthesisSection], chapter_id: int | None) -> None:
+def place_sections(session: Session, sections: Sequence[SynthesisSection], chapter_id: int | None) -> None:
     for position, section in enumerate(sections, start=1):
         section.chapter_id = chapter_id
         section.position = position
         session.add(section)
 
 
-def _copy_version(
+def copy_version(
     session: Session,
     source: BookletSynthesis,
     sections: dict[int | None, SynthesisSection],
     created_by_id: str | None,
 ) -> tuple[BookletSynthesis, dict[int | None, SynthesisSection]]:
-    """New current version with the same groups and no plan.
+    """New current version with the same groups, no plan and no text.
 
     Returns it with its sections, keyed by the id of the section they were copied from.
     """
@@ -594,7 +597,7 @@ def _copy_version(
         angle=source.angle,
         target_words=source.target_words,
         extraction_ids=list(source.extraction_ids),
-        generation_metadata=dict(source.generation_metadata),
+        generation_metadata={key: value for key, value in source.generation_metadata.items() if key != "write"},
         created_by_id=created_by_id,
     )
     _add_version(session, copy)
@@ -610,7 +613,7 @@ def _copy_version(
     return copy, copies
 
 
-def _ordered_sections(
+def ordered_sections(
     chapters: Sequence[SynthesisChapter], sections: Sequence[SynthesisSection]
 ) -> list[SynthesisSection]:
     """Sections in reading order, the ones that are not in the plan last."""
@@ -622,23 +625,28 @@ def _ordered_sections(
 
 
 def _booklet_tasks(session: Session, booklet_id: int) -> list[Task]:
-    """Grouping and plan tasks of the booklet, latest first."""
+    """Synthesis tasks of the booklet, latest first."""
     rows = session.exec(
         select(Task).where(col(Task.task_type).in_(SYNTHESIS_TASK_TYPES)).order_by(col(Task.id).desc())
     ).all()
     return [row for row in rows if (row.parameters or {}).get("booklet_id") == booklet_id]
 
 
-def _launch(
+def ensure_no_active_step(session: Session, booklet_id: int) -> None:
+    """Only one step runs at a time. The booklet must be locked."""
+    if any(task.status in ACTIVE_TASK_STATUSES for task in _booklet_tasks(session, booklet_id)):
+        raise SynthesisConflictError("A synthesis step is already waiting or running for this booklet")
+
+
+def launch_step(
     session: Session,
     booklet_id: int,
     task_type: str,
     parameters: dict[str, Any],
     actor: dict[str, Any],
 ) -> Task:
-    """Create the task. The booklet must be locked: only one step runs at a time."""
-    if any(task.status in ACTIVE_TASK_STATUSES for task in _booklet_tasks(session, booklet_id)):
-        raise SynthesisConflictError("A synthesis step is already waiting or running for this booklet")
+    """Create the task. The booklet must be locked."""
+    ensure_no_active_step(session, booklet_id)
     log_event(
         session=session,
         actor=actor,
@@ -658,18 +666,18 @@ def _launch(
 def launch_grouping(
     session: Session, booklet_id: int, options: SynthesisGroupRequest, actor: dict[str, Any]
 ) -> Task:
-    _lock_editable_booklet(session, booklet_id)
+    lock_editable_booklet(session, booklet_id)
     if not _included_lesson_ids(session, booklet_id):
         raise SynthesisError("This booklet has no included lesson")
-    return _launch(session, booklet_id, GROUP_TASK_TYPE, options.model_dump(), actor)
+    return launch_step(session, booklet_id, GROUP_TASK_TYPE, options.model_dump(), actor)
 
 
 def launch_plan(
     session: Session, booklet_id: int, version_id: int, options: SynthesisPlanRequest, actor: dict[str, Any]
 ) -> Task:
-    _lock_editable_booklet(session, booklet_id)
-    _get_version(session, booklet_id, version_id)
-    return _launch(
+    lock_editable_booklet(session, booklet_id)
+    get_version(session, booklet_id, version_id)
+    return launch_step(
         session, booklet_id, PLAN_TASK_TYPE, {**options.model_dump(), "version_id": version_id}, actor
     )
 
@@ -758,9 +766,13 @@ def _lesson_statuses(
     return statuses
 
 
-def _count_by_version(session: Session, column: Any, version_ids: Sequence[int]) -> dict[int, int]:
+def _count_by_version(
+    session: Session, column: Any, version_ids: Sequence[int], *conditions: Any
+) -> dict[int, int]:
     return dict(
-        session.exec(select(column, func.count()).where(column.in_(version_ids)).group_by(column)).all()
+        session.exec(
+            select(column, func.count()).where(column.in_(version_ids), *conditions).group_by(column)
+        ).all()
     )
 
 
@@ -778,6 +790,13 @@ def get_overview(session: Session, booklet_id: int) -> BookletSynthesisOverview:
     version_ids = [version.id for version in versions]
     chapters_count = _count_by_version(session, col(SynthesisChapter.synthesis_id), version_ids)
     sections_count = _count_by_version(session, col(SynthesisSection.synthesis_id), version_ids)
+    written_count = _count_by_version(
+        session,
+        col(SynthesisSection.synthesis_id),
+        version_ids,
+        col(SynthesisSection.chapter_id).is_not(None),
+        col(SynthesisSection.content) != "",
+    )
     task = next(iter(_booklet_tasks(session, booklet_id)), None)
     return BookletSynthesisOverview(
         lessons=_lesson_statuses(session, lesson_ids, extractions),
@@ -792,6 +811,7 @@ def get_overview(session: Session, booklet_id: int) -> BookletSynthesisOverview:
                 target_words=version.target_words,
                 chapters_count=chapters_count.get(version.id, 0),
                 sections_count=sections_count.get(version.id, 0),
+                written_sections_count=written_count.get(version.id, 0),
                 is_outdated=set(version.extraction_ids) != current_ids,
                 created_at=version.created_at,
             )
@@ -808,15 +828,19 @@ def _section_response(section: SynthesisSection, known_ideas: set[int | None]) -
         summary=section.summary,
         # Ideas disappear with their lesson when it is deleted.
         idea_ids=[idea_id for idea_id in section.idea_ids if idea_id in known_ideas],
+        content=section.content,
+        content_revision=section.content_revision,
+        is_edited=section.is_edited,
+        content_report=section.content_report,
     )
 
 
 def get_version_detail(session: Session, booklet_id: int, version_id: int) -> SynthesisVersionResponse:
-    """Plan, groups and ideas of a version."""
-    version = _get_version(session, booklet_id, version_id)
-    chapters = _get_chapters(session, version_id)
-    sections = _get_sections(session, version_id)
-    ideas = _get_ideas(session, version.extraction_ids)
+    """Plan, groups, ideas and text of a version."""
+    version = get_version(session, booklet_id, version_id)
+    chapters = get_chapters(session, version_id)
+    sections = get_sections(session, version_id)
+    ideas = get_ideas(session, version.extraction_ids)
     known_ideas = {idea.id for idea, _ in ideas}
     assigned = {idea_id for section in sections for idea_id in section.idea_ids}
     lesson_ids = list(dict.fromkeys(lesson_id for _, lesson_id in ideas))
@@ -824,6 +848,9 @@ def get_version_detail(session: Session, booklet_id: int, version_id: int) -> Sy
     texts = [version.title or ""]
     for row in (*chapters, *sections, *(idea for idea, _ in ideas)):
         texts += [row.title, row.summary]
+    contents = [section.content for section in ordered_sections(chapters, sections)]
+    citations = build_citations(session, contents)
+    texts += [*contents, *(citation.text or "" for citation in citations)]
     return SynthesisVersionResponse(
         id=version.id,
         version_number=version.version_number,
@@ -865,6 +892,7 @@ def get_version_detail(session: Session, booklet_id: int, version_id: int) -> Sy
             )
             for lesson_id in lesson_ids
         ],
+        citations=citations,
         hebrew_terms=find_hebrew_terms(session, texts),
     )
 
@@ -876,12 +904,12 @@ def update_plan(
     session: Session, booklet_id: int, version_id: int, data: SynthesisPlanUpdate, actor: dict[str, Any]
 ) -> SynthesisVersionResponse:
     """Replace the title, chapters and order of the sections of a version."""
-    _lock_editable_booklet(session, booklet_id)
-    version = _get_version(session, booklet_id, version_id)
+    lock_editable_booklet(session, booklet_id)
+    version = get_version(session, booklet_id, version_id)
     if version.revision != data.revision:
         raise SynthesisConflictError("This synthesis was changed in the meantime: reload it")
-    sections = {section.id: section for section in _get_sections(session, version_id)}
-    chapters = {chapter.id: chapter for chapter in _get_chapters(session, version_id)}
+    sections = {section.id: section for section in get_sections(session, version_id)}
+    chapters = {chapter.id: chapter for chapter in get_chapters(session, version_id)}
     placed = [s.id for chapter in data.chapters for s in chapter.sections]
     placed += [s.id for s in data.unplanned_sections]
     if sorted(placed) != sorted(sections):
@@ -895,7 +923,7 @@ def update_plan(
         for row, update in zip(rows, updates, strict=True):
             row.title = update.title
             row.summary = update.summary
-        _place_sections(session, rows, chapter_id)
+        place_sections(session, rows, chapter_id)
 
     for position, update in enumerate(data.chapters, start=1):
         chapter = chapters[update.id] if update.id is not None else SynthesisChapter(synthesis_id=version_id)
@@ -927,8 +955,8 @@ def update_plan(
 
 def make_version_current(session: Session, booklet_id: int, version_id: int, actor: dict[str, Any]) -> None:
     """Make an older version the current one again."""
-    _lock_editable_booklet(session, booklet_id)
-    version = _get_version(session, booklet_id, version_id)
+    lock_editable_booklet(session, booklet_id)
+    version = get_version(session, booklet_id, version_id)
     if version.is_current:
         return
     _clear_current(session, booklet_id)

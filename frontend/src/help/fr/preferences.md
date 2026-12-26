@@ -16,7 +16,7 @@ La section Preferences permet de configurer les parametres de traitement et les 
 - **Sources**: extraction + verification (prompts, preset, tokens)
 - **Resume**: prompts, preset, tokens
 - **Idees**: prompts d'extraction, preset, tokens, et liste des types d'idees (nom, description, longueur du resume)
-- **Synthese**: longueur visee par defaut, puis prompt, preset et tokens du regroupement des idees et du plan
+- **Synthese**: longueur visee par defaut, puis prompt, preset et tokens du regroupement des idees, du plan et de la redaction
 - **Resume bref**: prompt dedie, preset dedie, tokens max
 - **Alignement**: seuils resume/version redigee et version redigee/transcription
 

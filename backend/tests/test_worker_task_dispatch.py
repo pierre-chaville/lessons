@@ -64,9 +64,13 @@ def _import_worker_with_stubs(monkeypatch):
     monkeypatch.setitem(sys.modules, "services.lesson_ideas", fake_lesson_ideas)
 
     fake_synthesis = types.ModuleType("services.synthesis")
-    fake_synthesis.SYNTHESIS_TASK_TYPES = frozenset({"synthesis_group", "synthesis_plan"})
+    fake_synthesis.SYNTHESIS_TASK_TYPES = frozenset({"synthesis_group", "synthesis_plan", "synthesis_write"})
+    fake_synthesis.WRITE_TASK_TYPE = "synthesis_write"
     fake_synthesis.run_synthesis_task = lambda **_kwargs: {}
     monkeypatch.setitem(sys.modules, "services.synthesis", fake_synthesis)
+    fake_writing = types.ModuleType("services.synthesis_writing")
+    fake_writing.run_writing_task = lambda **_kwargs: {}
+    monkeypatch.setitem(sys.modules, "services.synthesis_writing", fake_writing)
 
     fake_llm_utils = types.ModuleType("services.llm_utils")
     fake_llm_utils.get_token_usage_tracker = lambda: {}
@@ -449,6 +453,19 @@ def test_process_task_dispatches_synthesis_steps(monkeypatch):
     assert (calls["task_type"], calls["parameters"]["booklet_id"], calls["created_by_id"]) == ("synthesis_group", 3, "u")
     assert [status for status, _ in updates] == ["running", "completed"]
     assert updates[-1][1]["result"]["groups"] == 9
+
+
+def test_process_task_dispatches_the_writing_of_a_synthesis(monkeypatch):
+    worker = _import_worker_with_stubs(monkeypatch)
+    updates = _status_recorder(worker, monkeypatch)
+    monkeypatch.setattr(worker, "run_writing_task", lambda **kwargs: {"received": kwargs["parameters"]})
+
+    parameters = {"booklet_id": 3, "version_id": 4, "origin": "booklet"}
+    task = SimpleNamespace(id=7, task_type="synthesis_write", parameters=parameters, created_by_id="u")
+    worker.process_task(_FakeSession(), task)
+
+    assert [status for status, _ in updates] == ["running", "completed"]
+    assert updates[-1][1]["result"]["received"] == parameters
 
 
 def test_ideas_failure_fails_task_with_reason(monkeypatch):

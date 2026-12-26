@@ -475,11 +475,13 @@
     },
     "running": {
       "synthesis_group": "Grouping the ideas. This can take several minutes.",
-      "synthesis_plan": "Creating the plan. This can take several minutes."
+      "synthesis_plan": "Creating the plan. This can take several minutes.",
+      "synthesis_write": "Writing in progress. The sections appear as soon as they are ready."
     },
     "failed": {
       "synthesis_group": "The last grouping failed. Nothing was changed; the cause is shown on the tasks page.",
-      "synthesis_plan": "The last plan creation failed. Nothing was changed; the cause is shown on the tasks page."
+      "synthesis_plan": "The last plan creation failed. Nothing was changed; the cause is shown on the tasks page.",
+      "synthesis_write": "The last writing failed. The sections already written are kept; the cause is shown on the tasks page."
     },
     "errors": {
       "load": "The synthesis could not be loaded.",
@@ -493,7 +495,7 @@
       "groupDescription": "The ideas of all the lessons are gathered in groups; each group will become a section. A new version is created.",
       "planTitle": "Create the plan",
       "planDescription": "The groups are arranged in chapters.",
-      "planReplaces": "This version already has a plan: the new plan will be created in a new version.",
+      "planReplaces": "This version already has a plan: the new plan will be created in a new version, whose text will have to be written.",
       "angle": "Angle of the synthesis (optional)",
       "anglePlaceholder": "E.g. what Purim reveals about the hidden and the revealed",
       "targetWords": "Target length (words)",
@@ -508,7 +510,15 @@
       "ideasInProgress": "Lessons whose ideas are being extracted: {count}",
       "outdatedIdeas": "Lessons whose ideas are out of date: {count}",
       "notValidated": "Lessons not validated: {count}",
-      "submit": "Launch"
+      "submit": "Launch",
+      "writeTitle": "Write the synthesis",
+      "writeDescription": "The sections of the plan that have no text yet are written from the lesson paragraphs. Each section is saved as soon as it is ready.",
+      "rewriteTitle": "Write everything again",
+      "rewriteDescription": "A new version is created with the same plan, and all its sections are written. The current texts stay in the previous version.",
+      "sectionTitle": "Write this section",
+      "sectionDescription": "Only this section is written.",
+      "sectionReplaced": "The current text of the section will be replaced.",
+      "sectionEdited": "This section was edited by hand: these edits will be lost."
     },
     "edit": {
       "open": "Edit the plan",
@@ -523,6 +533,35 @@
       "removeChapterHint": "Its sections are kept, out of the plan.",
       "titleRequired": "Every chapter and section needs a title.",
       "save": "Save"
+    },
+    "write": "Write",
+    "writeMissing": "Write the missing sections ({count})",
+    "rewrite": "Write everything again",
+    "close": "Close",
+    "views": {
+      "plan": "Plan",
+      "text": "Text"
+    },
+    "text": {
+      "progress": "Sections written: {written} / {total}",
+      "notWritten": "This section is not written yet.",
+      "edited": "Edited by hand",
+      "uncited": "Paragraphs without reference: {count}",
+      "unknownReferences": "Invalid references removed: {count}",
+      "unknownReferencesHint": "These references matched no source paragraph: check the corresponding statements.",
+      "edit": "Edit the text",
+      "rewrite": "Write again",
+      "write": "Write",
+      "editHint": "Citations are written [E12:P003]; they are numbered automatically when displayed.",
+      "sources": "Paragraphs behind the ideas of the section",
+      "sourcesError": "The paragraphs could not be loaded.",
+      "cite": "Cite",
+      "citeReference": "Cite {reference}"
+    },
+    "citation": {
+      "title": "Citation {number}",
+      "unavailable": "The cited lesson is no longer available",
+      "openLesson": "Open the lesson"
     }
   },
   "speakers": {
@@ -901,7 +940,8 @@
       "sources": "Source Verification",
       "summary": "Summary",
       "brief": "Brief",
-      "glossary": "Glossary"
+      "glossary": "Glossary",
+      "synthesis_write": "Synthesis: writing"
     },
     "statuses": {
       "pending": "Pending",
@@ -976,7 +1016,8 @@
     "preferences": "Preferences",
     "administration": "Administration",
     "expand": "Expand menu",
-    "collapse": "Collapse menu"
+    "collapse": "Collapse menu",
+    "syntheses": "Syntheses"
   },
   "admin": {
     "title": "Deleted Lessons",
@@ -1115,7 +1156,9 @@
       "grouping": "Grouping of the ideas",
       "groupingDesc": "The angle, the number of groups and the catalogue of ideas are added automatically at the end of the prompt. Choose a powerful model.",
       "plan": "Plan",
-      "planDesc": "The angle, the number of chapters and the list of groups are added automatically at the end of the prompt. Choose a powerful model."
+      "planDesc": "The angle, the number of chapters and the list of groups are added automatically at the end of the prompt. Choose a powerful model.",
+      "writing": "Writing",
+      "writingDesc": "The plan, the neighbouring sections, the ideas and the source paragraphs are added automatically at the end of the prompt. One call per section; Hebrew terms are displayed according to the settings of each user."
     },
     "addType": "Add type",
     "ideas": "Ideas",
@@ -1396,5 +1439,13 @@
     "cancel": "Cancel",
     "save": "Save",
     "create": "Create"
+  },
+  "syntheses": {
+    "title": "Syntheses",
+    "empty": "No synthesis is available yet.",
+    "loadError": "The syntheses could not be loaded.",
+    "notFound": "This synthesis is not available.",
+    "back": "All syntheses",
+    "contents": "Contents"
   }
 }

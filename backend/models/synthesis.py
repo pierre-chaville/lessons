@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, text
+from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, String, false, text
 from sqlmodel import Field, SQLModel
 
 
@@ -93,3 +93,12 @@ class SynthesisSection(SQLModel, table=True):
     summary: str = ""
     # LessonIdea ids.
     idea_ids: List[int] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    # Markdown with citations such as [E12:P003] (see services/synthesis_citations.py).
+    # Empty until the section is written.
+    content: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
+    # Incremented on every change of the text, so that edits are never overwritten.
+    content_revision: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+    # The text was edited by hand since it was written by the LLM.
+    is_edited: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=false()))
+    # {"unknown_references": references removed, "uncited_paragraphs": paragraphs without citation}
+    content_report: Optional[Dict[str, int]] = Field(default=None, sa_column=Column(JSON, nullable=True))

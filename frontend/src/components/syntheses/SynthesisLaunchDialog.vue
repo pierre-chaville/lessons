@@ -3,10 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import type { SynthesisGroupRequest, SynthesisPlanRequest } from '@/api/types'
+import type { SynthesisLaunchStep } from '@/utils/synthesisText'
 
 const props = defineProps<{
   open: boolean
-  step: 'group' | 'plan'
+  step: SynthesisLaunchStep
   /** Things the user should know before launching. */
   warnings: string[]
   defaultAngle: string
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   close: []
   launchGroup: [options: SynthesisGroupRequest]
   launchPlan: [options: SynthesisPlanRequest]
+  launchWriting: [useFlex: boolean]
 }>()
 
 const { t } = useI18n()
@@ -62,8 +64,10 @@ const submit = () => {
       max_groups: max,
       use_flex: useFlex.value,
     })
-  } else {
+  } else if (props.step === 'plan') {
     emit('launchPlan', { min_chapters: min, max_chapters: max, use_flex: useFlex.value })
+  } else {
+    emit('launchWriting', useFlex.value)
   }
 }
 
@@ -125,7 +129,7 @@ const inputClass =
                   <input v-model.number="targetWords" type="number" min="500" max="200000" :class="inputClass" />
                 </label>
               </template>
-              <fieldset>
+              <fieldset v-if="step === 'group' || step === 'plan'">
                 <legend :class="labelClass">{{ t(`synthesis.launch.${step}Range`) }}</legend>
                 <div class="flex items-center gap-3">
                   <input

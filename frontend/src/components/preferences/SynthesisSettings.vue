@@ -14,7 +14,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const STEPS: readonly SynthesisStepKey[] = ['grouping', 'plan']
+const STEPS: readonly SynthesisStepKey[] = ['grouping', 'plan', 'writing']
 
 const updateStep = (step: SynthesisStepKey, patch: Partial<SynthesisStepConfig>) =>
   emit('update', { ...props.config, [step]: { ...props.config[step], ...patch } })

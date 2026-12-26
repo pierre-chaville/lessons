@@ -549,6 +549,10 @@ def _run_migrations():
         _ensure_booklet_type()
     except SQLAlchemyError as exc:
         logger.warning("Booklet type migration step failed/skipped: %s", exc)
+    try:
+        _ensure_synthesis_section_content()
+    except SQLAlchemyError as exc:
+        logger.warning("Synthesis section migration step failed/skipped: %s", exc)
 
 
 def _ensure_booklet_type() -> None:
@@ -563,6 +567,24 @@ def _ensure_booklet_type() -> None:
             "ALTER TABLE booklet ADD COLUMN booklet_type VARCHAR NOT NULL DEFAULT 'collection'"
         ))
     logger.info("Migration: added 'booklet_type' column to booklet table")
+
+
+def _ensure_synthesis_section_content() -> None:
+    """Add the text columns of synthesis_section on databases created before the writing step."""
+    inspector = inspect(engine)
+    if "synthesis_section" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("synthesis_section")}
+    with engine.begin() as conn:
+        for name, definition in (
+            ("content", "VARCHAR NOT NULL DEFAULT ''"),
+            ("content_revision", "INTEGER NOT NULL DEFAULT 0"),
+            ("is_edited", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("content_report", "JSON"),
+        ):
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE synthesis_section ADD COLUMN {name} {definition}"))
+                logger.info("Migration: added '%s' column to synthesis_section table", name)
 
 
 def _ensure_glossary_display_mode() -> None:

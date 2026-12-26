@@ -86,6 +86,19 @@ Contraintes:
 - Recherchez une progression claire d'un chapitre à l'autre, et évitez les redondances.
 - Écrivez les termes hébreux comme dans les groupes reçus.
 """
+DEFAULT_SYNTHESIS_WRITING_PROMPT = """Vous êtes un expert en synthèse de cours de Torah. Vous rédigez une section d'une synthèse, fidèle et sourcée, à partir de paragraphes de plusieurs cours. Répondez en français.
+
+Vous recevez le plan complet, la section à rédiger, ses idées, et les paragraphes des cours avec leur référence.
+
+Contraintes:
+- Rédigez un texte suivi de 300 à 500 mots, en plusieurs paragraphes, sans titre ni liste.
+- Restez le plus fidèle possible aux paragraphes fournis. N'inventez rien et n'ajoutez aucune information qui n'y figure pas.
+- Citez vos sources dans le texte: après chaque affirmation, recopiez entre crochets la référence du paragraphe qui la soutient. Chaque paragraphe rédigé contient au moins une référence.
+- Utilisez uniquement les références fournies. Écrivez une seule référence par paire de crochets.
+- Croisez les cours quand ils se complètent, et signalez leurs différences.
+- Le plan sert uniquement de cadre: ne répétez pas ce qui relève des autres sections.
+- Écrivez les termes hébreux comme dans les paragraphes reçus.
+"""
 DEFAULT_IDEAS_PROMPT_MAX_TOKENS = 16000
 MIN_IDEAS_PROMPT_MAX_TOKENS = 256
 DEFAULT_IDEAS_PROMPT = """Vous êtes un expert en analyse de cours sur la Torah. Extrayez les différentes idées structurantes du cours en restant très fidèle à la transcription. N'inventez aucun détail. Répondez toujours en français.
@@ -283,6 +296,11 @@ DEFAULT_CONFIG = {
         },
         "plan": {
             "prompt": DEFAULT_SYNTHESIS_PLAN_PROMPT,
+            "model_preset_id": None,
+            "max_tokens": 16000,
+        },
+        "writing": {
+            "prompt": DEFAULT_SYNTHESIS_WRITING_PROMPT,
             "model_preset_id": None,
             "max_tokens": 16000,
         },
@@ -1002,7 +1020,7 @@ def _normalize_synthesis_config(config: Dict[str, Any]) -> Dict[str, Any]:
             raw.get("target_words"), defaults["target_words"], MIN_SYNTHESIS_TARGET_WORDS
         )
     }
-    for step in ("grouping", "plan"):
+    for step in ("grouping", "plan", "writing"):
         raw_step = raw.get(step)
         raw_step = raw_step if isinstance(raw_step, dict) else {}
         try:

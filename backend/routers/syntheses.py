@@ -1,7 +1,7 @@
-"""Synthesis router — /booklets/{booklet_id}/synthesis endpoints.
+"""Synthesis routers (AGENTS.md › Access Control › Syntheses).
 
-Editors and above. Readers will get dedicated endpoints limited to `ready` booklets
-(AGENTS.md › Access Control › Syntheses).
+- /booklets/{booklet_id}/synthesis: making the synthesis of a booklet, editors and above.
+- /syntheses: reading the finished syntheses (`ready` booklets only), every role.
 """
 
 from collections.abc import Iterator
@@ -15,17 +15,25 @@ from auth import _extract_role, require_roles
 from database import get_session
 from schemas.synthesis import (
     BookletSynthesisOverview,
+    PublishedSynthesis,
+    PublishedSynthesisList,
     SynthesisGroupRequest,
+    SynthesisParagraph,
     SynthesisPlanRequest,
     SynthesisPlanUpdate,
+    SynthesisSectionTextUpdate,
     SynthesisVersionResponse,
+    SynthesisWriteRequest,
 )
 from schemas.task import TaskResponse
 from services import synthesis as synthesis_service
+from services import synthesis_publication, synthesis_writing
 from services.synthesis import SynthesisConflictError, SynthesisError, SynthesisNotFoundError
 
 router = APIRouter(prefix="/booklets/{booklet_id}/synthesis", tags=["Syntheses"])
+published_router = APIRouter(prefix="/syntheses", tags=["Syntheses"])
 
+PUBLISHED_READ_ROLES = ["reader", "editor", "publisher", "admin"]
 SYNTHESIS_READ_ROLES = ["editor", "publisher", "admin"]
 SYNTHESIS_UPDATE_ROLES = ["editor", "publisher", "admin"]
 SYNTHESIS_GENERATE_ROLES = ["publisher", "admin"]
@@ -119,3 +127,69 @@ def make_version_current(
     """Make an older version the current one again."""
     with _http_errors():
         synthesis_service.make_version_current(session, booklet_id, version_id, _actor(claims))
+
+
+@router.post(
+    "/versions/{version_id}/write", response_model=TaskResponse, status_code=status.HTTP_201_CREATED
+)
+def launch_writing(
+    booklet_id: int,
+    version_id: int,
+    body: SynthesisWriteRequest,
+    session: Session = Depends(get_session),
+    claims: dict[str, Any] = Depends(require_roles(SYNTHESIS_GENERATE_ROLES)),
+):
+    """Write the missing sections, one section again, or all of them in a new version."""
+    with _http_errors():
+        return synthesis_writing.launch_writing(session, booklet_id, version_id, body, _actor(claims))
+
+
+@router.get(
+    "/versions/{version_id}/sections/{section_id}/paragraphs", response_model=list[SynthesisParagraph]
+)
+def get_section_paragraphs(
+    booklet_id: int,
+    version_id: int,
+    section_id: int,
+    session: Session = Depends(get_session),
+    _: dict[str, Any] = Depends(require_roles(SYNTHESIS_READ_ROLES)),
+):
+    """Lesson paragraphs that the text of a section can cite."""
+    with _http_errors():
+        return synthesis_writing.get_section_paragraphs(session, booklet_id, version_id, section_id)
+
+
+@router.put("/versions/{version_id}/sections/{section_id}/text", response_model=SynthesisVersionResponse)
+def update_section_text(
+    booklet_id: int,
+    version_id: int,
+    section_id: int,
+    body: SynthesisSectionTextUpdate,
+    session: Session = Depends(get_session),
+    claims: dict[str, Any] = Depends(require_roles(SYNTHESIS_UPDATE_ROLES)),
+):
+    """Save the text of a section edited by hand."""
+    with _http_errors():
+        return synthesis_writing.update_section_text(
+            session, booklet_id, version_id, section_id, body, _actor(claims)
+        )
+
+
+@published_router.get("", response_model=PublishedSynthesisList)
+def list_published_syntheses(
+    session: Session = Depends(get_session),
+    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+):
+    """Finished syntheses, latest first."""
+    return synthesis_publication.list_published(session)
+
+
+@published_router.get("/{booklet_id}", response_model=PublishedSynthesis)
+def get_published_synthesis(
+    booklet_id: int,
+    session: Session = Depends(get_session),
+    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+):
+    """Text of a finished synthesis, with the lesson paragraphs it cites."""
+    with _http_errors():
+        return synthesis_publication.get_published(session, booklet_id)

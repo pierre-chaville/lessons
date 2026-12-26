@@ -7,6 +7,7 @@ import {
   TagIcon,
   MicrophoneIcon,
   DocumentTextIcon,
+  NewspaperIcon,
   UsersIcon,
   ClipboardDocumentListIcon,
   Cog6ToothIcon,
@@ -47,6 +48,7 @@ const topNavigationItems: NavigationItem[] = [
   { key: 'lessons',     label: 'nav.lessons',     icon: BookOpenIcon,         route: '/lessons',     always: true },
   { key: 'assistant',   label: 'nav.assistant',   icon: SparklesIcon,         route: '/assistant',   always: true },
   { key: 'booklets',    label: 'nav.booklets',    icon: BookOpenIcon,         route: '/booklets',    always: false },
+  { key: 'syntheses',   label: 'nav.syntheses',   icon: NewspaperIcon,        route: '/syntheses',   always: false },
 ];
 
 const organizationNavigationItems: NavigationItem[] = [
@@ -68,6 +70,7 @@ const administrationNavigationItems: NavigationItem[] = [
 const isNavigationItemVisible = (item: NavigationItem) => {
   if (item.key === 'processing')  return can('tasks', 'read');
   if (item.key === 'booklets')    return can('lessons', 'update');
+  if (item.key === 'syntheses')   return can('syntheses', 'read');
   if (item.key === 'glossary')    return can('glossary', 'read');
   if (item.key === 'speakers')    return can('speakers', 'read');
   if (item.key === 'users')       return can('users', 'manage');

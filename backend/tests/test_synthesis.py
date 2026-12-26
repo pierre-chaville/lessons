@@ -281,7 +281,7 @@ async def test_roles(session, booklet, monkeypatch) -> None:
         # Allowed to edit: refused only because the body is invalid.
         assert (await client.put(f"{version}/plan", json={})).status_code == 422
         # The checks of the booklet endpoints cannot be bypassed.
-        for task_type in ("synthesis_group", "synthesis_plan"):
+        for task_type in ("synthesis_group", "synthesis_plan", "synthesis_write"):
             body = {"task_type": task_type, "parameters": {"booklet_id": booklet.id}}
             assert (await client.post("/tasks", json=body)).status_code == 400
             bulk = await client.post(f"/booklets/{booklet.id}/tasks", json={"task_types": [task_type]})

@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { synthesesApi } from '@/api/syntheses'
 import type { BookletSynthesisOverview, SynthesisVersion } from '@/api/types'
+import { writingProgress } from '@/utils/synthesisText'
 
 const POLL_INTERVAL_MS = 8000
 
@@ -46,15 +47,20 @@ export function useBookletSynthesis(bookletId: () => number) {
       if (current !== requestId) return
       const task = nextOverview.task
       if (task?.status === 'completed' && task.id !== completedTaskId) {
-        // A finished step made its result the current version: show it.
-        if (overview.value) selectedVersionId.value = null
+        // A finished grouping or plan made its result the current version: show it.
+        if (overview.value && task.task_type !== 'synthesis_write') selectedVersionId.value = null
         completedTaskId = task.id
         isContentStale = true
       }
       overview.value = nextOverview
-      const versionId =
-        nextOverview.versions.find((item) => item.id === selectedVersionId.value)?.id ??
-        nextOverview.versions.find((item) => item.is_current)?.id
+      const summary =
+        nextOverview.versions.find((item) => item.id === selectedVersionId.value) ??
+        nextOverview.versions.find((item) => item.is_current)
+      const versionId = summary?.id
+      // The sections are saved one by one: show them as soon as they are written.
+      if (summary && version.value && summary.written_sections_count !== writingProgress(version.value).written) {
+        isContentStale = true
+      }
       if (versionId == null) {
         version.value = null
       } else if (isContentStale || version.value?.id !== versionId) {

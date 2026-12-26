@@ -533,6 +533,7 @@ export type TaskType =
   | 'ideas'
   | 'synthesis_group'
   | 'synthesis_plan'
+  | 'synthesis_write'
 
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed'
 
@@ -765,6 +766,8 @@ export interface SynthesisVersionSummary {
   /** 0: the ideas are grouped, but the plan is not made yet */
   chapters_count: number
   sections_count: number
+  /** Sections of the plan that have a text */
+  written_sections_count: number
   /** The lessons of the booklet, or their ideas, have changed since the grouping. */
   is_outdated: boolean
   created_at: string
@@ -775,10 +778,10 @@ export interface BookletSynthesisOverview {
   default_target_words: number
   /** Latest first */
   versions: SynthesisVersionSummary[]
-  /** Latest grouping or plan task */
+  /** Latest synthesis task */
   task: {
     id: number
-    task_type: 'synthesis_group' | 'synthesis_plan'
+    task_type: 'synthesis_group' | 'synthesis_plan' | 'synthesis_write'
     status: TaskStatus
     error: string | null
     created_at: string
@@ -799,6 +802,12 @@ export interface SynthesisSection {
   title: string
   summary: string
   idea_ids: number[]
+  /** Markdown with citations such as [E12:P003]; empty when not written */
+  content: string
+  content_revision: number
+  /** Edited by hand since it was written by the LLM */
+  is_edited: boolean
+  content_report: { unknown_references: number; uncited_paragraphs: number } | null
 }
 
 export interface SynthesisChapter {
@@ -806,6 +815,27 @@ export interface SynthesisChapter {
   title: string
   summary: string
   sections: SynthesisSection[]
+}
+
+export interface SynthesisLessonReference {
+  id: number
+  hashid: string
+  title: string
+}
+
+/** A lesson paragraph that a section can cite. */
+export interface SynthesisParagraph {
+  reference: string
+  lesson_id: number
+  text: string
+}
+
+/** A cited paragraph. Lesson and text are null if the lesson was deleted. */
+export interface SynthesisCitation {
+  reference: string
+  number: number
+  lesson_id: number | null
+  text: string | null
 }
 
 export interface SynthesisVersion {
@@ -821,7 +851,9 @@ export interface SynthesisVersion {
   unplanned_sections: SynthesisSection[]
   ideas: SynthesisIdea[]
   unassigned_idea_ids: number[]
-  lessons: { id: number; hashid: string; title: string }[]
+  lessons: SynthesisLessonReference[]
+  /** Numbered in the order of the plan */
+  citations: SynthesisCitation[]
   hebrew_terms: LessonHebrewTerm[]
 }
 
@@ -852,6 +884,46 @@ export interface SynthesisPlanUpdate {
   title: string | null
   chapters: { id: number | null; title: string; summary: string; sections: SynthesisSectionUpdate[] }[]
   unplanned_sections: SynthesisSectionUpdate[]
+}
+
+/** Writes the sections without text, unless another scope is given. */
+export interface SynthesisWriteRequest {
+  /** Only this section, even if it already has a text */
+  section_id?: number
+  /** All the sections, in a new version with the same plan */
+  rewrite_all?: boolean
+  use_flex: boolean
+}
+
+export interface SynthesisSectionTextUpdate {
+  content_revision: number
+  content: string
+}
+
+/** Finished synthesis, as shown to readers. */
+export interface PublishedSynthesisSummary {
+  booklet_id: number
+  title: string
+  updated_at: string
+}
+
+export interface PublishedSynthesisList {
+  /** Latest first */
+  items: PublishedSynthesisSummary[]
+  hebrew_terms: LessonHebrewTerm[]
+}
+
+export interface PublishedSection {
+  id: number
+  title: string
+  content: string
+}
+
+export interface PublishedSynthesis extends PublishedSynthesisSummary {
+  chapters: { id: number; title: string; sections: PublishedSection[] }[]
+  citations: SynthesisCitation[]
+  lessons: SynthesisLessonReference[]
+  hebrew_terms: LessonHebrewTerm[]
 }
 
 // ── Search ────────────────────────────────────────────────────────────────────
@@ -997,7 +1069,7 @@ export interface IdeasConfig {
   prompts: IdeaPromptConfig[]
 }
 
-export type SynthesisStepKey = 'grouping' | 'plan'
+export type SynthesisStepKey = 'grouping' | 'plan' | 'writing'
 
 export interface SynthesisStepConfig {
   prompt: string

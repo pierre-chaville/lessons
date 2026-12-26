@@ -475,11 +475,13 @@
     },
     "running": {
       "synthesis_group": "Regroupement des idées en cours. Cela peut prendre plusieurs minutes.",
-      "synthesis_plan": "Création du plan en cours. Cela peut prendre plusieurs minutes."
+      "synthesis_plan": "Création du plan en cours. Cela peut prendre plusieurs minutes.",
+      "synthesis_write": "Rédaction en cours. Les sections apparaissent dès qu'elles sont prêtes."
     },
     "failed": {
       "synthesis_group": "Le dernier regroupement a échoué. Rien n'a été modifié ; la cause est indiquée dans la page des tâches.",
-      "synthesis_plan": "La dernière création de plan a échoué. Rien n'a été modifié ; la cause est indiquée dans la page des tâches."
+      "synthesis_plan": "La dernière création de plan a échoué. Rien n'a été modifié ; la cause est indiquée dans la page des tâches.",
+      "synthesis_write": "La dernière rédaction a échoué. Les sections déjà rédigées sont conservées ; la cause est indiquée dans la page des tâches."
     },
     "errors": {
       "load": "Impossible de charger la synthèse.",
@@ -493,7 +495,7 @@
       "groupDescription": "Les idées de toutes les sessions sont réunies en groupes ; chaque groupe deviendra une section. Une nouvelle version est créée.",
       "planTitle": "Créer le plan",
       "planDescription": "Les groupes sont organisés en chapitres.",
-      "planReplaces": "Cette version a déjà un plan : le nouveau plan sera créé dans une nouvelle version.",
+      "planReplaces": "Cette version a déjà un plan : le nouveau plan sera créé dans une nouvelle version, dont le texte sera à rédiger.",
       "angle": "Angle de la synthèse (facultatif)",
       "anglePlaceholder": "Ex. : ce que Pourim révèle du rapport entre le caché et le dévoilé",
       "targetWords": "Longueur visée (mots)",
@@ -508,7 +510,15 @@
       "ideasInProgress": "Sessions dont l'extraction est en cours : {count}",
       "outdatedIdeas": "Sessions dont les idées ne sont plus à jour : {count}",
       "notValidated": "Sessions non validées : {count}",
-      "submit": "Lancer"
+      "submit": "Lancer",
+      "writeTitle": "Rédiger la synthèse",
+      "writeDescription": "Les sections du plan qui n'ont pas encore de texte sont rédigées à partir des paragraphes des sessions. Chaque section est enregistrée dès qu'elle est prête.",
+      "rewriteTitle": "Tout rédiger à nouveau",
+      "rewriteDescription": "Une nouvelle version est créée avec le même plan, et toutes ses sections sont rédigées. Les textes actuels restent dans la version précédente.",
+      "sectionTitle": "Rédiger cette section",
+      "sectionDescription": "Seule cette section est rédigée.",
+      "sectionReplaced": "Le texte actuel de la section sera remplacé.",
+      "sectionEdited": "Cette section a été modifiée à la main : ces modifications seront perdues."
     },
     "edit": {
       "open": "Modifier le plan",
@@ -523,6 +533,35 @@
       "removeChapterHint": "Ses sections sont conservées hors du plan.",
       "titleRequired": "Chaque chapitre et chaque section doit avoir un titre.",
       "save": "Enregistrer"
+    },
+    "write": "Rédiger",
+    "writeMissing": "Rédiger les sections manquantes ({count})",
+    "rewrite": "Tout rédiger à nouveau",
+    "close": "Fermer",
+    "views": {
+      "plan": "Plan",
+      "text": "Texte"
+    },
+    "text": {
+      "progress": "Sections rédigées : {written} / {total}",
+      "notWritten": "Cette section n'est pas encore rédigée.",
+      "edited": "Modifiée à la main",
+      "uncited": "Paragraphes sans référence : {count}",
+      "unknownReferences": "Références invalides retirées : {count}",
+      "unknownReferencesHint": "Ces références ne correspondaient à aucun paragraphe source : vérifiez les affirmations concernées.",
+      "edit": "Modifier le texte",
+      "rewrite": "Rédiger à nouveau",
+      "write": "Rédiger",
+      "editHint": "Les citations s'écrivent [E12:P003] ; elles sont numérotées automatiquement à l'affichage.",
+      "sources": "Paragraphes des idées de la section",
+      "sourcesError": "Impossible de charger les paragraphes.",
+      "cite": "Citer",
+      "citeReference": "Citer {reference}"
+    },
+    "citation": {
+      "title": "Citation {number}",
+      "unavailable": "La session citée n'est plus disponible",
+      "openLesson": "Ouvrir la session"
     }
   },
   "speakers": {
@@ -901,7 +940,8 @@
       "sources": "Vérification des Sources",
       "summary": "Résumé",
       "brief": "Résumé bref",
-      "glossary": "Glossaire"
+      "glossary": "Glossaire",
+      "synthesis_write": "Synthèse : rédaction"
     },
     "statuses": {
       "pending": "En attente",
@@ -976,7 +1016,8 @@
     "preferences": "Préférences",
     "administration": "Administration",
     "expand": "Développer le menu",
-    "collapse": "Réduire le menu"
+    "collapse": "Réduire le menu",
+    "syntheses": "Synthèses"
   },
   "admin": {
     "title": "Sessions supprimées",
@@ -1115,7 +1156,9 @@
       "grouping": "Regroupement des idées",
       "groupingDesc": "L'angle, le nombre de groupes et le catalogue des idées sont ajoutés automatiquement à la fin du prompt. Choisissez un modèle puissant.",
       "plan": "Plan",
-      "planDesc": "L'angle, le nombre de chapitres et la liste des groupes sont ajoutés automatiquement à la fin du prompt. Choisissez un modèle puissant."
+      "planDesc": "L'angle, le nombre de chapitres et la liste des groupes sont ajoutés automatiquement à la fin du prompt. Choisissez un modèle puissant.",
+      "writing": "Rédaction",
+      "writingDesc": "Le plan, les sections voisines, les idées et les paragraphes sources sont ajoutés automatiquement à la fin du prompt. Un appel par section ; les termes hébreux s'affichent selon les réglages de chaque utilisateur."
     },
     "addType": "Ajouter un type",
     "ideas": "Idées",
@@ -1396,5 +1439,13 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "create": "Créer"
+  },
+  "syntheses": {
+    "title": "Synthèses",
+    "empty": "Aucune synthèse n'est disponible pour le moment.",
+    "loadError": "Impossible de charger les synthèses.",
+    "notFound": "Cette synthèse n'est pas disponible.",
+    "back": "Toutes les synthèses",
+    "contents": "Sommaire"
   }
 }
