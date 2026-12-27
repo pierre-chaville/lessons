@@ -7,6 +7,8 @@ import types
 from pathlib import Path
 from types import SimpleNamespace
 
+import services.llm_utils
+
 
 def _import_llm_utils_with_stubs(monkeypatch):
     backend_root = str(Path(__file__).resolve().parent.parent)
@@ -37,7 +39,9 @@ def _import_llm_utils_with_stubs(monkeypatch):
     fake_config.load_config = lambda: {}
     monkeypatch.setitem(sys.modules, "config", fake_config)
 
-    sys.modules.pop("services.llm_utils", None)
+    # The other tests must get the original module back: monkeypatch restores both references to it.
+    monkeypatch.setattr(services, "llm_utils", services.llm_utils)
+    monkeypatch.delitem(sys.modules, "services.llm_utils")
     return importlib.import_module("services.llm_utils")
 
 
