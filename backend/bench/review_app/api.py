@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from bench.review_app import data
+from bench.review_app import data, synthesis_view
 
 STATIC_DIR = Path(__file__).parent / "static"
 NODE_MODULES = Path(__file__).resolve().parents[3] / "frontend" / "node_modules"
@@ -58,6 +58,16 @@ def lesson(stem: str, step: str, lesson: str, candidates: Optional[str] = Query(
            repeat: Optional[int] = Query(None)):
     keys = [c for c in candidates.split(",") if c] if candidates else None
     return _call(data.lesson_detail, stem, step, lesson, keys, repeat)
+
+
+@app.get("/api/syntheses")
+def syntheses():
+    return synthesis_view.syntheses_list()
+
+
+@app.get("/api/syntheses/{name}")
+def synthesis(name: str):
+    return _call(synthesis_view.synthesis_detail, name)
 
 
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)$")

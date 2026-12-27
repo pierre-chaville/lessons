@@ -117,6 +117,9 @@ mark.gap { font-weight: bold; padding: 0 2px; user-select: none; }
 .n { display: inline-block; min-width: 1.4em; margin-left: .25rem; padding: 0 .2rem; border-radius: 3px; font-size: .75rem; text-align: center; }
 
 /* side by side texts */
+.synthesis-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.textcol .body.prose { white-space: pre-wrap; padding-top: .7rem; line-height: 1.6; }
+.source.flash { outline: 3px solid var(--accent); }
 .columns { display: grid; gap: .75rem; align-items: start; }
 .textcol { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .textcol header { padding: .5rem .8rem; border-bottom: 1px solid var(--border); background: rgba(128, 128, 128, .07); }
@@ -135,6 +138,8 @@ mark.gap { font-weight: bold; padding: 0 2px; user-select: none; }
 .c-reference_added, .c-quote_added, .c-missing { background: rgba(59, 110, 245, .2); }
 .c-extrapolation, .c-unverified { background: var(--norm); }
 .c-content_added, .c-model_error, .c-contradicted, .c-wrong_reference, .c-misattribution, .c-external_addition { background: var(--fold); }
+.c-misplaced_citation { background: rgba(142, 68, 173, .22); }
+.c-uncited { background: rgba(253, 216, 53, .38); }
 mark.claim { color: inherit; padding: 0; border-bottom: 2px solid transparent; }
 mark.claim.penalized { border-bottom-color: #e53935; }
 mark.claim.flash { outline: 3px solid var(--accent); }

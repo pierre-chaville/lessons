@@ -16,7 +16,8 @@ Only the `judge` section of the campaign file is used. For each section:
    by a person (two lessons can say the same thing) and do not change the faithfulness value.
 
 The judgments are stored in results/synthesis/<name>.json and reused while the text, the cited
-paragraphs and the judge are the same. The report is written in reports/<name>_faithfulness.md.
+paragraphs and the judge are the same. The report is written in reports/<name>_faithfulness.md, and the
+same results with the texts in results/synthesis/views/<name>.json, for the review app.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -58,6 +60,7 @@ class Section:
     text: str                                        # without the citations
     citations: list[tuple[int, int]]                 # (position in text, number)
     sources: dict[int, str] = field(default_factory=dict)  # number -> cited paragraph
+    labels: dict[int, str] = field(default_factory=dict)   # number -> "lesson title, § n"
 
     @property
     def source_text(self) -> str:
@@ -81,11 +84,13 @@ def parse_export(markdown: str) -> list[Section]:
     body, notes = markdown[:headings[-1].start()], markdown[headings[-1].end():]
 
     paragraphs: dict[int, str] = {}
+    labels: dict[int, str] = {}
     number: Optional[int] = None
     for line in notes.splitlines():
         note = _ENDNOTE.match(line)
         if note:
             number = int(note[1])
+            labels[number] = note[2].strip()
         elif line.startswith("> ") and number is not None:
             paragraphs[number] = line[2:].strip()
     if not paragraphs:
@@ -99,7 +104,7 @@ def parse_export(markdown: str) -> list[Section]:
         title, _, content = block[4:].partition("\n")
         text, citations = _extract_citations(content.strip())
         cited = {n: paragraphs[n] for _, n in citations if n in paragraphs}
-        sections.append(Section(title.strip(), text, citations, cited))
+        sections.append(Section(title.strip(), text, citations, cited, {n: labels[n] for n in cited}))
     if not sections:
         raise ValueError("no section found in the export")
     return sections
@@ -116,6 +121,11 @@ def claim_citations(section: Section, start: int, end: int) -> set[int]:
     return {number for position, number in following if position == following[0][0]}
 
 
+def evidence_numbers(indexes: dict[int, QuoteIndex], quote: Optional[str]) -> list[int]:
+    """Numbers of the cited paragraphs that contain the quote."""
+    return [number for number, index in indexes.items() if quote and index.locate(quote)]
+
+
 def check_citations(section: Section, judgment: dict) -> dict[str, Any]:
     """Compare the evidence of the supported claims with their citations."""
     text_index = QuoteIndex(section.text)
@@ -127,12 +137,14 @@ def check_citations(section: Section, judgment: dict) -> dict[str, Any]:
         location = text_index.locate(claim["output_quote"])
         if verdict is None or verdict["verdict"] != "supported" or location is None:
             continue
-        evidence = [n for n, index in indexes.items() if index.locate(verdict["source_quote"])]
+        evidence = evidence_numbers(indexes, verdict["source_quote"])
         if not evidence:
             continue  # already reported as unverified
         result["checked"] += 1
         cited = claim_citations(section, location["start"], location["end"])
-        entry = {"claim": claim["claim"], "cited": sorted(cited), "evidence": evidence}
+        entry = {"id": claim["id"], "claim": claim["claim"], "cited": sorted(cited), "evidence": evidence,
+                 "output_quote": claim["output_quote"], "source_quote": verdict["source_quote"],
+                 "start": location["start"], "end": location["end"]}
         if not cited:
             result["uncited"].append(entry)
         elif not cited & set(evidence):
@@ -186,6 +198,54 @@ def build_report(name: str, judge_id: str, rows: list[tuple[Section, MetricResul
     return "\n".join(lines) + "\n"
 
 
+def section_view(section: Section, scored: Optional[tuple[MetricResult, dict[str, Any]]]) -> dict[str, Any]:
+    """A section with its texts and findings, for the review app. `scored` is None when the judge failed."""
+    result, citations = scored or (MetricResult(None, {}), {"checked": 0, "misplaced": [], "uncited": []})
+    indexes = {number: QuoteIndex(text) for number, text in section.sources.items()}
+    issues = [{**issue, "evidence": evidence_numbers(indexes, issue["source_quote"])}
+              for issue in result.details.get("issues") or []]
+    return {
+        "title": section.title,
+        "status": "not_judged" if scored is None else "judged" if section.sources else "no_source",
+        "value": result.value if section.sources else None,
+        "claims": result.details.get("claims", 0),
+        "penalized": result.details.get("penalized", 0),
+        "text": section.text,
+        "citations": [{"position": position, "number": number} for position, number in section.citations],
+        "sources": [{"number": number, "label": section.labels.get(number, ""), "text": text}
+                    for number, text in sorted(section.sources.items())],
+        "issues": issues,
+        "highlights": result.details.get("highlights") or [],
+        "misplaced": citations["misplaced"],
+        "uncited": citations["uncited"],
+    }
+
+
+def build_view(name: str, config: dict, config_path: Path, judge: JudgeModel, sections_total: int,
+               sections: list[dict[str, Any]]) -> dict[str, Any]:
+    """Content of results/synthesis/views/<name>.json: `summary` (list of the syntheses) and `sections`."""
+    claims = sum(section["claims"] for section in sections)
+    penalized = sum(section["penalized"] for section in sections)
+    return {
+        "summary": {
+            "name": name,
+            "campaign": (config.get("campaign") or {}).get("name", config_path.stem),
+            "config": config_path.name,
+            "judge": {"model": judge.model_id, "provider": judge.provider},
+            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "sections_total": sections_total,
+            "sections": len(sections),
+            "not_judged": sum(section["status"] == "not_judged" for section in sections),
+            "claims": claims,
+            "penalized": penalized,
+            "value": 1 - penalized / claims if claims else None,
+            "misplaced": sum(len(section["misplaced"]) for section in sections),
+            "uncited": sum(len(section["uncited"]) for section in sections),
+        },
+        "sections": sections,
+    }
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m bench.synthesis",
                                      description="Check that the claims of a synthesis are supported.")
@@ -206,9 +266,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not (config.get("judge") or {}).get("model"):
         parser.error(f"no judge model in {args.config}")
     try:
-        sections = parse_export(args.export.read_text(encoding="utf-8-sig"))[:args.limit]
+        all_sections = parse_export(args.export.read_text(encoding="utf-8-sig"))
     except ValueError as error:
         parser.error(str(error))
+    sections = all_sections[:args.limit]
 
     judge = JudgeModel.from_config(config, load_pricing(), flex=args.flex)
     options = {"verify_references": not args.no_sefaria}
@@ -250,12 +311,18 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"  ok     {section.title}")
 
     empty: dict = {"claims": [], "verdicts": [], "references": []}
-    rows = [(section, *score_section(section, judgments.get(signature, empty), options))
-            for section, signature in zip(sections, signatures)
-            if signature in judgments or not section.sources]
+    scored = [score_section(section, judgments.get(signature, empty), options)
+              if signature in judgments or not section.sources else None
+              for section, signature in zip(sections, signatures)]
+    rows = [(section, *scores) for section, scores in zip(sections, scored) if scores is not None]
     report_path = BENCH_DIR / "reports" / f"{args.export.stem}_faithfulness.md"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(build_report(args.export.stem, judge.model_id, rows), encoding="utf-8")
+    view = build_view(args.export.stem, config, args.config, judge, len(all_sections),
+                      [section_view(section, scores) for section, scores in zip(sections, scored)])
+    view_path = results_path.parent / "views" / f"{args.export.stem}.json"
+    view_path.parent.mkdir(exist_ok=True)
+    view_path.write_text(json.dumps(view, ensure_ascii=False), encoding="utf-8")
     print(f"Report: {report_path}" + (f" ({failed} sections failed: run again)" if failed else ""))
     return 1 if failed else 0
 

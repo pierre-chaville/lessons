@@ -2,10 +2,12 @@
 
 import json
 
+from fastapi.testclient import TestClient
 import pytest
 
 from bench import synthesis
 from bench.metrics import faithfulness
+from bench.review_app import api, synthesis_view
 from schemas.synthesis import (
     PublishedChapter,
     PublishedSection,
@@ -164,3 +166,32 @@ def test_a_second_run_reuses_the_judgments(tmp_path, monkeypatch) -> None:
     assert len(judges) == 1
     assert len(json.loads((tmp_path / "results/synthesis/pourim.json").read_text(encoding="utf-8"))) == 1
     assert "75.0%" in (tmp_path / "reports/pourim_faithfulness.md").read_text(encoding="utf-8")
+
+    monkeypatch.setattr(synthesis_view, "VIEWS_DIR", tmp_path / "results/synthesis/views")
+    client = TestClient(api.app)
+    summary = client.get("/api/syntheses").json()[0]
+    assert (summary["name"], summary["config"], summary["value"]) == ("pourim", "campaign.yaml", 0.75)
+    assert (summary["claims"], summary["penalized"], summary["misplaced"], summary["uncited"]) == (4, 1, 1, 0)
+    first, second = client.get("/api/syntheses/pourim").json()["sections"]
+    assert first["status"] == "judged" and second["status"] == "no_source" and second["value"] is None
+    assert [source["label"] for source in first["sources"]] == ["L1, § 1", "L1, § 2", "L1, § 1"]
+    assert first["issues"][0]["evidence"] == [2]
+    misplaced = first["misplaced"][0]
+    assert first["text"][misplaced["start"]:misplaced["end"]].startswith("Le jeûne d'Esther")
+    assert client.get("/api/syntheses/other").status_code == 404
+
+
+def test_a_failed_section_is_shown_as_not_judged(tmp_path, monkeypatch) -> None:
+    class FailingJudge:
+        def ask(self, schema, prompt: str):
+            raise RuntimeError("unavailable")
+
+    export, config = tmp_path / "pourim.md", tmp_path / "campaign.yaml"
+    export.write_text(_export(), encoding="utf-8")
+    config.write_text("judge: {model: m, provider: openai}\n", encoding="utf-8")
+    monkeypatch.setattr(synthesis, "BENCH_DIR", tmp_path)
+    monkeypatch.setattr(synthesis, "JudgeCalls", lambda _model: FailingJudge())
+    assert synthesis.main([str(export), "--config", str(config), "--yes", "--limit", "1"]) == 1
+    view = json.loads((tmp_path / "results/synthesis/views/pourim.json").read_text(encoding="utf-8"))
+    assert view["sections"][0]["status"] == "not_judged" and view["summary"]["value"] is None
+    assert (view["summary"]["not_judged"], view["summary"]["sections"], view["summary"]["sections_total"]) == (1, 1, 2)

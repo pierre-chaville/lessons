@@ -968,9 +968,12 @@ default policy. Two more findings are computed without any call and do not chang
 `misplaced` (the evidence is in another paragraph than the one cited after the claim) and `uncited`
 (no citation after the claim in its paragraph).
 
-The report is written in `reports/<name>_faithfulness.md`. The judgments are stored in
+The results are browsed in the [review app](#review-app) (`Synthesis faithfulness`), which reads
+`results/synthesis/views/<name>.json`; a summary is written in `reports/<name>_faithfulness.md`. Both
+are those of the last command on this export. The judgments are stored in
 `results/synthesis/<name>.json`: after a failure, or when some sections change, only the missing
-ones are judged again.
+ones are judged again. Running the same command again without change makes no call: it only
+rewrites the report and the file of the review app.
 
 ## Review app
 
@@ -979,6 +982,11 @@ The results are browsed with a local app (there is no HTML report):
 starts a FastAPI server and opens a Vue.js page:
 
 - **campaigns**: the campaign files of `configs/` (selector in the header), last run and cost;
+- **synthesis faithfulness** (below the campaigns, and in the selector): one card per synthesis
+  checked with [`bench.synthesis`](#faithfulness-of-a-synthesis); its sections in a table (click a
+  column for the worst first), then per section the text with the findings highlighted and the
+  citations, the cited paragraphs next to it, and the list of findings: claims not supported,
+  misplaced citations, uncited claims;
 - **dashboard** of a campaign: lessons, models, generation and judge cost, runs, and per step a
   scatter chart (one point per model × prompt, both axes selectable among the metric columns,
   their details and the costs: USD / call with or without the judge, total, judge, s / call;
@@ -1032,7 +1040,7 @@ starts a FastAPI server and opens a Vue.js page:
 The app reads `results/bench.sqlite` read-only and plans the jobs like `bench.run` (same cache
 keys), so it shows what the campaign would use; it reloads a campaign when its file or the
 database changes. Vue and marked are served from `frontend/node_modules` when installed, else
-from a CDN. JSON API: `/api/campaigns`, `/api/campaigns/<campaign file>`,
+from a CDN. JSON API: `/api/syntheses`, `/api/syntheses/<name>`, `/api/campaigns`, `/api/campaigns/<campaign file>`,
 `.../steps/<step>`, `.../steps/<step>/lessons/<lesson>?candidates=<model>|<prompt>,...&repeat=0`
 `.../lessons/<lesson>/audio` (audio of the lesson as the step uses it, HTTP Range), `PUT
 .../lessons/<lesson>/gold-segment` (edit one segment of corrected.md) (docs at `/api/docs`).

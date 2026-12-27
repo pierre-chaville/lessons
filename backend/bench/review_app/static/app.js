@@ -48,12 +48,16 @@ function bestValues(columns, rows) {
   });
 }
 
+const percent = (v) => (v === null || v === undefined ? "–" : `${(v * 100).toFixed(1)} %`);
+const localTime = (iso) => new Date(iso).toLocaleString("sv-SE").slice(0, 16); // YYYY-MM-DD HH:MM
+
 function markdown(text) {
   return marked.parse(text || "", { gfm: true, breaks: false });
 }
 
 // --------------------------------------------------------------------------- //
 // Router (hash): #/  #/c/<campaign>  #/c/<campaign>/s/<step>  #/c/<campaign>/s/<step>/l/<lesson>?m=a,b&r=0
+//                #/y/<synthesis>  #/y/<synthesis>/n/<section number>
 // --------------------------------------------------------------------------- //
 
 const route = reactive({ name: "list", params: {}, query: {} });
@@ -66,14 +70,14 @@ function parseHash() {
   for (let i = 0; i + 1 < parts.length; i += 2) params[parts[i]] = parts[i + 1];
   route.params = params;
   route.query = query;
-  route.name = params.l ? "lesson" : params.s ? "step" : params.c ? "campaign" : "list";
+  route.name = params.y ? (params.n ? "synthesis-section" : "synthesis") : params.l ? "lesson" : params.s ? "step" : params.c ? "campaign" : "list";
 }
 window.addEventListener("hashchange", parseHash);
 parseHash();
 
 function go(params, query) {
   let hash = "#/";
-  for (const key of ["c", "s", "l"]) if (params[key]) hash += `${key}/${enc(params[key])}/`;
+  for (const key of ["c", "s", "l", "y", "n"]) if (params[key]) hash += `${key}/${enc(params[key])}/`;
   const search = new URLSearchParams(Object.entries(query || {}).filter(([, v]) => v !== undefined && v !== null && v !== "")).toString();
   location.hash = hash.replace(/\/$/, "") + (search ? `?${search}` : "");
 }
@@ -346,9 +350,10 @@ const ScatterChart = {
 
 const CampaignList = {
   setup() {
-    const state = reactive({ campaigns: null, error: null });
+    const state = reactive({ campaigns: null, syntheses: [], error: null });
     api("/campaigns").then((c) => (state.campaigns = c)).catch((e) => (state.error = e.message));
-    return { state, go, usd };
+    api("/syntheses").then((s) => (state.syntheses = s)).catch((e) => (state.error = e.message));
+    return { state, go, usd, percent, localTime };
   },
   template: `
   <div v-if="state.error" class="error">{{ state.error }}</div>
@@ -369,6 +374,19 @@ const CampaignList = {
         </div>
       </div>
     </div>
+    <template v-if="state.syntheses.length">
+      <h1 style="margin-top:1.5rem">Synthesis faithfulness</h1>
+      <p class="muted">Multi-document syntheses checked with <code>python -m bench.synthesis</code>, most recent first.</p>
+      <div class="cards">
+        <div v-for="s in state.syntheses" class="card" @click="go({ y: s.name })">
+          <h2>{{ s.name }} – {{ percent(s.value) }}</h2>
+          <div class="muted small">{{ s.campaign }} (<code>{{ s.config }}</code>) – judge {{ s.judge.model }}</div>
+          <p class="small">{{ s.sections }} section(s), {{ s.claims }} claims: {{ s.penalized }} penalized,
+            {{ s.misplaced }} misplaced citation(s), {{ s.uncited }} uncited</p>
+          <div class="small muted">{{ localTime(s.updated_at) }}</div>
+        </div>
+      </div>
+    </template>
   </template>`,
 };
 
@@ -1331,21 +1349,225 @@ const LessonView = {
 // App shell
 // --------------------------------------------------------------------------- //
 
+// --------------------------------------------------------------------------- //
+// Faithfulness of a multi-document synthesis
+// --------------------------------------------------------------------------- //
+
+const SECTION_COLUMNS = [
+  { key: "claims", label: "claims", help: "Atomic claims the judge split the section into" },
+  { key: "value", label: "faithfulness", help: "Share of the claims that are not penalized" },
+  { key: "penalized", label: "penalized", help: "Claims not supported by the cited paragraphs" },
+  { key: "misplaced", label: "misplaced citations", help: "Supported claims whose evidence is in another paragraph than the cited one (does not change the value)" },
+  { key: "uncited", label: "uncited claims", help: "Supported claims without citation after them in their paragraph (does not change the value)" },
+];
+const sectionNumber = (section, key) => (Array.isArray(section[key]) ? section[key].length : section[key]);
+const SECTION_STATUS = { no_source: "no source", not_judged: "not judged" };
+
+/** Loads the synthesis of the route; kept when only the section changes. */
+function useSynthesis() {
+  const state = reactive({ data: null, error: null });
+  watch(() => route.params.y, (name) => {
+    state.data = null; state.error = null;
+    if (!name) return;
+    api(`/syntheses/${enc(name)}`)
+      .then((d) => { if (route.params.y === name) state.data = d; })
+      .catch((e) => { if (route.params.y === name) state.error = e.message; });
+  }, { immediate: true });
+  return state;
+}
+
+const SynthesisDashboard = {
+  setup() {
+    const state = useSynthesis();
+    const sort = ref(null); // null: order of the synthesis; else a column, worst first
+    const rows = computed(() => {
+      const list = state.data.sections.map((section, i) => ({ section, number: i + 1 }));
+      const key = sort.value;
+      if (!key) return list;
+      const rank = ({ section }) => (key === "value" ? -(section.value ?? 2) : sectionNumber(section, key));
+      return list.sort((a, b) => rank(b) - rank(a) || a.number - b.number);
+    });
+    return { state, sort, rows, go, percent, localTime, sectionNumber, SECTION_COLUMNS, SECTION_STATUS };
+  },
+  template: `
+  <div v-if="state.error" class="error">{{ state.error }}</div>
+  <div v-else-if="!state.data" class="loading">Loading synthesis…</div>
+  <template v-else>
+    <h1>{{ state.data.summary.name }}</h1>
+    <div class="muted">{{ state.data.summary.campaign }}</div>
+    <div class="muted small"><code>configs/{{ state.data.summary.config }}</code> – judge {{ state.data.summary.judge.model }}
+      ({{ state.data.summary.judge.provider }}) – {{ localTime(state.data.summary.updated_at) }}</div>
+    <p v-if="state.data.summary.sections < state.data.summary.sections_total" class="warning">
+      Partial run: {{ state.data.summary.sections }} of {{ state.data.summary.sections_total }} sections (<code>--limit</code>).</p>
+    <p v-if="state.data.summary.not_judged" class="warning">{{ state.data.summary.not_judged }} section(s) not judged: run the command again.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="v">{{ percent(state.data.summary.value) }}</div><div class="l">faithfulness</div></div>
+      <div class="kpi"><div class="v">{{ state.data.summary.sections }}</div><div class="l">sections</div></div>
+      <div class="kpi"><div class="v">{{ state.data.summary.claims }}</div><div class="l">claims</div></div>
+      <div class="kpi"><div class="v">{{ state.data.summary.penalized }}</div><div class="l">penalized</div></div>
+      <div class="kpi"><div class="v">{{ state.data.summary.misplaced }}</div><div class="l">misplaced citations</div></div>
+      <div class="kpi"><div class="v">{{ state.data.summary.uncited }}</div><div class="l">uncited claims</div></div>
+    </div>
+    <div class="panel">
+      <h2>Sections</h2>
+      <p class="small muted">Click a column to put the worst sections first, a section to read its findings.</p>
+      <div class="scroll"><table>
+        <thead><tr>
+          <th><a @click="sort = null">#</a></th><th class="l">section</th>
+          <th v-for="c in SECTION_COLUMNS" :title="c.help"><a @click="sort = c.key">{{ c.label }}{{ sort === c.key ? (c.key === 'value' ? ' ↑' : ' ↓') : '' }}</a></th>
+        </tr></thead>
+        <tbody><tr v-for="r in rows" :key="r.number" class="clickable" @click="go({ y: state.data.summary.name, n: r.number })">
+          <td>{{ r.number }}</td><td class="l"><bdi dir="ltr">{{ r.section.title }}</bdi></td>
+          <td v-for="c in SECTION_COLUMNS">
+            <template v-if="c.key === 'value'">{{ SECTION_STATUS[r.section.status] || percent(r.section.value) }}</template>
+            <template v-else>{{ r.section.status === 'not_judged' ? '–' : sectionNumber(r.section, c.key) }}</template></td>
+        </tr></tbody>
+      </table></div>
+    </div>
+  </template>`,
+};
+
+/** Findings of a section, in one list: penalized / reported claims, then the citations to check. */
+function sectionFindings(section) {
+  const citations = (entries, category, explanation) =>
+    entries.map((e) => ({ ...e, category, explanation, penalized: false, output_found: true, source_found: true }));
+  return [
+    ...section.issues.map((i) => ({ ...i, cited: null })),
+    ...citations(section.misplaced, "misplaced_citation", "Supported, but by another paragraph than the cited one."),
+    ...citations(section.uncited, "uncited", "Supported, but no citation follows the claim in its paragraph."),
+  ];
+}
+
+/** Text of a section cut into [{ text, finding } | { number }]: findings highlighted, citations at their place.
+ * Overlapping findings: the first one of the text wins. In the template, &lrm; keeps the citations in
+ * order between two Hebrew words. */
+function sectionPieces(section, findings) {
+  const byId = new Map(findings.map((f) => [f.id, f]));
+  const marks = [...section.highlights, ...section.misplaced, ...section.uncited]
+    .filter((h) => byId.has(h.id)).sort((a, b) => a.start - b.start);
+  const pieces = [];
+  let position = 0, next = 0;
+  const push = (end, finding) => {
+    let first = true;
+    const add = (stop) => {
+      if (stop > position) { pieces.push({ text: section.text.slice(position, stop), finding, first }); first = false; }
+      position = stop;
+    };
+    while (next < section.citations.length && section.citations[next].position <= end) {
+      add(section.citations[next].position);
+      pieces.push({ number: section.citations[next].number });
+      next += 1;
+    }
+    add(end);
+  };
+  for (const mark of marks) {
+    if (mark.start < position) continue;
+    push(mark.start, null);
+    push(mark.end, byId.get(mark.id));
+  }
+  push(section.text.length, null);
+  return pieces;
+}
+
+const SynthesisSection = {
+  setup() {
+    const state = useSynthesis();
+    const onlyPenalized = ref(false);
+    const number = computed(() => Number(route.params.n));
+    const section = computed(() => state.data?.sections[number.value - 1] || null);
+    const findings = computed(() => (section.value ? sectionFindings(section.value) : []).filter((f) => !onlyPenalized.value || f.penalized));
+    const pieces = computed(() => (section.value ? sectionPieces(section.value, findings.value) : []));
+    const sourceText = computed(() => Object.fromEntries((section.value?.sources || []).map((s) => [s.number, `${s.label}\n${s.text}`])));
+    const move = (delta) => go({ y: route.params.y, n: number.value + delta });
+    const reveal = (id) => {
+      const element = document.getElementById(id);
+      if (!element) return;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.classList.add("flash");
+      setTimeout(() => element.classList.remove("flash"), 1200);
+    };
+    const sefariaUrl = (r) => (r?.slug ? `https://www.sefaria.org/${enc(r.slug)}` : null);
+    const refStatus = (r) => (!r.found ? "not found on Sefaria" : r.match || "not checked");
+    return { state, onlyPenalized, number, section, findings, pieces, sourceText, move, reveal, sefariaUrl, refStatus, percent, SECTION_STATUS };
+  },
+  template: `
+  <div v-if="state.error" class="error">{{ state.error }}</div>
+  <div v-else-if="!state.data" class="loading">Loading synthesis…</div>
+  <div v-else-if="!section" class="error">Unknown section.</div>
+  <template v-else>
+    <h1><bdi dir="ltr">{{ section.title }}</bdi></h1>
+    <div class="toolbar">
+      <button :disabled="number <= 1" @click="move(-1)">← previous</button>
+      <span class="muted">section {{ number }} / {{ state.data.sections.length }}</span>
+      <button :disabled="number >= state.data.sections.length" @click="move(1)">next →</button>
+      <b>{{ SECTION_STATUS[section.status] || percent(section.value) }}</b>
+      <span class="muted">{{ section.claims }} claims, {{ section.penalized }} penalized, {{ section.misplaced.length }} misplaced, {{ section.uncited.length }} uncited</span>
+      <label><input type="checkbox" v-model="onlyPenalized"> only penalized claims</label>
+    </div>
+    <p v-if="section.status === 'no_source'" class="warning">This section cites no paragraph: there is nothing to check it against.</p>
+    <p v-else-if="section.status === 'not_judged'" class="warning">The judge failed on this section: run the command again.</p>
+    <div class="columns synthesis-columns">
+      <div class="textcol"><header><span class="name">section</span> <span class="muted small">click a citation to show its paragraph</span></header>
+        <div class="body prose"><template v-for="(p, i) in pieces" :key="i"><template v-if="p.number">&lrm;<bdi dir="ltr"><sup><a :title="sourceText[p.number]" @click="reveal('source-' + p.number)">[{{ p.number }}]</a></sup></bdi>&lrm;</template><mark
+          v-else-if="p.finding" :id="p.first ? 'finding-' + p.finding.id : null" class="claim" :class="['c-' + p.finding.category, { penalized: p.finding.penalized }]"
+          :title="'#' + p.finding.id + ' ' + p.finding.category + '\\n' + p.finding.explanation">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></div></div>
+      <div class="textcol"><header><span class="name">cited paragraphs</span></header>
+        <div class="body sources" style="padding-top:.7rem"><div v-for="s in section.sources" :key="s.number" :id="'source-' + s.number" class="source">
+          <b>[{{ s.number }}]</b> <span class="muted small"><bdi dir="ltr">{{ s.label }}</bdi></span><div class="text">{{ s.text }}</div></div>
+          <span v-if="!section.sources.length" class="muted">none</span></div></div>
+    </div>
+    <div class="panel" style="margin-top:1rem">
+      <h2>Findings</h2>
+      <p class="small muted">Supported claims with the right citation are not listed. Only penalized claims lower the value; misplaced
+        and uncited ones are to be checked by a person (two lessons can say the same thing). Click a claim to show it in the text.
+        ✗ = quote not found (the judge may have invented it).</p>
+      <p v-if="!findings.length" class="muted">No finding.</p>
+      <div v-else class="scroll"><table class="ideas claims">
+        <thead><tr><th>#</th><th class="l">category</th><th class="l">claim / explanation</th><th class="l">section</th><th class="l">source</th><th class="l">reference</th></tr></thead>
+        <tbody><tr v-for="f in findings" :key="f.category + f.id" class="clickable" @click="reveal('finding-' + f.id)">
+          <td>{{ f.id }}</td>
+          <td><span class="verdict" :class="'c-' + f.category">{{ f.category }}</span>
+            <div v-if="f.severity" class="small muted">{{ f.severity }}{{ f.penalized ? ' · penalized' : '' }}</div>
+            <div v-if="f.believes" class="small muted" title="who the judge believes is right">believes: {{ f.believes }}</div></td>
+          <td class="idea">{{ f.claim }}<div v-if="f.explanation" class="small" style="margin-top:.25rem">{{ f.explanation }}</div></td>
+          <td class="idea small"><em>{{ f.output_quote }}</em> {{ f.output_found ? '' : '✗' }}</td>
+          <td class="idea small">
+            <div v-if="f.cited">cited: <template v-if="f.cited.length"><a v-for="n in f.cited" @click.stop="reveal('source-' + n)">[{{ n }}]</a></template><template v-else>none</template></div>
+            <div v-if="f.evidence.length">found in: <a v-for="n in f.evidence" @click.stop="reveal('source-' + n)">[{{ n }}]</a></div>
+            <template v-if="f.source_quote"><em>{{ f.source_quote }}</em> {{ f.source_found ? '' : '✗' }}</template>
+            <span v-else class="muted">nothing related in the cited paragraphs</span></td>
+          <td class="idea small"><template v-if="f.reference">
+            <a v-if="sefariaUrl(f.reference)" :href="sefariaUrl(f.reference)" target="_blank" rel="noopener" @click.stop>{{ f.reference.sefaria_ref || f.reference.reference }}</a>
+            <span v-else>{{ f.reference.reference }}</span>
+            <div><span class="verdict" :class="f.reference.found && f.reference.match !== 'differs' ? 'c-speaker_corrected' : 'c-wrong_reference'">{{ refStatus(f.reference) }}</span></div>
+            <div v-if="f.reference.explanation" class="muted">{{ f.reference.explanation }}</div></template></td>
+        </tr></tbody>
+      </table></div>
+    </div>
+  </template>`,
+};
+
 const App = {
-  components: { CampaignList, CampaignDashboard, StepView, LessonView },
+  components: { CampaignList, CampaignDashboard, StepView, LessonView, SynthesisDashboard, SynthesisSection },
   setup() {
     const campaigns = ref([]);
+    const syntheses = ref([]);
     api("/campaigns").then((c) => (campaigns.value = c)).catch(() => {});
+    api("/syntheses").then((s) => (syntheses.value = s)).catch(() => {});
+    // The options of the selector are routes: a campaign (c) or a synthesis (y).
+    const selected = computed(() => (route.params.y ? `y/${route.params.y}` : route.params.c ? `c/${route.params.c}` : ""));
+    const select = (value) => go({ [value[0]]: value.slice(2) });
     const steps = computed(() => campaigns.value.find((c) => c.stem === route.params.c)?.steps || []);
-    return { route, go, campaigns, steps };
+    return { route, go, campaigns, syntheses, selected, select, steps };
   },
   template: `
   <header class="top">
     <a class="brand" @click="go({})">Bench review</a>
     <div class="crumbs">
-      <select :value="route.params.c || ''" @change="go({ c: $event.target.value })">
+      <select :value="selected" @change="select($event.target.value)">
         <option value="" disabled>Select a campaign…</option>
-        <option v-for="c in campaigns" :value="c.stem">{{ c.name }} ({{ c.stem }})</option>
+        <optgroup label="Campaigns"><option v-for="c in campaigns" :value="'c/' + c.stem">{{ c.name }} ({{ c.stem }})</option></optgroup>
+        <optgroup v-if="syntheses.length" label="Synthesis faithfulness"><option v-for="s in syntheses" :value="'y/' + s.name">{{ s.name }}</option></optgroup>
       </select>
       <template v-if="route.params.c">
         <span class="sep">›</span><a @click="go({ c: route.params.c })">dashboard</a>
@@ -1353,6 +1575,10 @@ const App = {
           <a @click="go({ c: route.params.c, s: s.name })" :style="{ fontWeight: route.params.s === s.name ? 700 : 400 }">{{ s.name }}</a></template>
       </template>
       <template v-if="route.params.l"><span class="sep">›</span><span>{{ route.params.l }}</span></template>
+      <template v-if="route.params.y">
+        <span class="sep">›</span><a @click="go({ y: route.params.y })">sections</a>
+        <template v-if="route.params.n"><span class="sep">›</span><span>{{ route.params.n }}</span></template>
+      </template>
     </div>
   </header>
   <main>
@@ -1360,6 +1586,8 @@ const App = {
     <CampaignDashboard v-else-if="route.name === 'campaign'" />
     <StepView v-else-if="route.name === 'step'" />
     <LessonView v-else-if="route.name === 'lesson'" />
+    <SynthesisDashboard v-else-if="route.name === 'synthesis'" />
+    <SynthesisSection v-else-if="route.name === 'synthesis-section'" />
   </main>`,
 };
 
