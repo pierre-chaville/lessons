@@ -1,0 +1,39 @@
+name: ideas_quality
+version: 1
+scale: [1, 5]
+criteria:
+  - id: autonomy
+    weight: 3
+    definition: "Le titre et le résumé de chaque idée se comprennent seuls, sans lire le cours ni les autres idées : les étapes suivantes d'une synthèse ne lisent que cela."
+    anchors:
+      1: "La plupart des résumés renvoient à un contexte absent (« il répond que… », « cette question », « ce verset ») ou annoncent un sujet sans dire ce qui est enseigné."
+      3: "Résumés compréhensibles en général, mais plusieurs laissent implicite de qui, de quel texte ou de quelle question il s'agit."
+      5: "Chaque résumé nomme le texte, l'auteur ou la question concernés et énonce l'enseignement lui-même."
+  - id: granularity
+    weight: 3
+    definition: "Chaque idée correspond à une seule idée structurante du cours, ni un détail, ni un chapitre entier."
+    anchors:
+      1: "Idées qui mélangent plusieurs enseignements sans lien, ou suite de détails et d'anecdotes au même niveau que les idées principales."
+      3: "Découpage raisonnable, avec quelques idées à séparer, à fusionner ou trop anecdotiques."
+      5: "Une idée structurante par entrée, à un niveau de détail homogène."
+  - id: no_redundancy
+    weight: 2
+    definition: "Aucune idée n'en répète une autre."
+    anchors:
+      1: "Plusieurs idées disent la même chose."
+      3: "Une ou deux idées se recouvrent en partie."
+      5: "Toutes les idées sont distinctes."
+  - id: structure
+    weight: 2
+    definition: "La question centrale, le fil conducteur et les parties rendent compte de la progression réelle du cours."
+    anchors:
+      1: "Fil conducteur vague ou parties qui ne suivent pas le cours."
+      3: "Progression reconnaissable, mais une étape importante manque ou des titres de parties sont peu informatifs."
+      5: "On comprend le raisonnement du cours du début à la fin à partir du fil conducteur et des parties."
+  - id: titles
+    weight: 1
+    definition: "Les titres des idées sont précis et disent l'idée, pas seulement le sujet."
+    anchors:
+      1: "Titres génériques (« Introduction », « Une question », « Explication »)."
+      3: "Titres qui nomment le sujet, mais rarement l'idée."
+      5: "Titres courts qui permettent de reconnaître l'idée et de la distinguer des autres."

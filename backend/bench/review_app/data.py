@@ -26,6 +26,7 @@ from bench.metrics.hebrew import load_glossary
 from bench.metrics.text import strip_doubt_tags, strip_speaker_tag, time_units
 from bench.metrics import get_metric_module
 from bench import global_score
+from bench import ideas as bench_ideas
 from bench.review_app import segment_view
 from bench.review_app.correction_diff import Comparator
 from bench.review_app.metrics_table import aggregate, baseline_row
@@ -36,7 +37,7 @@ from bench.score import REFERENCE_FILES, metric_specs, reference_text
 CONFIG_DIR = BENCH_DIR / "configs"
 UTF8_BOM = b"\xef\xbb\xbf"
 INPUT_FILES = {"correction": "initial.md", "transcription": "initial.md", "edition": "corrected.md",
-               "summary": "edited.md"}
+               "summary": "edited.md", "ideas": "edited.md"}
 GOLD_EDIT_TASKS = ("correction", "transcription")  # steps whose gold is corrected.md (editable in the segment view)
 SATURATION_RATE = 0.95  # idea_coverage: share of present ideas above which the metric no longer discriminates
 CLUSTER_SHARE, CLUSTER_MIN_SCORES = 0.7, 8  # judge_rubric: share of identical judge scores flagged
@@ -535,7 +536,13 @@ def lesson_detail(stem: str, step_name: str, lesson_id: str, candidates: Optiona
         "outputs": outputs,
         "audio": item.audio_path is not None,
     }
-    if task == "transcription":
+    if task == bench_ideas.TASK:
+        expected, gold_file = bench_ideas.gold_ideas(item)
+        result.update(ideas=expected, gold_file=gold_file, gold=bench_ideas.gold_markdown(item),
+                      paragraphs={p["id"]: p["text"] for p in bench_ideas.lesson_paragraphs(input_text)})
+        for entry in outputs:
+            entry["output"] = bench_ideas.visible_text(entry["output"]) if entry["output"] is not None else None
+    elif task == "transcription":
         texts = {o["key"]: o["output"] for o in outputs if o["output"] is not None}
         judgments = None
         if any(metric == "correction_judge" for metric, _ in metric_specs(step)):

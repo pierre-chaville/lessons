@@ -871,7 +871,7 @@ const SideBySide = {
     const columns = computed(() => {
       const cols = [];
       if (showInput.value) cols.push({ key: "input", name: `input (${props.data.input_file})`, text: props.data.input, css: "" });
-      cols.push({ key: "gold", name: `gold (${props.data.gold_file})`, text: props.data.gold, css: "gold" });
+      if (props.data.gold_file) cols.push({ key: "gold", name: `gold (${props.data.gold_file})`, text: props.data.gold, css: "gold" });
       for (const o of props.data.outputs) {
         cols.push({ key: o.key, name: o.model, sub: `${o.prompt} · r${o.repeat}`, text: o.output, error: o.error, css: "", output: o });
       }
@@ -946,7 +946,7 @@ const IdeasMatrix = {
           </td>
         </tr>
         <tr v-if="open.has(idea.id)" class="expanded">
-          <td></td><td colspan="2" class="small muted">elements: {{ verdict(outputs[0], idea.id)?.elements_source === 'dataset' ? 'from edited_ideas.yaml' : 'broken down by the judge' }}</td>
+          <td></td><td colspan="2" class="small muted">elements: {{ verdict(outputs[0], idea.id)?.elements_source === 'dataset' ? 'from the dataset' : 'broken down by the judge' }}</td>
           <td v-for="o in outputs" class="small">
             <template v-if="verdict(o, idea.id)">
               <div v-for="e in verdict(o, idea.id).elements || []"><span :class="'e-' + e.status">{{ ELEMENT_MARKS[e.status] }}</span> {{ e.element }} <span class="muted">({{ e.status }})</span></div>
@@ -1114,7 +1114,7 @@ const IdeasView = {
                 <td class="idea small">
                   <div v-for="e in v.elements || []"><span :class="'e-' + e.status">{{ ELEMENT_MARKS[e.status] }}</span> {{ e.element }}
                     <span v-if="e.status !== 'present'" class="muted">({{ e.status }})</span></div>
-                  <div class="muted" style="margin-top:.2rem">{{ v.elements_source === 'dataset' ? 'from edited_ideas.yaml' : 'broken down by the judge' }}</div></td>
+                  <div class="muted" style="margin-top:.2rem">{{ v.elements_source === 'dataset' ? 'from the dataset' : 'broken down by the judge' }}</div></td>
                 <td class="idea small">
                   <div v-for="(q, k) in v.quotes || []" class="quote" @click.stop="reveal(o, v, k)"><em>« {{ q.text }} »</em>
                     <span :title="q.found ? 'found in the output' : 'not found in the output'">{{ q.found ? '✓' : '✗' }}</span></div>
@@ -1200,6 +1200,64 @@ const HebrewExpressionsView = {
   </div>`,
 };
 
+const SUPPORT_VERDICTS = ["supported", "misplaced", "unverified", "extrapolation", "contradicted", "invented", "missing"];
+
+/** Task `ideas`: each extracted idea checked against the paragraphs of the lesson. */
+const IdeaSupportView = {
+  props: ["data"],
+  setup(props) {
+    const onlyProblems = ref(true);
+    const open = ref(new Set());
+    const outputs = computed(() => props.data.outputs.filter((o) => o.output !== null));
+    const score = (o) => o.scores.find((s) => s.metric === "idea_support");
+    const hasProblem = (r) => r.verdict !== "supported" || r.expected_type || !r.idea_type || !r.verbatim_found;
+    const rows = (o) => (score(o)?.details.rows || []).filter((r) => !onlyProblems.value || hasProblem(r));
+    const key = (o, r) => `${o.key}#${r.id}`;
+    const toggle = (o, r) => {
+      const next = new Set(open.value);
+      if (!next.delete(key(o, r))) next.add(key(o, r));
+      open.value = next;
+    };
+    /** Cited paragraphs, then the ones where the evidence was found. */
+    const paragraphs = (r) => [...new Set([...r.paragraph_ids, ...r.evidence])]
+      .map((id) => ({ id, cited: r.paragraph_ids.includes(id), evidence: r.evidence.includes(id), text: props.data.paragraphs?.[id] || "" }));
+    return { onlyProblems, open, outputs, score, rows, key, toggle, paragraphs, percent, SUPPORT_VERDICTS };
+  },
+  template: `
+  <p class="small muted">Title and summary of each extracted idea checked against the paragraphs it cites. <b>misplaced</b> = said in the lesson, but not (or only partly) in the cited paragraphs (counts for half);
+    <b>unverified</b> = judged supported, but the quote of the judge is not in the lesson. Click an idea to read its paragraphs.</p>
+  <div class="toolbar"><label><input type="checkbox" v-model="onlyProblems"> only ideas with a problem (verdict, type or verbatim)</label></div>
+  <div v-for="o in outputs" class="panel">
+    <h3 style="margin-top:0">{{ o.model }} <span class="muted small">{{ o.prompt }} · r{{ o.repeat }}</span>
+      <template v-if="score(o)"> – {{ percent(score(o).value) }} <span class="muted small">(right types: {{ percent(score(o).details.type_accuracy) }})</span></template></h3>
+    <div v-if="!score(o)" class="muted">Not judged.</div>
+    <template v-else>
+      <div style="margin-bottom:.5rem"><span v-for="v in SUPPORT_VERDICTS" v-show="score(o).details[v]" class="verdict" :class="'s-' + v" style="margin-right:.3rem">{{ v }}: {{ score(o).details[v] }}</span></div>
+      <p v-if="!rows(o).length" class="muted">No problem found.</p>
+      <div v-else class="tablewrap"><table class="ideas">
+        <thead><tr><th>#</th><th class="l">verdict</th><th class="l">idea / explanation</th><th class="l">type</th><th class="l">paragraphs</th><th class="l">passage found by the judge</th></tr></thead>
+        <tbody><template v-for="r in rows(o)" :key="r.id">
+          <tr class="clickable" @click="toggle(o, r)">
+            <td>{{ r.id }}</td>
+            <td class="l"><span class="verdict" :class="'s-' + r.verdict">{{ r.verdict }}</span>
+              <div v-if="r.judge_verdict && r.judge_verdict !== r.verdict" class="small muted">judge: {{ r.judge_verdict }}</div></td>
+            <td class="idea"><b>{{ r.title }}</b><div>{{ r.summary }}</div>
+              <div v-if="r.explanation" class="small warning" style="margin:.25rem 0 0">{{ r.explanation }}</div></td>
+            <td class="l small">{{ r.idea_type || 'unknown type' }}<div v-if="r.expected_type" class="warning" style="margin:0">rather: {{ r.expected_type }}</div></td>
+            <td class="l small">{{ r.paragraph_ids.join(', ') }}<div v-if="r.verdict === 'misplaced' && r.evidence.length" class="warning" style="margin:0">found in: {{ r.evidence.join(', ') }}</div></td>
+            <td class="idea small"><em v-if="r.source_quote">« {{ r.source_quote }} »</em><span v-else class="muted">none</span>
+              <template v-if="r.source_quote"> {{ r.evidence.length ? '✓' : '✗' }}</template></td>
+          </tr>
+          <tr v-if="open.has(key(o, r))" class="expanded"><td></td><td colspan="5">
+            <div class="small" style="margin-bottom:.35rem">verbatim {{ r.verbatim_found ? '✓' : '✗ (not in the cited paragraphs)' }}: <em>« {{ r.verbatim }} »</em></div>
+            <div class="sources"><div v-for="p in paragraphs(r)" class="source"><b>[{{ p.id }}]</b>
+              <span class="muted small">{{ p.cited ? 'cited' : 'not cited' }}{{ p.evidence ? ' · passage found here' : '' }}</span><div class="text">{{ p.text }}</div></div></div></td></tr>
+        </template></tbody>
+      </table></div>
+    </template>
+  </div>`,
+};
+
 const RubricView = {
   props: ["data"],
   setup(props) {
@@ -1254,7 +1312,7 @@ const RubricView = {
 };
 
 const LessonView = {
-  components: { CorrectionSegments, HebrewSegments, SideBySide, IdeasMatrix, IdeasView, ClaimsView, HebrewExpressionsView, RubricView, ScoresTable },
+  components: { CorrectionSegments, HebrewSegments, SideBySide, IdeasMatrix, IdeasView, IdeaSupportView, ClaimsView, HebrewExpressionsView, RubricView, ScoresTable },
   setup() {
     const state = reactive({ data: null, error: null, loading: false, tab: null });
     const selected = computed(() => (route.query.m ? route.query.m.split(",").filter(Boolean) : null));
@@ -1283,9 +1341,10 @@ const LessonView = {
       if (d.ideas?.length && has("idea_coverage")) {
         tabs.push({ id: "ideas", label: "Ideas (matrix)" }, { id: "idea_details", label: "Ideas (details)" });
       }
+      if (has("idea_support")) tabs.push({ id: "support", label: "Support" });
       if (has("faithfulness")) tabs.push({ id: "claims", label: "Claims" });
       if (has("hebrew_expression_format")) tabs.push({ id: "hebrew", label: "Hebrew expressions" });
-      if (has("judge_rubric")) tabs.push({ id: "rubric", label: "Style" });
+      if (has("judge_rubric")) tabs.push({ id: "rubric", label: d.task === "ideas" ? "Quality" : "Style" });
       tabs.push({ id: "scores", label: "Scores" });
       return tabs;
     };
@@ -1337,6 +1396,7 @@ const LessonView = {
     <CorrectionSegments v-else-if="state.tab === 'segments'" :data="state.data" @changed="load" />
     <SideBySide v-else-if="state.tab === 'texts'" :data="state.data" />
     <IdeasMatrix v-else-if="state.tab === 'ideas'" :data="state.data" />
+    <IdeaSupportView v-else-if="state.tab === 'support'" :data="state.data" />
     <IdeasView v-else-if="state.tab === 'idea_details'" :data="state.data" />
     <ClaimsView v-else-if="state.tab === 'claims'" :data="state.data" />
     <HebrewExpressionsView v-else-if="state.tab === 'hebrew'" :data="state.data" />

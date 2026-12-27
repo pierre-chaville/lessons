@@ -32,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+import json
 import math
 from typing import Any, Optional
 
@@ -43,6 +44,7 @@ VERSIONS = {
     "correction": 2,  # 2: glossary applied by default
     "edition": 2,
     "summary": 2,
+    "ideas": 1,
 }
 
 PROVIDERS = {"openai": "OpenAI", "anthropic": "Anthropic", "openrouter": "OpenRouter"}
@@ -802,4 +804,71 @@ def summary(text: str, *, item: Any, provider: str, model: str, prompt: str, par
             "input_kind": kind,
             "glossary_replacements": glossary_report,
         },
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Ideas
+# --------------------------------------------------------------------------- #
+
+_IDEAS_PARAMS = {"idea_types", "structured_output_method"}
+_IDEAS_OUTPUT_TOKENS = 5000  # estimate: about 15 ideas, more tokens when the Hebrew is vocalized
+
+
+def _idea_types(params: dict) -> list[dict]:
+    from bench.ideas import load_idea_types
+
+    try:
+        return load_idea_types(params)
+    except ValueError as error:
+        raise StepError(str(error), retryable=False) from error
+
+
+def ideas_input_key(text: str, params: dict) -> str:
+    """Identity of the input for the cache: the text and the content of the idea types file."""
+    types = json.dumps(_idea_types(params), sort_keys=True, ensure_ascii=False)
+    return "|".join(hashlib.sha256(value.encode("utf-8")).hexdigest() for value in (text, types))
+
+
+def estimate_ideas(text: str, prompt: str, params: dict) -> tuple[int, int]:
+    from bench.ideas import lesson_paragraphs
+    from services.lesson_ideas import build_extraction_prompt
+
+    full_prompt = build_extraction_prompt(prompt, _idea_types(params), lesson_paragraphs(text))
+    return approx_tokens(full_prompt), min(int(params.get("max_tokens") or 10**9), _IDEAS_OUTPUT_TOKENS)
+
+
+def ideas(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict, timeout: float) -> dict:
+    """Ideas of a lesson, with the prompt builder, the output schema and the checks of the app
+    (`services.lesson_ideas`): the output holds the ideas the app would save (see bench/ideas.py).
+
+    The input is the edited text: edited.md in gold mode, the edition output in pipeline mode.
+
+    Step params:
+    - idea_types (required): file with the list of the types given to the model.
+    max_tokens defaults to 16000, as the app.
+    """
+    from bench.ideas import lesson_paragraphs, render_output
+    from schemas.lesson_idea import LessonExtraction
+    from services.lesson_ideas import IdeaExtractionError, build_extraction_prompt, validate_ideas
+
+    _check_params(params, _IDEAS_PARAMS)
+    idea_types = _idea_types(params)
+    paragraphs = lesson_paragraphs(text)
+    if all(paragraph["is_heading"] for paragraph in paragraphs):
+        raise StepError("input has no paragraph", retryable=False)
+    extraction, tokens = structured_call(
+        LessonExtraction, build_extraction_prompt(prompt, idea_types, paragraphs),
+        provider=provider, model=model, params=params, timeout=timeout,
+    )
+    try:
+        parts, valid_ideas, report = validate_ideas(extraction, paragraphs, idea_types)
+    except IdeaExtractionError as error:  # the app saves nothing either
+        raise StepError(str(error), **tokens) from error
+    return {
+        "output": render_output(extraction.question_centrale, extraction.fil_conducteur, parts, valid_ideas,
+                                idea_types, report),
+        **tokens,
+        "cost_usd": None,
+        "meta": {"ideas": len(valid_ideas), "parts": len(parts), "paragraphs": len(paragraphs), "validation": report},
     }

@@ -28,6 +28,7 @@ TASK_DATASETS = {
     "correction": ("extracts",),
     "edition": ("extracts",),
     "summary": ("full",),
+    "ideas": ("extracts", "full"),
 }
 # Files a task needs (input and references), besides meta.yaml and the audio file.
 TASK_FILES = {
@@ -35,6 +36,12 @@ TASK_FILES = {
     "correction": ("initial.md", "corrected.md"),
     "edition": ("corrected.md", "edited.md", "edited_ideas.yaml"),
     "summary": ("corrected.md", "edited.md", "summary.md", "summary_keypoints.yaml"),
+    "ideas": ("edited.md",),  # the expected ideas are optional: only idea_coverage needs them
+}
+# Other files accepted in a lesson folder, never required.
+ACCEPTED_FILES = {
+    "extracts": (),
+    "full": ("edited_ideas.yaml",),  # ideas expected from the whole lesson (task ideas)
 }
 # Tasks that score corrected.md segment by segment against initial.md: they need both files to
 # have the same segments. Others (transcription: chunks of ~1 min) accept any segmentation.
@@ -421,7 +428,7 @@ def load_lesson(path: Path, kind: str, tasks: Optional[set[str]] = None) -> Less
 
     present = {p.name for p in path.iterdir() if p.is_file()}
     audio_files = sorted(name for name in present if is_audio_file(name))
-    known = set(REQUIRED_FILES[kind]) | set(OPTIONAL_FILES[kind]) | set(audio_files)
+    known = {*REQUIRED_FILES[kind], *OPTIONAL_FILES[kind], *ACCEPTED_FILES[kind], *audio_files}
     for name in required_files(kind, tasks):
         if name not in present:
             item.error("missing file", name)
@@ -449,6 +456,8 @@ def load_lesson(path: Path, kind: str, tasks: Optional[set[str]] = None) -> Less
     if has("summary_keypoints.yaml"):
         n_paragraphs = len(paragraphs(item.edited)) if item.edited else None
         item.keypoints = _load_points(item, "summary_keypoints.yaml", KEYPOINTS_RANGE, n_paragraphs)
+    if tasks and "ideas" in tasks and not item.ideas and not item.keypoints:
+        item.warn("no expected ideas (edited_ideas.yaml or summary_keypoints.yaml): idea_coverage has no value")
     return item
 
 

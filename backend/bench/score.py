@@ -21,6 +21,8 @@ from bench.metrics import get_metric_module
 TASK_METRICS = {
     "transcription": ("hebrew_identification", "hebrew_script_rate", "vocalized_rate", "wer_french", "wer_rendered",
                       "correction_judge", "chunk_integrity", "audience_detection", "audience_judge"),
+    # The output is a list of ideas (bench/ideas.py), not a text.
+    "ideas": ("idea_coverage", "idea_support", "idea_format", "judge_rubric"),
 }
 
 # Default options of a metric for a task, merged under the options of the campaign (which win).
@@ -39,6 +41,8 @@ TASK_METRIC_DEFAULTS = {
         "audience_detection": _TIME,
         "audience_judge": _TIME,
     },
+    # The judges are told that they read a list of extracted ideas.
+    "ideas": {"idea_coverage": {"task": "ideas"}, "judge_rubric": {"task": "ideas"}},
 }
 
 

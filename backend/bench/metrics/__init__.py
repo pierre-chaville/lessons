@@ -36,6 +36,7 @@ IMPLEMENTED = (
     "wer", "wer_norm", "wer_fold", "cer", "edit_precision_recall", "overcorrection_rate",
     "length_ratio", "length_words", "hebrew_quotes_preserved", "hebrew_term_accuracy",
     "hebrew_expression_format", "idea_coverage", "faithfulness", "judge_rubric",
+    "idea_format", "idea_support",  # ideas extracted from a lesson (task ideas)
     # correction in Hebrew script: levels A (identification), B (French text), C (rendering)
     "hebrew_identification", "hebrew_script_rate", "vocalized_rate", "wer_french", "wer_rendered",
     "correction_judge",  # judge: impact of the red / purple discrepancies on the meaning

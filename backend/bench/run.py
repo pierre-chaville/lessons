@@ -32,12 +32,13 @@ from bench.dataset import (
     needs_audio,
 )
 from bench.db import BenchDB
+from bench.ideas import load_idea_types
 from bench.judge import (JudgeModel, JudgeSummary, calls_needed, is_judge_metric, plan_judge, print_judge_plan,
                          rescore_judged, run_judge)
 from bench.metrics import get_metric_module
 from bench.score import TASK_METRICS, metric_specs, reference_text, score_jobs
 from bench.steps import (AUDIO_PROVIDERS, CACHE_NEUTRAL_PARAMS, PROVIDERS, SPEAKERS_DEFAULT, _app_speakers,
-                         check_speakers_param, meta_speakers, reference_audio_seconds, speakers_input_key)
+                         check_speakers_param, ideas_input_key, meta_speakers, reference_audio_seconds, speakers_input_key)
 
 INPUT_SOURCES = ("raw", "gold", "pipeline")
 PRICING_PATH = BENCH_DIR / "configs" / "pricing.yaml"
@@ -429,6 +430,18 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
                 for issue in _speaker_issues(speakers, items):
                     warn(f"{prefix}: params: {issue}")
 
+        if task == "ideas":
+            if source == "raw":
+                error(f"{prefix}: the ideas are extracted from the edited text: input_source must be 'gold' or 'pipeline'")
+            elif source == "pipeline" and prev in steps and step_task(prev, steps[prev] or {}) != "edition":
+                error(f"{prefix}: the ideas are extracted from the edited text: the previous step (or 'from_step') "
+                      f"must be an edition, got {prev!r}")
+            if isinstance(step.get("params") or {}, dict):
+                try:
+                    load_idea_types(step.get("params") or {})
+                except ValueError as exc:
+                    error(f"{prefix}: params: {exc}")
+
         repeats = setting(config, step, "repeats")
         if not isinstance(repeats, int) or repeats < 1:
             error(f"{prefix}: repeats must be an integer >= 1, got {repeats!r}")
@@ -489,8 +502,8 @@ def validate_config(config: dict, items: list[LessonItem], selected: Optional[li
 
 def gold_input(task: str, item: LessonItem) -> str:
     """Input of a step in `gold` mode: the hand-made output of the previous step of the app.
-    Summary: edited.md (the app summarizes the edited text)."""
-    if task == "summary":
+    Summary and ideas: edited.md (the app reads the edited text)."""
+    if task in ("summary", "ideas"):
         return item.edited or ""
     return format_transcript(item.corrected or [])
 
@@ -635,6 +648,14 @@ class Planner:
         return jobs, skipped
 
     def resolve_input(self, job: Job) -> bool:
+        """Set job.input_text (and job.input_key). False if it depends on a generation that does not exist yet."""
+        if not self._resolve_text(job):
+            return False
+        if job.task == "ideas" and job.input_key is None:
+            job.input_key = ideas_input_key(job.input_text or "", job.params)
+        return True
+
+    def _resolve_text(self, job: Job) -> bool:
         """Set job.input_text. False if it depends on a generation that does not exist yet."""
         if job.input_text is not None:
             return True

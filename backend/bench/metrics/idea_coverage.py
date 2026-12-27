@@ -15,7 +15,9 @@ found is counted as absent (`rejected_evidence`); a present verdict with an elem
 present is counted as partial (`downgraded`): the rule is applied by code, not trusted to the judge.
 
 Value = Σ(weight × verdict) / Σ(weight), present = 1, partial = 0.5, absent = 0, weights high = 3,
-medium = 2, low = 1. Details: distribution of the verdicts (present_rate / partial_rate /
+medium = 2, low = 1. For the task `ideas` (option `task: ideas`, set by default) the output is the list
+of ideas extracted from the lesson: the judge reads their titles and summaries, not their verbatims,
+and the expected ideas are those of edited_ideas.yaml, else summary_keypoints.yaml. Details: distribution of the verdicts (present_rate / partial_rate /
 absent_rate: a metric where every good model has ~95 % present is saturated), counts of the
 elements, the missed high-importance ideas and the verdicts.
 """
@@ -26,6 +28,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from bench import ideas as bench_ideas
 from bench import steps
 from bench.dataset import IMPORTANCE_WEIGHTS
 from bench.judge import DEFAULT_EVIDENCE_THRESHOLD, QuoteIndex
@@ -33,7 +36,7 @@ from bench.metrics import MetricResult
 
 JUDGE = True
 VERSION = 2
-JUDGE_OPTIONS: set[str] = set()  # evidence_threshold only changes the scoring
+JUDGE_OPTIONS = {"task"}  # evidence_threshold only changes the scoring
 HIGHER_IS_BETTER = True
 REPORT_DETAILS = {"present_rate": True, "partial_rate": None, "absent_rate": False, "missed_high": False}
 PERCENT = True
@@ -72,6 +75,13 @@ Edited version:
 {output}
 """
 
+IDEAS_PROMPT = PROMPT.replace(
+    "the edited version of a Jewish studies lesson given in French",
+    "the list of the ideas extracted from a Jewish studies lesson given in French"
+    " (each with a title,\nits type and paragraphs, and a summary)",
+).replace("the edited version", "the extracted ideas").replace("Edited version:", "Extracted ideas:").replace(
+    "Ideas:\n{ideas}", "Expected ideas:\n{ideas}")
+
 
 class Element(BaseModel):
     element: str = Field(description="Essential element of the idea, a few words in French.")
@@ -94,12 +104,27 @@ def check_options(options: dict) -> list[str]:
     threshold = options.get("evidence_threshold", DEFAULT_EVIDENCE_THRESHOLD)
     if not isinstance(threshold, (int, float)) or not 0 < threshold <= 100:
         return [f"'evidence_threshold' must be between 0 and 100, got {threshold!r}"]
+    if options.get("task") not in (None, bench_ideas.TASK):
+        return [f"'task' must be {bench_ideas.TASK!r} or left out, got {options['task']!r}"]
     return []
+
+
+def _expected(item, options: Optional[dict]) -> list[dict]:
+    """The ideas to look for in the output."""
+    if (options or {}).get("task") == bench_ideas.TASK:
+        return bench_ideas.gold_ideas(item)[0]
+    return (item.ideas if item is not None else None) or []
+
+
+def _prompt(ideas: list[dict], output: str, options: Optional[dict]) -> str:
+    if (options or {}).get("task") == bench_ideas.TASK:
+        return IDEAS_PROMPT.format(ideas=_ideas_text(ideas), output=bench_ideas.generated_text(output))
+    return PROMPT.format(ideas=_ideas_text(ideas), output=output)
 
 
 def judge_inputs(item, options: Optional[dict] = None) -> list:
     """The judgment depends on the ideas (text and elements): edited_ideas.yaml changes -> new judgment."""
-    return [[i.get("id"), i.get("text"), i.get("elements")] for i in (item.ideas or [])] if item else []
+    return [[i.get("id"), i.get("text"), i.get("elements")] for i in _expected(item, options)]
 
 
 def _ideas_text(ideas: list[dict]) -> str:
@@ -112,16 +137,16 @@ def _ideas_text(ideas: list[dict]) -> str:
 
 
 def estimate_tokens(output: str, *, input_text: str, item, options: dict) -> tuple[int, int]:
-    ideas = item.ideas or []
+    ideas = _expected(item, options)
     tokens_in = steps.approx_tokens(PROMPT) + steps.approx_tokens(_ideas_text(ideas)) + steps.approx_tokens(output)
     return tokens_in, 160 * len(ideas) + 50
 
 
 def judge(output: str, *, input_text: str, item=None, options: Optional[dict] = None, judge=None) -> dict:
-    ideas = (item.ideas if item is not None else None) or []
+    ideas = _expected(item, options)
     if not ideas:
         return {"verdicts": []}
-    parsed = judge.ask(IdeaVerdicts, PROMPT.format(ideas=_ideas_text(ideas), output=output))
+    parsed = judge.ask(IdeaVerdicts, _prompt(ideas, output, options))
     return {"verdicts": [v.model_dump() for v in parsed.verdicts]}
 
 
@@ -134,7 +159,7 @@ def compute(output: str, *, input_text: str, reference: Optional[str] = None, op
 
 def score(judgment: dict, output: str, *, input_text: str, item=None, options: Optional[dict] = None) -> MetricResult:
     options = options or {}
-    ideas = (item.ideas if item is not None else None) or []
+    ideas = _expected(item, options)
     if not ideas:
         return MetricResult(None, {"ideas": 0})
     threshold = float(options.get("evidence_threshold", DEFAULT_EVIDENCE_THRESHOLD))

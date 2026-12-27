@@ -140,6 +140,10 @@ mark.gap { font-weight: bold; padding: 0 2px; user-select: none; }
 .c-content_added, .c-model_error, .c-contradicted, .c-wrong_reference, .c-misattribution, .c-external_addition { background: var(--fold); }
 .c-misplaced_citation { background: rgba(142, 68, 173, .22); }
 .c-uncited { background: rgba(253, 216, 53, .38); }
+.s-supported { background: var(--good); }
+.s-misplaced { background: rgba(142, 68, 173, .22); }
+.s-unverified, .s-extrapolation { background: var(--norm); }
+.s-contradicted, .s-invented, .s-missing { background: var(--fold); }
 mark.claim { color: inherit; padding: 0; border-bottom: 2px solid transparent; }
 mark.claim.penalized { border-bottom-color: #e53935; }
 mark.claim.flash { outline: 3px solid var(--accent); }

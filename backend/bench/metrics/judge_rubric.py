@@ -13,7 +13,9 @@ Judgment (one call, stored and reused while the rubric file is unchanged):
 evidence}]. The prompt warns against the usual biases of LLM judges: scores clustered on 4
 (use the whole scale, the top score only when the anchor is fully met) and the length bias (a
 longer, more detailed text does not deserve a better score). The step input (the transcript) is
-given so that the judge can recognize the speaker's voice (`with_source: false` to omit it).
+given so that the judge can recognize the speaker's voice (`with_source: false` to omit it). For the
+task `ideas` (option `task: ideas`, set by default) the output is a list of extracted ideas and the
+input is the edited text.
 
 Value = weighted mean of the criterion scores (rubric scale). Details: one score per criterion,
 the failed checks, and `length_ratio` (words of the output / words of the input): the review app
@@ -30,13 +32,14 @@ from typing import Literal, Optional
 import yaml
 from pydantic import BaseModel, Field
 
+from bench import ideas as bench_ideas
 from bench import steps
 from bench.metrics import MetricResult
 from bench.metrics.text import count_words
 
 JUDGE = True
 VERSION = 1
-JUDGE_OPTIONS = {"rubric", "with_source"}
+JUDGE_OPTIONS = {"rubric", "with_source", "task"}
 HIGHER_IS_BETTER = True
 REPORT_DETAILS: dict[str, Optional[bool]] = {"length_ratio": None}
 PERCENT = False
@@ -70,6 +73,12 @@ Criteria to score:
 """
 
 SOURCE_NOTE = "- The transcript of the lesson is given to recognize the speaker's way of teaching and what\n  is oral; do not grade the transcript.\n"
+
+IDEAS_PROMPT = PROMPT.replace(
+    "the style of the edited version of a Jewish studies lesson given orally in French",
+    "the list of the ideas extracted from a Jewish studies lesson, in French",
+).replace("Edited version:", "Extracted ideas:")
+IDEAS_SOURCE_NOTE = "- The text of the lesson is given to judge the ideas against it; do not grade the text itself.\n"
 
 
 class CriterionScore(BaseModel):
@@ -160,6 +169,8 @@ def check_options(options: dict) -> list[str]:
     problems = [f"{rubric}: {p}" for p in rubric_problems(data)]
     if not isinstance(options.get("with_source", True), bool):
         problems.append("'with_source' must be true or false")
+    if options.get("task") not in (None, bench_ideas.TASK):
+        problems.append(f"'task' must be {bench_ideas.TASK!r} or left out, got {options['task']!r}")
     return problems
 
 
@@ -220,10 +231,15 @@ def _prompt(output: str, input_text: str, options: dict) -> str:
     low, high = _scale(options)
     criteria, checks = _prompt_parts(options)
     with_source = options.get("with_source", True) and input_text
-    return PROMPT.format(
+    is_ideas = options.get("task") == bench_ideas.TASK
+    if is_ideas:
+        output = bench_ideas.visible_text(output)
+    source_note, source_label = ((IDEAS_SOURCE_NOTE, "Text of the lesson") if is_ideas
+                                 else (SOURCE_NOTE, "Transcript of the lesson"))
+    return (IDEAS_PROMPT if is_ideas else PROMPT).format(
         low=low, high=high, criteria=criteria, checks=checks, output=output,
-        source_note=SOURCE_NOTE if with_source else "",
-        source=f"Transcript of the lesson:\n{input_text}\n\n" if with_source else "",
+        source_note=source_note if with_source else "",
+        source=f"{source_label}:\n{input_text}\n\n" if with_source else "",
     )
 
 
@@ -289,6 +305,8 @@ def score(judgment: dict, output: str, *, input_text: str, item=None, options: O
         details[cid] = value
         rows.append(row)
 
+    if options.get("task") == bench_ideas.TASK:
+        output = bench_ideas.visible_text(output)
     words_output, words_input = count_words(output), count_words(input_text or "")
     details.update({
         "length_ratio": words_output / words_input if words_input else None,

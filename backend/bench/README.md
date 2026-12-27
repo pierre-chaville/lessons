@@ -37,6 +37,7 @@ backend/bench/
   score.py                 # metrics computation
   judge.py                 # LLM-judge metrics: planning, cost, calls, cached judgments
   sefaria.py               # Sefaria texts (reference checks of faithfulness)
+  ideas.py                 # output format of the task `ideas` (extracted ideas), shared by step, metrics and app
   synthesis.py             # faithfulness of a multi-document synthesis, from its Markdown export
   review_app/              # local FastAPI + Vue.js UI to browse the results
   results/                 # SQLite database, Sefaria cache, audio cuts (git-ignored)
@@ -65,7 +66,7 @@ idea of a lesson is built over its whole length.
 | `initial.md` | Raw transcript (ASR) = **input** of the correction step, baseline of the transcription step | extracts (and full, optional) |
 | `corrected.md` | Hand-corrected transcript = **gold** of the correction and of the transcription, and **input** of edition in `gold` mode | all |
 | `edited.md` | Reference edited version, used in A/B comparison; in full lessons, **input** of the summary in `gold` mode | all |
-| `edited_ideas.yaml` | Ideas expected in the edited version (for `idea_coverage`) | extracts |
+| `edited_ideas.yaml` | Ideas expected in the edited version (for `idea_coverage`, tasks `edition` and `ideas`) | extracts (accepted in full, for `ideas`) |
 | `summary.md` | Reference summary, used in A/B comparison | full |
 | `summary_keypoints.yaml` | Key points expected in the summary (for `keypoint_coverage`) | full |
 
@@ -231,6 +232,7 @@ The steps evaluated are part of the app workflow:
 | `correction` | extracts | `initial.md` | `corrected.md` | Hebrew script: hebrew_identification, hebrew_script_rate, vocalized_rate, wer_french, wer_rendered, correction_judge (judge); transliterated Hebrew: wer, wer_norm, wer_fold, hebrew_term_accuracy, cer; both: edit_precision_recall, overcorrection_rate |
 | `edition` | extracts | `corrected.md` | `edited_ideas.yaml`, `edited.md` | idea_coverage, faithfulness, length_ratio, hebrew_quotes_preserved, hebrew_expression_format, judge_rubric, judge_pairwise |
 | `summary` | full | `edited.md` | `summary_keypoints.yaml`, `summary.md` | keypoint_coverage, faithfulness, length_words, judge_pairwise |
+| `ideas` | extracts, full | `edited.md` | `edited_ideas.yaml`, else `summary_keypoints.yaml` (optional) | idea_coverage, idea_support, idea_format, judge_rubric |
 
 ### Calling the app code
 
@@ -450,6 +452,35 @@ correction_chunked:
   function: steps.correction_chunked
 ```
 
+#### Ideas (first step of the multi-document synthesis)
+
+`ideas` extracts the ideas of a lesson from its **edited** text, with the prompt builder, the output
+schema and the checks of the app (`services.lesson_ideas`): what is scored is what the app would
+save. Its input is `edited.md` in `gold` mode, or the output of an `edition` step in `pipeline` mode
+(`raw` is refused). The prompt file is the text of *Configuration > ideas*; the types are given
+by the required step param `idea_types`, a file whose content is part of the cache key:
+
+```yaml
+steps:
+  ideas:
+    prompts: [prompts/ideas/standard_he_V1.md, prompts/ideas/standard_V1.md]
+    params: { idea_types: prompts/ideas/idea_types_V1.yaml }
+    models: [gpt-6.1-sol, gpt-6-luna]
+    metrics:
+      - idea_coverage
+      - idea_support
+      - idea_format
+      - judge_rubric: { rubric: rubrics/ideas_quality.yaml }
+```
+
+To compare two lists of types, use two steps with `task: ideas` and a different `idea_types`.
+
+The expected ideas are optional: without `edited_ideas.yaml` nor `summary_keypoints.yaml`,
+`idea_coverage` has no value and the other metrics still apply, so any edited lesson can be used.
+Prefer full lessons, which is what the app processes: the prompt asks for 10 to 20 ideas per lesson,
+too many for an extract of 1200 words. `edited_ideas.yaml` is drafted from `corrected.md`: check that
+its ideas are still in `edited.md`, otherwise every model misses them.
+
 ### Input source
 
 - `raw`: the step starts from `initial.md` (correction), or from `audio.<ext>` (transcription:
@@ -610,6 +641,10 @@ Tests: `python -m pytest bench/tests` (hand-made examples with known results).
 - **length_ratio** (edition) – number of words of the output / number of words of the input,
   checked against a range: options `min`, `max`; detail `in_range` (1 / 0, shown as the share of
   calls in range).
+- **idea_format** (ideas) – share of the extracted ideas with a type of the list and a verbatim found in
+  the cited paragraphs, the ideas the app refuses to save counting as incorrect. Other columns:
+  `ideas`, `length_ok` (number of sentences asked for the type), `paragraphs_cited` (share of the
+  paragraphs of the lesson cited by at least one idea), `dropped_ideas`.
 - **length_words** (summary) – number of words of the output versus a `target` with a relative
   `tolerance` (default 0.2 = ± 20 %); details `deviation`, `abs_deviation`, `in_range`.
 - **hebrew_quotes_preserved** – share of the Hebrew of the input found in the output, each distinct
@@ -678,6 +713,14 @@ output, a model from a different family than the candidates when possible.
   for a multimodal transcription `task: transcription` (set by default) and `asr_context` (see
   [Transcription](#transcription-multimodal)).
 - **keypoint_coverage** (summary) – same principle with `summary_keypoints.yaml`.
+- **idea_coverage** also applies to the task `ideas`: the expected ideas are looked for in the titles
+  and summaries of the extracted ideas (not in their verbatims).
+- **idea_support** (ideas) – are the title and the summary of each extracted idea said in the
+  paragraphs it cites? `supported` = 1, `misplaced` (said in the lesson, but not or only partly in the
+  cited paragraphs) = 0.5, `extrapolation` / `contradicted` / `invented` = 0. The quote given by the
+  judge is searched in the paragraphs by code, which can turn `supported` into `misplaced` or
+  `unverified` (0). `type_accuracy` (is the type acceptable?) comes from the same call and
+  does not change the value. Options: `ideas_per_call` (20), `evidence_threshold` (85).
 - **faithfulness** (edition, summary) – checks that what is written comes from the lesson:
   1. the judge splits the output into atomic claims (always the same judge model, so that all
      candidates are split the same way);
@@ -1035,7 +1078,8 @@ starts a FastAPI server and opens a Vue.js page:
   markdown, optionally the input), the judge verdicts per idea (`Ideas`, quotes on hover), the
   claims not supported (`Claims`: category, severity, explanation, output and source quotes with
   their timestamps, Sefaria link and check of the reference; click a claim to show its passage in
-  the output, highlighted by category); every step: all scores and their details (`Scores`).
+  the output, highlighted by category); ideas: the same idea views, and `Support`, each extracted idea
+  with its verdict, its type and its paragraphs (click it to read them); every step: all scores and their details (`Scores`).
 
 The app reads `results/bench.sqlite` read-only and plans the jobs like `bench.run` (same cache
 keys), so it shows what the campaign would use; it reloads a campaign when its file or the
