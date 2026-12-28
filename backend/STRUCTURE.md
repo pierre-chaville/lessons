@@ -1,0 +1,204 @@
+# Backend structure: target and migration plan
+
+Status: proposal, nothing has been moved yet. Written on 2026-12-28 against commit `70cefa1`.
+
+## 1. Decision
+
+Move the application code into a `backend/app/` package, with `core/`, `crud/`, `tasks/` and `utils/`, as in the [initial proposal](#6-initial-proposal). The layout matches the usual FastAPI one (an `app` package with routers, schemas, services and a core), and it removes generic top-level module names such as `config`, `models` and `auth`.
+
+The proposal is adopted with these changes:
+
+| # | Change | Reason |
+|---|--------|--------|
+| 1 | `config.py` goes to `app/config/`, not `core/config.py` | It is not a settings file. It holds 1,377 lines of prompts, defaults and normalization for configuration stored in the database, and it imports the models. `core/` gets a small `settings.py` for environment variables instead. |
+| 2 | `run_*.py` stay in `backend/`, outside `app/` | `python app/run_worker.py` puts `app/` on the import path instead of `backend/`, so `import app` fails. Keeping them also leaves the worker's start command unchanged. |
+| 3 | `tasks/` holds the worker, not the processing functions | Today's `tasks/` only re-exports services and nothing imports it: delete it. `worker.py` (1,047 lines) takes its place. Transcription, correction, etc. stay in `services/`, because the bench calls them directly too. |
+| 4 | `hashid_utils.py` becomes `utils/hashid.py`, not `hashids.py` | It imports the third-party `hashids` package. The same name for both is confusing. |
+| 5 | `storage.py` and `search_utils.py` get a place | They were missing: `core/storage.py` (R2 client, infrastructure like the database) and `utils/fuzzy_search.py`. |
+| 6 | Startup migrations leave `database.py` for `core/migrations.py` | About 580 of its 637 lines are migrations. |
+| 7 | `services/` stays flat for now | Subfolders are worthwhile with 34 files, but as a separate step (phase 6). |
+
+## 2. Target structure
+
+```
+backend/
+├── .env
+├── pyproject.toml, requirements*.txt
+├── run_dev.py               # API with reload
+├── run_worker.py            # worker process
+├── alembic/                 # see "Out of scope"
+├── scripts/                 # one-off maintenance scripts
+├── tests/
+└── app/
+    ├── __init__.py
+    ├── main.py              # FastAPI app, middleware, router registration
+    ├── exceptions.py        # domain exceptions raised by services (phase 5)
+    ├── core/                # infrastructure
+    │   ├── settings.py      # .env loading, BACKEND_DIR, environment variables
+    │   ├── database.py      # engine, get_session, create_db_and_tables
+    │   ├── migrations.py    # idempotent startup migrations
+    │   ├── auth.py          # Clerk JWT, require_auth, require_roles
+    │   └── storage.py       # Cloudflare R2
+    ├── config/              # processing configuration stored in the database
+    │   ├── defaults.py      # default prompts and limits
+    │   ├── normalize.py     # legacy migrations and normalization
+    │   └── store.py         # load / save
+    ├── models/              # SQLModel tables
+    ├── schemas/             # Pydantic request/response models
+    ├── crud/                # database access, one module per entity
+    ├── routers/             # HTTP endpoints
+    ├── services/            # business logic used by routers and tasks
+    ├── tasks/
+    │   ├── worker.py        # polling loops, start and stop
+    │   ├── handlers.py      # process_*_task and dispatch
+    │   └── costs.py         # token pricing
+    └── utils/               # pure helpers
+        ├── hashid.py
+        ├── hebrew_text.py
+        ├── fuzzy_search.py
+        └── memory_usage.py
+```
+
+**Import rules**
+
+- Always absolute, from the package: `from app.models import Lesson`. No `sys.path` changes inside `app/`.
+- `routers` and `tasks` may import `services`, `crud` and `core`. `services` never imports `routers` or `tasks`.
+- `utils` imports nothing else from `app`, apart from the temporary `.env` helper in `hashid.py`.
+- `models` and `schemas` already import each other in a few places. This is tolerated; do not add more.
+
+## 3. Where each file goes
+
+| Today (`backend/`) | Target (`backend/app/`) | Phase |
+|---|---|---|
+| `main.py` | `main.py` (a temporary shim stays in `backend/`) | 1 |
+| `models/`, `schemas/`, `routers/`, `services/` | same names | 1 |
+| `auth.py`, `database.py`, `storage.py` | `core/` | 1 |
+| `config.py` | `config.py`, then the `config/` package | 1, then 2 |
+| `crud.py` | `crud.py`, then the `crud/` package | 1, then 3 |
+| `worker.py` | `tasks/worker.py`, then split | 1, then 4 |
+| `hashid_utils.py` | `utils/hashid.py` | 1 |
+| `search_utils.py` | `utils/fuzzy_search.py` | 1 |
+| `hebrew_text.py`, `memory_usage.py` | `utils/` | 1 |
+| `tasks/` (re-exports, outdated README) | deleted | 1 |
+| `__init__.py` | deleted: `backend/` is a folder, `app` is the package | 1 |
+
+`config` and `crud` become packages that keep the import path from phase 1, so their importers change only once.
+
+## 4. Implementation plan
+
+One pull request per phase. Phase 1 is required; each later phase can be merged, or postponed, on its own.
+
+### Phase 0: prepare
+
+- [ ] Commit the pending move of the guides from `backend/docs/` to `docs/`.
+- [ ] Merge or pause open branches that touch `backend/` or `bench/`: phase 1 rewrites imports in about 130 files.
+- [ ] In Render, note the root directory and start command of both services.
+
+### Phase 1: move, with no behaviour change
+
+Everything below goes in one commit, because the code does not run in between.
+
+1. [ ] Move the files with `git mv`, following section 3.
+2. [ ] Rewrite the imports in `backend/` (app, scripts, tests, integration tests) and in `bench/`, with a script. `import crud` becomes `from app import crud`.
+3. [ ] Remove the `sys.path.insert` lines from the seven services that have one (`correction`, `edition`, `extract_sources`, `llm_utils`, `sources`, `summary`, `transcribe`). After the move they would put `app/` on the path, so a forgotten `from models import …` would load the tables a second time instead of failing.
+4. [ ] Create `core/settings.py` with `BACKEND_DIR` and one function that loads the `.env` files, in today's order. Use it wherever a path is computed from `__file__`:
+   - `utils/hashid.py`: **the most sensitive one**. If `.env` is not found, `HASHIDS_SALT` silently falls back to its default, and every public ID changes.
+   - `services/llm_utils.py`: API keys.
+   - `config.py`: `.env` files and `data/config.yaml`.
+5. [ ] Update the tests that refer to modules by name:
+   - names in strings: `sys.modules[...]`, `import_module(...)`, `monkeypatch.setattr("services...")`;
+   - the file path in `test_glossary_apply.py`;
+   - the reference to `services` in `test_llm_utils_token_usage.py`.
+6. [ ] Update the entry points: `run_dev.py` uses `app.main:app`; `run_worker.py` imports `app.tasks.worker`. Delete `run_no_reload.py`, or move it to an option of `run_dev.py`.
+7. [ ] Keep a shim in `backend/main.py`, so that the current Render command works during the deployment: `from app.main import app`.
+8. [ ] Update the tooling: `source` in `pyproject.toml` and `sonar.sources` become `backend/app`. `bench/__init__.py` does not change.
+9. [ ] Update the documentation: `README.md`, `docs/WORKER_README.md`, `docs/CORRECTION_SETUP.md`, `docs/SUMMARY_GUIDE.md`, `MULTIDOCS_SYNTHESIS.md`, and the structure section of `.claude/rules/backend.md`. `AGENTS.md` and the rules mention `dependencies/auth.py`, which does not exist: use `core/auth.py`.
+
+**Done when**
+
+- [ ] The CI test command passes with the same number of tests as before (634 on 2026-12-28: 288 backend, 346 bench).
+- [ ] The OpenAPI schema is identical before and after.
+- [ ] The hashid of a known lesson is unchanged, from `backend/` **and** from the repository root.
+- [ ] No old import is left in `backend/` or `bench/`, including inside functions and in `scripts/` and `tests/integration/`, which CI does not run.
+- [ ] The API and the worker start locally, and one task runs to the end.
+
+**Deployment**: deploy with the shim, change the API start command to `uvicorn app.main:app --host 0.0.0.0 --port 10000`, check, then delete the shim. The worker command does not change. To roll back, revert the commit and restore the start command; the database is not affected.
+
+### Phase 2: `core/` and `config/`
+
+- [ ] Move the migrations to `core/migrations.py` and pass them the engine as a parameter. Four tests patch `database.engine` and need to follow.
+- [ ] Split `config.py` into `defaults`, `normalize` and `store`. `config/__init__.py` re-exports the public names.
+- [ ] In `load_config`, replace the two copies of the normalization sequence with one call. First check that `normalize_config` gives the same result.
+- [ ] Extend `core/settings.py` to the environment variables, then remove the `load_config()` calls in `auth.py`, `routers/users.py` and `routers/webhooks.py` that only serve to load `.env`.
+- [ ] Review the coverage setting `*/config.py`: it will no longer exclude this code, so the reported coverage will change.
+
+### Phase 3: `crud/`
+
+- [ ] Split by entity: `courses`, `themes`, `model_presets`, `glossary`, `user_preferences`, `lessons` (with editors), `lesson_sources`, `tasks`, `sefaria_cache`.
+- [ ] Re-export everything in `crud/__init__.py`, so `crud.get_lesson(...)` keeps working for all callers.
+
+### Phase 4: `tasks/`
+
+- [ ] Split `worker.py` into `worker`, `handlers` and `costs`.
+- [ ] Update `test_worker_task_dispatch.py`: it replaces many names on the `worker` module, and must replace them where they are used after the split.
+
+### Phase 5: layer cleanup
+
+- [ ] `services/lessons.py` imports `_get_cached_users` from `routers/users.py`: move the Clerk client and its cache to `services/clerk_users.py`.
+- [ ] `routers/tasks.py` imports `WRITE_ROLES` from `routers/glossary.py`: move the role lists to one shared place in `core/`, as `AGENTS.md` requires.
+- [ ] Three services raise `HTTPException` (`booklet` 26 times, `lessons` 23, `exports` 18), against the project rules. Replace them with exceptions from `app/exceptions.py`, one service at a time, with the same status codes and messages. Do the same for `utils/hashid.py`.
+
+### Phase 6 (optional): group `services/`
+
+Suggested groups: `synthesis/` (5 files), `glossary/` and Hebrew display, `transcription/`, `editing/` (correction, edition, summary, alignment), `sources/`, `shared/` (LLM, versioning, audit). The bench imports several of these modules, so update it in the same pull request. Do this only if the flat folder is still a problem after phase 5.
+
+## 5. Risks and scope
+
+**Rehearsal.** The file moves and import rewriting of phase 1 were run on a temporary copy with a script. After the two test fixes listed in step 5, all 634 tests passed, the OpenAPI schema was identical, and the worker module could be imported. Not covered: `.env` loading, the scripts, the integration tests, PostgreSQL and Render.
+
+| Risk | Protection |
+|---|---|
+| Public IDs change because `.env` is not found | Step 4 and the hashid check |
+| A forgotten import in code that CI does not run | Search for old imports; run each maintained script with `--help` or as a dry run |
+| The API does not start on Render | The shim in `backend/main.py` |
+| Conflicts with work in progress | Phase 0, and a short-lived branch for phase 1 |
+
+**Out of scope, to decide separately**
+
+- **Alembic**: the folder has migrations but no `env.py` or `alembic.ini`, and `alembic` is not in the requirements. The schema is really updated at startup by `database.py`. Either set Alembic up or delete the folder; the move changes nothing here.
+- **Old scripts**: several in `scripts/` are finished one-off migrations, and some still target SQLite. Deleting them before phase 1 reduces the work.
+- **`test_lessons_import_api.py`** fails when run alone, already today; it passes only as part of the full suite.
+- **Async**: the project rules ask for async sessions, but the code uses synchronous ones. This is not a structure question.
+
+## 6. Initial proposal
+
+```
+
+backend/
+├── .env
+├── .venv/
+├── alembic/
+├── scripts/
+├── tests/
+└── app/
+	├── __init__.py
+	├── main.py
+	├── run_....py
+	├── core/
+	│   ├── config.py
+	│   ├── database.py
+	│   └── auth.py
+	├── models/
+	├── schemas/
+	├── crud/            
+	├── routers/
+	├── services/   # functionalities used in api or tasks
+	├── tasks/      # async tasks
+	└── utils/
+		├── hashids.py       # was hashid_utils.py
+		├── hebrew_text.py
+		└── memory_usage.py
+        └── ...
+
+
+```
