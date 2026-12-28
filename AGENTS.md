@@ -10,6 +10,7 @@ These files contain the detailed conventions. They are mandatory:
 
 - **Before creating or modifying any file under `backend/`** → read `.claude/rules/backend.md` (applies to everything under `backend/`).
 - **Before creating or modifying any file under `frontend/`** → read `.claude/rules/frontend.md` (applies to everything under `frontend/`).
+- **Before creating or modifying any file under `bench/`** → read `.claude/rules/bench.md` (applies to everything under `bench/`, a local evaluation tool that is not deployed).
 
 (Claude Code loads these automatically based on the files touched; other agents must open them explicitly.)
 

@@ -81,6 +81,7 @@ npm run build
 ```
 lessons/
 ├── frontend/         # Vue 3 frontend source
-└── backend/          # FastAPI API + standalone worker
+├── backend/          # FastAPI API + standalone worker
+└── bench/            # Local tool that evaluates prompts and models (not deployed), see bench/README.md
 ```
 

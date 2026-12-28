@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from bench.review_app import data, synthesis_view
 
 STATIC_DIR = Path(__file__).parent / "static"
-NODE_MODULES = Path(__file__).resolve().parents[3] / "frontend" / "node_modules"
+NODE_MODULES = Path(__file__).resolve().parents[2] / "frontend" / "node_modules"
 # Served from the frontend dependencies when installed, else from a CDN.
 VENDOR = {
     "vue.js": (NODE_MODULES / "vue" / "dist" / "vue.esm-browser.prod.js",

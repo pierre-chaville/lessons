@@ -168,7 +168,7 @@ Each phase includes tests with mocked LLM calls and fr/en translations. New scre
 
 1. Export to Markdown, Word and PDF. The Word converter only handles bold and italic inline, so start with numbered endnotes.
 2. Lock the synthesis in `ready` and `archived`, and update the help pages.
-3. Adapt the `faithfulness` metric of the bench to sections: a valid reference does not prove that the claim is supported. Done in `backend/bench/synthesis.py`, which reads the Markdown export with the cited paragraphs.
+3. Adapt the `faithfulness` metric of the bench to sections: a valid reference does not prove that the claim is supported. Done in `bench/synthesis.py`, which reads the Markdown export with the cited paragraphs.
 
 ## Appendix: prototype schemas and prompts
 

@@ -47,8 +47,8 @@ docs/guide/fr/guide-utilisateur.pdf
 docs/guide/fr/guide-utilisateur-editeur.pdf
 
 # benchmark
-backend/bench/data/
-backend/bench/configs/
-backend/bench/prompts/
-backend/bench/results/
-backend/bench/reports/
+bench/data/
+bench/configs/
+bench/prompts/
+bench/results/
+bench/reports/

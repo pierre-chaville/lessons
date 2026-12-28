@@ -18,7 +18,7 @@ Typical questions it answers:
 ## Folder structure
 
 ```
-backend/bench/
+bench/
   README.md
   PLAN_transcription.md    # implementation plan of the transcription step
   configs/                 # one YAML file per campaign
@@ -913,11 +913,11 @@ For analysis, DuckDB can read the SQLite file directly (`ATTACH 'bench.sqlite' (
 
 ## Usage
 
-Run from `backend/` so that the app modules can be imported:
+Run from the repository root, with the virtual environment of the backend (`bench/__init__.py` makes the
+app modules of `backend/` importable):
 
 ```bash
-cd backend
-pip install -r bench/requirements.txt                                      # bench-only dependencies
+pip install -r backend/requirements.txt -r bench/requirements.txt          # app + bench-only dependencies
 python -m bench.run bench/configs/campaign-2026-11_models.yaml --check     # validate config + dataset
 python -m bench.run bench/configs/campaign-2026-11_models.yaml --dry-run   # number of calls + estimated cost
 python -m bench.run bench/configs/campaign-2026-11_models.yaml --limit 1   # quick test on 1 lesson
@@ -1001,7 +1001,7 @@ valid reference does not prove that the claim is supported:
 
 1. in the app, **Export the synthesis** in Markdown with **Add the text of the cited paragraphs**
    (this file is private data, like `data/`: keep it out of git);
-2. from `backend/`: `python -m bench.synthesis <export.md> --config bench/configs/<campaign>.yaml`
+2. from the repository root: `python -m bench.synthesis <export.md> --config bench/configs/<campaign>.yaml`
    (only the `judge` section of the campaign is used; `--limit 3` for a quick test, `--no-sefaria`
    to skip the reference checks). The estimated cost is shown before the calls.
 
@@ -1021,7 +1021,7 @@ rewrites the report and the file of the review app.
 ## Review app
 
 The results are browsed with a local app (there is no HTML report):
-`python -m bench.review_app` (from `backend/`, options `--port 8765`, `--no-browser`, `--reload`)
+`python -m bench.review_app` (from the repository root, options `--port 8765`, `--no-browser`, `--reload`)
 starts a FastAPI server and opens a Vue.js page:
 
 - **campaigns**: the campaign files of `configs/` (selector in the header), last run and cost;

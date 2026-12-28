@@ -1,8 +1,10 @@
 import sys
 from pathlib import Path
 
-# Make `bench` importable when pytest is run from anywhere.
+# Make `bench` importable when pytest is run from anywhere; importing it adds `backend/` to sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import bench  # noqa: E402, F401
 
 
 import pytest  # noqa: E402

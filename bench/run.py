@@ -1,7 +1,7 @@
 """Bench runner: validation, generation (with cache, cost estimate and budget), scoring.
 Results are browsed with the review app (python -m bench.review_app).
 
-Usage (from backend/):
+Usage (from the repository root):
     python -m bench.run bench/configs/<campaign>.yaml --check       # validate config + dataset
     python -m bench.run bench/configs/<campaign>.yaml --dry-run     # calls to run + estimated cost
     python -m bench.run bench/configs/<campaign>.yaml [--limit N] [--steps ...] [--models ...]

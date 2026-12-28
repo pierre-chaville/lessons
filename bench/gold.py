@@ -1,6 +1,6 @@
 """Draft the gold files of the lessons of a config with an LLM, to be reviewed by hand afterwards.
 
-Usage (from backend/):
+Usage (from the repository root):
     python -m bench.gold --config configs/gold_v1.yaml                  # plan, cost, confirm, run
     python -m bench.gold --config configs/gold_v1.yaml --dry-run        # plan and cost only
     python -m bench.gold --config configs/gold_v1.yaml --steps summary --lessons Parashah.Bo
