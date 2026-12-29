@@ -124,7 +124,7 @@ backend/
 └── app/
     ├── tasks/worker.py      # Main worker implementation
     ├── models/task.py       # Task model definition
-    ├── crud.py              # Database operations
+    ├── crud/                # Database operations
     └── main.py              # FastAPI app (API only, no embedded worker)
 ```
 
