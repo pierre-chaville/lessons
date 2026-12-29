@@ -1,4 +1,4 @@
-"""Worker task dispatch tests for summary/brief split."""
+"""Tests of the worker: task queues, dispatch and processing of tasks, estimated costs."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def _import_worker_with_stubs(monkeypatch):
+def _import_with_stubs(monkeypatch, module_name):
+    """Import app.tasks.<module_name> (worker, handlers or costs) with stubbed models and services."""
     # Ensure backend root is importable as top-level modules.
     backend_root = str(Path(__file__).resolve().parent.parent)
     if backend_root not in sys.path:
@@ -87,12 +88,13 @@ def _import_worker_with_stubs(monkeypatch):
     fake_memory_usage.get_rss_memory_mb = lambda: 0.0
     monkeypatch.setitem(sys.modules, "app.utils.memory_usage", fake_memory_usage)
 
-    sys.modules.pop("app.tasks.worker", None)
-    return importlib.import_module("app.tasks.worker")
+    for module in ("worker", "handlers", "costs"):
+        sys.modules.pop(f"app.tasks.{module}", None)
+    return importlib.import_module(f"app.tasks.{module_name}")
 
 
 def test_task_origin_routes_booklet_launches_separately(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    worker = _import_with_stubs(monkeypatch, "worker")
 
     assert worker.task_origin(SimpleNamespace(parameters={"origin": "booklet", "use_flex": True})) == "booklet"
     assert worker.task_origin(SimpleNamespace(parameters={"origin": "lesson", "use_flex": True})) == "lesson"
@@ -101,7 +103,7 @@ def test_task_origin_routes_booklet_launches_separately(monkeypatch):
 
 
 def test_get_pending_task_keeps_lesson_queue_free_of_booklet_work(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    worker = _import_with_stubs(monkeypatch, "worker")
     booklet_task = SimpleNamespace(
         id=2,
         parameters={"lesson_id": 4, "origin": "booklet", "booklet_id": 9, "use_flex": True},
@@ -133,7 +135,7 @@ def test_get_pending_task_keeps_lesson_queue_free_of_booklet_work(monkeypatch):
 
 
 def test_task_worker_loop_polls_requested_origin_queue(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    worker = _import_with_stubs(monkeypatch, "worker")
     task = SimpleNamespace(id=10, task_type="summary", parameters={"origin": "lesson"})
     calls = {"filters": [], "processed": []}
 
@@ -169,33 +171,33 @@ def test_task_worker_loop_polls_requested_origin_queue(monkeypatch):
 
 
 def test_process_task_dispatches_summary_only(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
     task = SimpleNamespace(id=1, task_type="summary", parameters={"lesson_id": 42})
 
     calls = {"summary": 0, "brief": 0, "status_updates": [], "lesson_statuses": []}
 
     monkeypatch.setattr(
-        worker,
+        handlers,
         "update_task_status",
         lambda _session, _task, status, **_kwargs: calls["status_updates"].append(status),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "set_lesson_process_status",
         lambda _session, lesson_id, status: calls["lesson_statuses"].append((lesson_id, status)),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "process_summary_task",
         lambda _session, _task: calls.__setitem__("summary", calls["summary"] + 1),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "process_brief_task",
         lambda _session, _task: calls.__setitem__("brief", calls["brief"] + 1),
     )
 
-    worker.process_task(SimpleNamespace(), task)
+    handlers.process_task(SimpleNamespace(), task)
 
     assert calls["summary"] == 1
     assert calls["brief"] == 0
@@ -204,33 +206,33 @@ def test_process_task_dispatches_summary_only(monkeypatch):
 
 
 def test_process_task_dispatches_brief_only(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
     task = SimpleNamespace(id=2, task_type="brief", parameters={"lesson_id": 77})
 
     calls = {"summary": 0, "brief": 0, "status_updates": [], "lesson_statuses": []}
 
     monkeypatch.setattr(
-        worker,
+        handlers,
         "update_task_status",
         lambda _session, _task, status, **_kwargs: calls["status_updates"].append(status),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "set_lesson_process_status",
         lambda _session, lesson_id, status: calls["lesson_statuses"].append((lesson_id, status)),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "process_summary_task",
         lambda _session, _task: calls.__setitem__("summary", calls["summary"] + 1),
     )
     monkeypatch.setattr(
-        worker,
+        handlers,
         "process_brief_task",
         lambda _session, _task: calls.__setitem__("brief", calls["brief"] + 1),
     )
 
-    worker.process_task(SimpleNamespace(), task)
+    handlers.process_task(SimpleNamespace(), task)
 
     assert calls["summary"] == 0
     assert calls["brief"] == 1
@@ -239,7 +241,7 @@ def test_process_task_dispatches_brief_only(monkeypatch):
 
 
 def test_calculate_estimated_cost_applies_flex_ratio_only_when_confirmed(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
+    costs = _import_with_stubs(monkeypatch, "costs")
     preset = SimpleNamespace(
         provider="openrouter",
         model_id="openai/gpt-5",
@@ -248,12 +250,12 @@ def test_calculate_estimated_cost_applies_flex_ratio_only_when_confirmed(monkeyp
         flex_cost_ratio=0.5,
     )
     monkeypatch.setattr(
-        worker,
+        costs,
         "_build_pricing_map",
         lambda _session: {("openrouter", "openai/gpt-5"): preset},
     )
 
-    result = worker._calculate_estimated_cost(
+    result = costs.calculate_estimated_cost(
         SimpleNamespace(),
         {
             "model_usage": {
@@ -287,15 +289,15 @@ def test_calculate_estimated_cost_applies_flex_ratio_only_when_confirmed(monkeyp
     assert default_row["estimated_cost_usd"] == 10.0
 
 
-def _status_recorder(worker, monkeypatch):
+def _status_recorder(handlers, monkeypatch):
     updates = []
 
     def fake_update_task_status(_session, task, status, **kwargs):
         task.status = status
         updates.append((status, kwargs))
 
-    monkeypatch.setattr(worker, "update_task_status", fake_update_task_status)
-    monkeypatch.setattr(worker, "_build_llm_result", lambda _session, payload, _usage: payload)
+    monkeypatch.setattr(handlers, "update_task_status", fake_update_task_status)
+    monkeypatch.setattr(handlers, "build_llm_result", lambda _session, payload, _usage: payload)
     return updates
 
 
@@ -312,8 +314,8 @@ class _FakeSession:
 
 
 def test_transcription_dispatches_to_multimodal_when_configured(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
     calls = {}
 
     def fake_multimodal(**kwargs):
@@ -322,15 +324,15 @@ def test_transcription_dispatches_to_multimodal_when_configured(monkeypatch):
 
     checked = {}
     monkeypatch.setattr(
-        worker, "is_multimodal_transcription_enabled", lambda **kwargs: checked.update(kwargs) or True
+        handlers, "is_multimodal_transcription_enabled", lambda **kwargs: checked.update(kwargs) or True
     )
-    monkeypatch.setattr(worker, "transcribe_lesson_multimodal", fake_multimodal)
-    monkeypatch.setattr(worker, "transcribe_lesson", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ASR used")))
+    monkeypatch.setattr(handlers, "transcribe_lesson_multimodal", fake_multimodal)
+    monkeypatch.setattr(handlers, "transcribe_lesson", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ASR used")))
 
     task = SimpleNamespace(
         id=1, parameters={"lesson_id": 7, "max_concurrency": 4, "prompt_type": "Gemini"}, status="running"
     )
-    worker.process_transcription_task(_FakeSession(), task)
+    handlers.process_transcription_task(_FakeSession(), task)
 
     assert checked == {"prompt_type": "Gemini"}
     assert calls["lesson_id"] == 7 and calls["max_concurrency"] == 4
@@ -341,19 +343,19 @@ def test_transcription_dispatches_to_multimodal_when_configured(monkeypatch):
 
 
 def test_asr_transcription_receives_selected_configuration(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
     calls = {}
 
     def fake_asr(**kwargs):
         calls.update(kwargs)
         return True
 
-    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda **_kwargs: False)
-    monkeypatch.setattr(worker, "transcribe_lesson", fake_asr)
+    monkeypatch.setattr(handlers, "is_multimodal_transcription_enabled", lambda **_kwargs: False)
+    monkeypatch.setattr(handlers, "transcribe_lesson", fake_asr)
 
     task = SimpleNamespace(id=1, parameters={"lesson_id": 7, "prompt_type": "Nova 2"}, status="running")
-    worker.process_transcription_task(_FakeSession(), task)
+    handlers.process_transcription_task(_FakeSession(), task)
 
     assert calls["prompt_type"] == "Nova 2"
     status, kwargs = updates[-1]
@@ -362,17 +364,17 @@ def test_asr_transcription_receives_selected_configuration(monkeypatch):
 
 
 def test_multimodal_transcription_failure_fails_task_with_reason(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
 
     def boom(**_kwargs):
         raise RuntimeError("no preset")
 
-    monkeypatch.setattr(worker, "is_multimodal_transcription_enabled", lambda **_kwargs: True)
-    monkeypatch.setattr(worker, "transcribe_lesson_multimodal", boom)
+    monkeypatch.setattr(handlers, "is_multimodal_transcription_enabled", lambda **_kwargs: True)
+    monkeypatch.setattr(handlers, "transcribe_lesson_multimodal", boom)
 
     session = _FakeSession()
-    worker.process_transcription_task(session, SimpleNamespace(id=1, parameters={"lesson_id": 7}, status="running"))
+    handlers.process_transcription_task(session, SimpleNamespace(id=1, parameters={"lesson_id": 7}, status="running"))
 
     status, kwargs = updates[-1]
     assert status == "failed"
@@ -381,13 +383,13 @@ def test_multimodal_transcription_failure_fails_task_with_reason(monkeypatch):
 
 
 def test_correction_is_skipped_after_multimodal_transcription_without_correction(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
-    monkeypatch.setattr(worker, "correction_skip_reason", lambda lesson: "skipped" if lesson else None)
-    monkeypatch.setattr(worker, "correct_transcript", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ran")))
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
+    monkeypatch.setattr(handlers, "correction_skip_reason", lambda lesson: "skipped" if lesson else None)
+    monkeypatch.setattr(handlers, "correct_transcript", lambda **_kwargs: (_ for _ in ()).throw(AssertionError("ran")))
 
     task = SimpleNamespace(id=2, parameters={"lesson_id": 7}, status="running")
-    worker.process_correction_task(_FakeSession(lesson=object()), task)
+    handlers.process_correction_task(_FakeSession(lesson=object()), task)
 
     status, kwargs = updates[-1]
     assert status == "completed"
@@ -395,28 +397,28 @@ def test_correction_is_skipped_after_multimodal_transcription_without_correction
 
 
 def test_forced_correction_runs_even_after_multimodal_transcription(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
     ran = []
-    monkeypatch.setattr(worker, "correction_skip_reason", lambda _lesson: "skipped")
-    monkeypatch.setattr(worker, "correct_transcript", lambda **kwargs: ran.append(kwargs) or True)
+    monkeypatch.setattr(handlers, "correction_skip_reason", lambda _lesson: "skipped")
+    monkeypatch.setattr(handlers, "correct_transcript", lambda **kwargs: ran.append(kwargs) or True)
 
     task = SimpleNamespace(id=3, parameters={"lesson_id": 7, "force": True}, status="running")
-    worker.process_correction_task(_FakeSession(lesson=object()), task)
+    handlers.process_correction_task(_FakeSession(lesson=object()), task)
 
     assert ran and updates[-1][0] == "completed"
     assert "skipped" not in updates[-1][1]["result"]
 
 
 def test_truncated_source_extraction_fails_task_with_reason(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
 
     def truncated(**_kwargs):
-        raise worker.SourceExtractionTruncatedError("output truncated at the max_tokens limit")
+        raise handlers.SourceExtractionTruncatedError("output truncated at the max_tokens limit")
 
-    monkeypatch.setattr(worker, "extract_sources", truncated)
-    worker.process_extraction_task(_FakeSession(), SimpleNamespace(id=3, parameters={"lesson_id": 7}, status="running"))
+    monkeypatch.setattr(handlers, "extract_sources", truncated)
+    handlers.process_extraction_task(_FakeSession(), SimpleNamespace(id=3, parameters={"lesson_id": 7}, status="running"))
 
     status, kwargs = updates[-1]
     assert status == "failed"
@@ -424,16 +426,16 @@ def test_truncated_source_extraction_fails_task_with_reason(monkeypatch):
 
 
 def test_process_task_dispatches_ideas(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
     calls = {}
-    monkeypatch.setattr(worker, "set_lesson_process_status", lambda *_args: None)
-    monkeypatch.setattr(worker, "extract_lesson_ideas", lambda **kwargs: calls.update(kwargs) or {"ideas": 12})
+    monkeypatch.setattr(handlers, "set_lesson_process_status", lambda *_args: None)
+    monkeypatch.setattr(handlers, "extract_lesson_ideas", lambda **kwargs: calls.update(kwargs) or {"ideas": 12})
 
     task = SimpleNamespace(
         id=4, task_type="ideas", parameters={"lesson_id": 7, "prompt_type": "Court", "use_flex": True}
     )
-    worker.process_task(_FakeSession(), task)
+    handlers.process_task(_FakeSession(), task)
 
     assert calls["lesson_id"] == 7 and calls["prompt_type"] == "Court" and calls["use_flex"] is True
     assert [status for status, _ in updates] == ["running", "completed"]
@@ -441,15 +443,15 @@ def test_process_task_dispatches_ideas(monkeypatch):
 
 
 def test_process_task_dispatches_synthesis_steps(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
     calls = {}
-    monkeypatch.setattr(worker, "run_synthesis_task", lambda **kwargs: calls.update(kwargs) or {"groups": 9})
+    monkeypatch.setattr(handlers, "run_synthesis_task", lambda **kwargs: calls.update(kwargs) or {"groups": 9})
 
     task = SimpleNamespace(
         id=6, task_type="synthesis_group", parameters={"booklet_id": 3, "origin": "booklet"}, created_by_id="u"
     )
-    worker.process_task(_FakeSession(), task)
+    handlers.process_task(_FakeSession(), task)
 
     assert (calls["task_type"], calls["parameters"]["booklet_id"], calls["created_by_id"]) == ("synthesis_group", 3, "u")
     assert [status for status, _ in updates] == ["running", "completed"]
@@ -457,28 +459,83 @@ def test_process_task_dispatches_synthesis_steps(monkeypatch):
 
 
 def test_process_task_dispatches_the_writing_of_a_synthesis(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
-    monkeypatch.setattr(worker, "run_writing_task", lambda **kwargs: {"received": kwargs["parameters"]})
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
+    monkeypatch.setattr(handlers, "run_writing_task", lambda **kwargs: {"received": kwargs["parameters"]})
 
     parameters = {"booklet_id": 3, "version_id": 4, "origin": "booklet"}
     task = SimpleNamespace(id=7, task_type="synthesis_write", parameters=parameters, created_by_id="u")
-    worker.process_task(_FakeSession(), task)
+    handlers.process_task(_FakeSession(), task)
 
     assert [status for status, _ in updates] == ["running", "completed"]
     assert updates[-1][1]["result"]["received"] == parameters
 
 
 def test_ideas_failure_fails_task_with_reason(monkeypatch):
-    worker = _import_worker_with_stubs(monkeypatch)
-    updates = _status_recorder(worker, monkeypatch)
-    monkeypatch.setattr(worker, "set_lesson_process_status", lambda *_args: None)
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    updates = _status_recorder(handlers, monkeypatch)
+    monkeypatch.setattr(handlers, "set_lesson_process_status", lambda *_args: None)
 
     def boom(**_kwargs):
         raise RuntimeError("no edited text")
 
-    monkeypatch.setattr(worker, "extract_lesson_ideas", boom)
-    worker.process_task(_FakeSession(), SimpleNamespace(id=5, task_type="ideas", parameters={"lesson_id": 7}))
+    monkeypatch.setattr(handlers, "extract_lesson_ideas", boom)
+    handlers.process_task(_FakeSession(), SimpleNamespace(id=5, task_type="ideas", parameters={"lesson_id": 7}))
 
     status, kwargs = updates[-1]
     assert status == "failed" and "no edited text" in kwargs["error"]
+
+
+def _run_summary_with_steps(monkeypatch, handler):
+    """Process a summary task and return the step statuses set on the lesson."""
+    handlers = _import_with_stubs(monkeypatch, "handlers")
+    _status_recorder(handlers, monkeypatch)
+    steps = []
+    monkeypatch.setattr(handlers, "set_lesson_process_status", lambda *_args: None)
+    monkeypatch.setattr(
+        handlers.lesson_service,
+        "set_lesson_step_status",
+        lambda **kwargs: steps.append((kwargs["lesson_id"], kwargs["step"], kwargs["status"])),
+    )
+    monkeypatch.setattr(handlers, "generate_summary", handler)
+    handlers.process_task(_FakeSession(), SimpleNamespace(id=8, task_type="summary", parameters={"lesson_id": 7}))
+    return steps
+
+
+def test_lesson_step_is_to_review_after_a_completed_task(monkeypatch):
+    assert _run_summary_with_steps(monkeypatch, lambda **_kwargs: True) == [(7, "summary", "to_review")]
+
+
+def test_lesson_step_is_failed_after_an_error(monkeypatch):
+    def boom(**_kwargs):
+        raise RuntimeError("LLM error")
+
+    assert _run_summary_with_steps(monkeypatch, boom) == [(7, "summary", "failed")]
+
+
+def test_stale_running_tasks_are_failed_and_release_their_lesson(monkeypatch):
+    worker = _import_with_stubs(monkeypatch, "worker")
+    task = SimpleNamespace(id=9, parameters={"lesson_id": 7})
+    updates, released = [], []
+
+    class FakeQuery:
+        def where(self, *_args):
+            return self
+
+        def order_by(self, *_args):
+            return self
+
+    class FakeSession:
+        def exec(self, _statement):
+            return SimpleNamespace(all=lambda: [task])
+
+    monkeypatch.setattr(worker, "select", lambda *_args: FakeQuery())
+    worker.Task.status = "status"
+    worker.Task.created_at = "created_at"
+    monkeypatch.setattr(worker, "update_task_status", lambda _s, t, status, **_k: updates.append((t.id, status)))
+    monkeypatch.setattr(worker, "set_lesson_process_status", lambda _s, lesson_id, status: released.append((lesson_id, status)))
+
+    worker.fail_stale_running_tasks(FakeSession())
+
+    assert updates == [(9, "failed")]
+    assert released == [(7, None)]
