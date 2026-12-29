@@ -46,7 +46,9 @@ backend/
     ├── routers/             # APIRouter modules grouped by domain
     ├── services/            # Business logic, used by routers and tasks
     ├── tasks/
-    │   └── worker.py        # Task lifecycle: pick, execute, update status
+    │   ├── worker.py        # Polling loops, start and stop
+    │   ├── handlers.py      # Dispatch by task type, one process_*_task per type
+    │   └── costs.py         # Estimated cost of the LLM calls
     └── utils/               # Helpers: hashid, hebrew_text, fuzzy_search, memory_usage
 ```
 

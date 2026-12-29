@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phases 1 to 3 are implemented; phases 4 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. Phases 1 to 4 are implemented; phases 5 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
 
 ## 1. Decision
 
@@ -141,8 +141,8 @@ Everything below goes in one commit, because the code does not run in between.
 
 ### Phase 4: `tasks/`
 
-- [ ] Split `worker.py` into `worker`, `handlers` and `costs`.
-- [ ] Update `test_worker_task_dispatch.py`: it replaces many names on the `worker` module, and must replace them where they are used after the split.
+- [x] Split `worker.py` into `worker`, `handlers` and `costs`.
+- [x] Update `test_worker_task_dispatch.py`: it replaces many names on the `worker` module, and must replace them where they are used after the split.
 
 ### Phase 5: layer cleanup
 

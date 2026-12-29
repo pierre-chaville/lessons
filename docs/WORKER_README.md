@@ -122,7 +122,9 @@ The current implementation is a skeleton. Future additions will include:
 backend/
 ├── run_worker.py            # Worker process entrypoint
 └── app/
-    ├── tasks/worker.py      # Main worker implementation
+    ├── tasks/worker.py      # Polling loops, start and stop
+    ├── tasks/handlers.py    # Processing of each task type
+    ├── tasks/costs.py       # Estimated cost of the LLM calls
     ├── models/task.py       # Task model definition
     ├── crud/                # Database operations
     └── main.py              # FastAPI app (API only, no embedded worker)
@@ -151,4 +153,3 @@ Tasks can be monitored in real-time through:
 - Check worker is running (look for logs)
 - Verify database connection
 - Check task status (should be "pending")
-
