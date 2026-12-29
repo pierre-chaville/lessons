@@ -1,5 +1,5 @@
 [tool.coverage.run]
-source = ["backend"]
+source = ["backend/app"]
 branch = true
 omit = [
     "*/tests/*",

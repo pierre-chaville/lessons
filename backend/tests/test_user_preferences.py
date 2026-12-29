@@ -8,10 +8,10 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import database
-from models import UserPreference
-from routers import me as me_router
+from app.core import auth
+from app.core import database
+from app.models import UserPreference
+from app.routers import me as me_router
 
 SETTINGS = {
     "primary": "vocalized",

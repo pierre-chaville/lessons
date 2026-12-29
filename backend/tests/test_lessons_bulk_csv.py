@@ -8,9 +8,9 @@ from io import StringIO
 
 from sqlmodel import Session, SQLModel, create_engine
 
-import crud
-from models.lesson import Lesson
-from services.lessons import export_lessons_csv, import_lessons_csv
+from app import crud
+from app.models.lesson import Lesson
+from app.services.lessons import export_lessons_csv, import_lessons_csv
 
 
 def _session() -> Session:

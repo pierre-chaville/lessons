@@ -8,13 +8,13 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-import auth
-import crud
-import database
-from hashid_utils import encode_id
-from hebrew_text import hebrew_consonants, hebrew_lookup_keys
-from models import Lesson
-from routers import lessons as lessons_router
+from app.core import auth
+from app import crud
+from app.core import database
+from app.utils.hashid import encode_id
+from app.utils.hebrew_text import hebrew_consonants, hebrew_lookup_keys
+from app.models import Lesson
+from app.routers import lessons as lessons_router
 
 TESHUVA = "תְּשׁוּבָה"
 EIN_OD = "אֵין עוֹד מִלְבַדּוֹ"

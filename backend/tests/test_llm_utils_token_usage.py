@@ -7,7 +7,8 @@ import types
 from pathlib import Path
 from types import SimpleNamespace
 
-import services.llm_utils
+from app import services
+from app.services import llm_utils as original_llm_utils
 
 
 def _import_llm_utils_with_stubs(monkeypatch):
@@ -35,14 +36,14 @@ def _import_llm_utils_with_stubs(monkeypatch):
     fake_dotenv.find_dotenv = lambda usecwd=True: ""
     monkeypatch.setitem(sys.modules, "dotenv", fake_dotenv)
 
-    fake_config = types.ModuleType("config")
+    fake_config = types.ModuleType("app.config")
     fake_config.load_config = lambda: {}
-    monkeypatch.setitem(sys.modules, "config", fake_config)
+    monkeypatch.setitem(sys.modules, "app.config", fake_config)
 
     # The other tests must get the original module back: monkeypatch restores both references to it.
-    monkeypatch.setattr(services, "llm_utils", services.llm_utils)
-    monkeypatch.delitem(sys.modules, "services.llm_utils")
-    return importlib.import_module("services.llm_utils")
+    monkeypatch.setattr(services, "llm_utils", original_llm_utils)
+    monkeypatch.delitem(sys.modules, "app.services.llm_utils")
+    return importlib.import_module("app.services.llm_utils")
 
 
 def _llm_response(input_tokens: int, output_tokens: int, service_tier: str | None):

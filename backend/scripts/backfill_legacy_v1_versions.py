@@ -24,10 +24,10 @@ from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from database import create_db_and_tables, engine
-from models import Lesson
-from models.versioning import ContentType, ContentVersion
-from services.edited_transcript import normalize_edited_transcript_payload
+from app.core.database import create_db_and_tables, engine
+from app.models import Lesson
+from app.models.versioning import ContentType, ContentVersion
+from app.services.edited_transcript import normalize_edited_transcript_payload
 
 
 def _fallback_content(lesson: Lesson, content_type: ContentType) -> Any:

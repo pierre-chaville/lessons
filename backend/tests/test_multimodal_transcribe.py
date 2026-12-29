@@ -16,14 +16,14 @@ from langchain_openai import ChatOpenAI
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import crud
-from config import normalize_config
-from models import Lesson, ModelPreset
-from models.glossary import GlossaryEntry
-from services import multimodal_transcribe as mt
-from services.multimodal_transcribe import AudioChunk
-from services import speakers as speaker_service
-from services.lesson_speakers import set_lesson_speakers
+from app import crud
+from app.config import normalize_config
+from app.models import Lesson, ModelPreset
+from app.models.glossary import GlossaryEntry
+from app.services import multimodal_transcribe as mt
+from app.services.multimodal_transcribe import AudioChunk
+from app.services import speakers as speaker_service
+from app.services.lesson_speakers import set_lesson_speakers
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None or bool(os.environ.get("FFMPEG_BINARY"))
 

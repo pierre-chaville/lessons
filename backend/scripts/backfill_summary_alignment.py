@@ -18,14 +18,14 @@ from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import load_config
-from database import create_db_and_tables, engine
-from models import Lesson
-from services.edited_transcript import (
+from app.config import load_config
+from app.core.database import create_db_and_tables, engine
+from app.models import Lesson
+from app.services.edited_transcript import (
     compute_markdown_hash,
     edited_transcript_markdown,
 )
-from services.summary_alignment import build_summary_alignment_metadata
+from app.services.summary_alignment import build_summary_alignment_metadata
 
 
 def _canonical(value: Any) -> str:

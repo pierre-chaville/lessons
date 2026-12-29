@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import crud
-import database
-from models.model_preset import ModelPreset
-from routers import model_presets as model_presets_router
+from app.core import auth
+from app import crud
+from app.core import database
+from app.models.model_preset import ModelPreset
+from app.routers import model_presets as model_presets_router
 
 
 @pytest.fixture

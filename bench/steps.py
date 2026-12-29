@@ -184,7 +184,7 @@ def _refuses_forced_tools(error: Exception) -> bool:
 
 
 def _build_llm(provider: str, model: str, params: dict, default_max_tokens: int):
-    from services.llm_utils import get_llm_model
+    from app.services.llm_utils import get_llm_model
 
     return get_llm_model(
         provider=provider_name(provider),
@@ -267,14 +267,14 @@ _TRANSCRIPTION_PARAMS = {"min_chunk_s", "target_chunk_s", "max_chunk_s", "max_co
                          "extract_glossary", "speakers"}
 SPEAKERS_DEFAULT = "default"  # step param `speakers`: the lesson's speaker(s) (meta.yaml), else the app default
 SPEAKERS_NONE = "none"
-# Providers that accept audio input, as the app (services.multimodal_transcribe._resolve_model_preset).
+# Providers that accept audio input, as the app (app.services.multimodal_transcribe._resolve_model_preset).
 AUDIO_PROVIDERS = {"openai", "openrouter"}
 # Output estimate without gold: French speech, ~2.5 words/s, ~1.4 tokens/word.
 _SPEECH_TOKENS_PER_SECOND = 3.5
 
 
 def _chunk_lengths(params: dict) -> tuple[float, float, float]:
-    from services.multimodal_transcribe import MAX_CHUNK_SECONDS, MIN_CHUNK_SECONDS, TARGET_CHUNK_SECONDS
+    from app.services.multimodal_transcribe import MAX_CHUNK_SECONDS, MIN_CHUNK_SECONDS, TARGET_CHUNK_SECONDS
 
     lengths = (float(params.get("min_chunk_s", MIN_CHUNK_SECONDS)),
                float(params.get("target_chunk_s", TARGET_CHUNK_SECONDS)),
@@ -300,8 +300,8 @@ def _app_speakers() -> tuple:
     order (the first is the default speaker), read once per process."""
     from sqlmodel import Session, select
 
-    from database import engine
-    from models.speaker import Speaker
+    from app.core.database import engine
+    from app.models.speaker import Speaker
 
     with Session(engine) as session:
         return tuple((s.name, s.voice_sample, s.voice_sample_format, s.voice_sample_duration or 0.0)
@@ -318,7 +318,7 @@ def meta_speakers(item: Any) -> list[str]:
 
 def lesson_speakers(item: Any, params: dict) -> list[str]:
     """Names of the speakers whose voice samples go with every chunk, as the app does for a lesson
-    (services.lesson_speakers.get_lesson_speakers): step param `speakers` (a list of names, or
+    (app.services.lesson_speakers.get_lesson_speakers): step param `speakers` (a list of names, or
     `none`), else the `speaker` of the lesson meta.yaml (a name or a list of names), else the app
     default speaker (the first in display order). Given names are put in the display order of the app (the first is the main
     speaker); an unknown name is an error."""
@@ -342,7 +342,7 @@ def lesson_speakers(item: Any, params: dict) -> list[str]:
 def speaker_references(item: Any, params: dict) -> list:
     """The SpeakerReference of lesson_speakers that have a voice sample (as the app: a speaker
     without sample is not sent)."""
-    from services.multimodal_transcribe import CHUNK_AUDIO_FORMAT, SpeakerReference
+    from app.services.multimodal_transcribe import CHUNK_AUDIO_FORMAT, SpeakerReference
 
     names = set(lesson_speakers(item, params))
     return [SpeakerReference(name=name, data=data, format=fmt or CHUNK_AUDIO_FORMAT)
@@ -370,7 +370,7 @@ def reference_audio_seconds(item: Any, params: dict) -> float:
 def estimate_transcription(text: str, prompt: str, params: dict, *, item: Any) -> tuple[int, int]:
     """Text part only (the runner adds the audio tokens): the prompt + output instructions are
     sent once per chunk; the model writes about as much as corrected.md."""
-    from services.multimodal_transcribe import OUTPUT_INSTRUCTIONS
+    from app.services.multimodal_transcribe import OUTPUT_INSTRUCTIONS
 
     seconds = float(item.audio_end or 0)
     _, target, _ = _chunk_lengths(params)
@@ -384,7 +384,7 @@ def estimate_transcription(text: str, prompt: str, params: dict, *, item: Any) -
 def transcription(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict,
                   timeout: float) -> dict:
     """Multimodal transcription of the lesson audio, through
-    `services.multimodal_transcribe.transcribe_audio_file` (the app code without DB nor storage).
+    `app.services.multimodal_transcribe.transcribe_audio_file` (the app code without DB nor storage).
 
     `text` is ignored: the input is `[0, item.audio_end]` of the audio file (bench.audio). The
     prompt gets the app's OUTPUT_INSTRUCTIONS appended, as in the app; one segment per chunk with
@@ -410,7 +410,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
     from pathlib import Path
 
     from bench.audio import AudioError, prepare_audio
-    from services.multimodal_transcribe import (
+    from app.services.multimodal_transcribe import (
         CHUNK_MAX_TOKENS, MAX_RETRIES, ChunkOutputTruncatedError, MultimodalTranscriptionError, transcribe_audio_file,
     )
 
@@ -456,7 +456,7 @@ def transcription(text: str, *, item: Any, provider: str, model: str, prompt: st
 
     glossary_report: list = []
     if _use_glossary(params):
-        from services.glossary_apply import apply_glossary_to_segments_with_report
+        from app.services.glossary_apply import apply_glossary_to_segments_with_report
 
         data = [{"start": s.start, "end": s.end, "text": s.text} for s in segments]
         data, glossary_report = apply_glossary_to_segments_with_report(data, _load_glossary_rules())
@@ -498,8 +498,8 @@ def _load_glossary_rules() -> tuple:
     """Glossary of the app DB, read once per process (a run uses the same glossary for every call)."""
     from sqlmodel import Session
 
-    from database import engine
-    from services.glossary_apply import load_glossary_rules
+    from app.core.database import engine
+    from app.services.glossary_apply import load_glossary_rules
 
     with Session(engine) as session:
         return tuple(load_glossary_rules(session))
@@ -512,9 +512,9 @@ def _extract_glossary(item: Any, segments: list[Segment]) -> dict:
     with the gold): the merge only gives each expression its full context."""
     from sqlmodel import Session
 
-    from database import engine
-    from hebrew_text import merge_hebrew_segments
-    from services.correction import add_new_hebrew_terms
+    from app.core.database import engine
+    from app.utils.hebrew_text import merge_hebrew_segments
+    from app.services.correction import add_new_hebrew_terms
 
     data = [{"start": s.start, "end": s.end, "text": s.text} for s in segments]
     with Session(engine) as session:
@@ -531,8 +531,8 @@ def _use_glossary(params: dict) -> bool:
 async def _correct_segments(
     segments: list[Segment], llm, prompt: str, segments_per_group: int, max_concurrency: int
 ) -> list[str]:
-    """Same grouping and per-group call as `services.correction.correct_transcript_async`."""
-    from services.correction import correct_segment_group
+    """Same grouping and per-group call as `app.services.correction.correct_transcript_async`."""
+    from app.services.correction import correct_segment_group
 
     app_segments = [{"start": s.start, "end": s.end, "text": s.text} for s in segments]
     groups = [
@@ -552,7 +552,7 @@ async def _correct_segments(
 
 def _count_unparsed_lines(outputs: list[str], group_size: int) -> int:
     """Output lines the app parser could not use (e.g. the model ignored the `<id>|<text>` format)."""
-    from services.correction import _parse_compact_corrections
+    from app.services.correction import _parse_compact_corrections
 
     unparsed = 0
     for output in outputs:
@@ -567,7 +567,7 @@ def _count_unparsed_lines(outputs: list[str], group_size: int) -> int:
 
 def estimate_correction(text: str, prompt: str, params: dict) -> tuple[int, int]:
     """The prompt is sent once per group; the model only returns the segments it changes."""
-    from services.correction import COMPACT_CORRECTION_OUTPUT_INSTRUCTIONS
+    from app.services.correction import COMPACT_CORRECTION_OUTPUT_INSTRUCTIONS
 
     segments, _ = parse_transcript(text)
     groups = max(1, math.ceil(len(segments) / int(params.get("segments_per_group", 10))))
@@ -579,7 +579,7 @@ def estimate_correction(text: str, prompt: str, params: dict) -> tuple[int, int]
 
 def correction(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict,
                timeout: float) -> dict:
-    """Transcript correction, through `services.correction.correct_segment_group`.
+    """Transcript correction, through `app.services.correction.correct_segment_group`.
 
     Step params:
     - segments_per_group (default 10, as the app worker)
@@ -612,7 +612,7 @@ def correction(text: str, *, item: Any, provider: str, model: str, prompt: str, 
 
     glossary_report: list = []
     if _use_glossary(params):
-        from services.glossary_apply import apply_glossary_to_segments_with_report
+        from app.services.glossary_apply import apply_glossary_to_segments_with_report
 
         data = [{"start": s.start, "end": s.end, "text": s.text} for s in corrected]
         data, glossary_report = apply_glossary_to_segments_with_report(data, _load_glossary_rules())
@@ -644,7 +644,7 @@ _EDITION_PARAMS = {"words_per_group", "max_concurrency", "glossary"}
 
 
 def _word_groups(segments: list[Segment], words_per_group: int) -> list[list[Segment]]:
-    """Same grouping as `services.edition.edit_transcript_async`."""
+    """Same grouping as `app.services.edition.edit_transcript_async`."""
     groups: list[list[Segment]] = []
     current: list[Segment] = []
     count = 0
@@ -662,7 +662,7 @@ def _word_groups(segments: list[Segment], words_per_group: int) -> list[list[Seg
 
 def estimate_edition(text: str, prompt: str, params: dict) -> tuple[int, int]:
     """One call per group (prompt + group text), writing about as much as it reads."""
-    from services.edition import PLAIN_TEXT_OUTPUT_INSTRUCTIONS
+    from app.services.edition import PLAIN_TEXT_OUTPUT_INSTRUCTIONS
 
     segments, _ = parse_transcript(text)
     groups = _word_groups(segments, int(params.get("words_per_group", 1000))) or [[]]
@@ -673,7 +673,7 @@ def estimate_edition(text: str, prompt: str, params: dict) -> tuple[int, int]:
 
 def edition(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict,
             timeout: float) -> dict:
-    """Edited version (markdown), through `services.edition.edit_segment_group_with_retry`.
+    """Edited version (markdown), through `app.services.edition.edit_segment_group_with_retry`.
 
     Step params:
     - words_per_group (default 1000, as the app worker)
@@ -681,7 +681,7 @@ def edition(text: str, *, item: Any, provider: str, model: str, prompt: str, par
     - glossary (default True): apply the glossary of the app DB to the output, as the app does.
     The app paragraph post-processing (split of oversized paragraphs) is applied.
     """
-    from services.edition import _split_oversized_markdown_paragraphs, edit_segment_group_with_retry
+    from app.services.edition import _split_oversized_markdown_paragraphs, edit_segment_group_with_retry
 
     _check_params(params, _EDITION_PARAMS)
     segments = _parse_input_transcript(text)
@@ -704,7 +704,7 @@ def edition(text: str, *, item: Any, provider: str, model: str, prompt: str, par
     markdown = _split_oversized_markdown_paragraphs("\n\n".join(p.strip() for p in parts if p and p.strip()))
     glossary_report: list = []
     if _use_glossary(params):
-        from services.glossary_apply import apply_glossary_to_text_with_report
+        from app.services.glossary_apply import apply_glossary_to_text_with_report
 
         markdown, glossary_report = apply_glossary_to_text_with_report(markdown, _load_glossary_rules())
         markdown = _split_oversized_markdown_paragraphs(markdown)
@@ -751,7 +751,7 @@ def estimate_summary(text: str, prompt: str, params: dict) -> tuple[int, int]:
 
 def summary(text: str, *, item: Any, provider: str, model: str, prompt: str, params: dict,
             timeout: float) -> dict:
-    """Summary (markdown), through `services.summary.generate_summary_with_retry`.
+    """Summary (markdown), through `app.services.summary.generate_summary_with_retry`.
 
     The app summarizes the edited transcript ("Edited Text"): the input is edited.md in gold mode,
     the edition output in pipeline mode.
@@ -761,7 +761,7 @@ def summary(text: str, *, item: Any, provider: str, model: str, prompt: str, par
       the app does.
     max_tokens defaults to 1200, as the app.
     """
-    from services.summary import generate_summary_with_retry
+    from app.services.summary import generate_summary_with_retry
 
     _check_params(params, _SUMMARY_PARAMS)
     source, kind = _summary_input(text)
@@ -771,7 +771,7 @@ def summary(text: str, *, item: Any, provider: str, model: str, prompt: str, par
     glossary_report: list = []
     rules = None
     if _use_glossary(params):
-        from services.glossary_apply import apply_glossary_to_text_with_report
+        from app.services.glossary_apply import apply_glossary_to_text_with_report
 
         rules = _load_glossary_rules()
         source, glossary_report = apply_glossary_to_text_with_report(source, rules)
@@ -832,7 +832,7 @@ def ideas_input_key(text: str, params: dict) -> str:
 
 def estimate_ideas(text: str, prompt: str, params: dict) -> tuple[int, int]:
     from bench.ideas import lesson_paragraphs
-    from services.lesson_ideas import build_extraction_prompt
+    from app.services.lesson_ideas import build_extraction_prompt
 
     full_prompt = build_extraction_prompt(prompt, _idea_types(params), lesson_paragraphs(text))
     return approx_tokens(full_prompt), min(int(params.get("max_tokens") or 10**9), _IDEAS_OUTPUT_TOKENS)
@@ -849,8 +849,8 @@ def ideas(text: str, *, item: Any, provider: str, model: str, prompt: str, param
     max_tokens defaults to 16000, as the app.
     """
     from bench.ideas import lesson_paragraphs, render_output
-    from schemas.lesson_idea import LessonExtraction
-    from services.lesson_ideas import IdeaExtractionError, build_extraction_prompt, validate_ideas
+    from app.schemas.lesson_idea import LessonExtraction
+    from app.services.lesson_ideas import IdeaExtractionError, build_extraction_prompt, validate_ideas
 
     _check_params(params, _IDEAS_PARAMS)
     idea_types = _idea_types(params)

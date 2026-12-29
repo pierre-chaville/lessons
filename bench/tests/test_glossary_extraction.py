@@ -5,11 +5,11 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import database
+from app.core import database
 from bench import steps
 from bench.dataset import LessonItem
 from bench.run import CACHE_NEUTRAL_PARAMS
-from models.glossary import GlossaryEntry
+from app.models.glossary import GlossaryEntry
 
 INPUT = "- [0s - 2s] le verset dit\n- [2s - 4s] et c'est tout\n"
 CORRECTED = ["le verset dit אֵין עוֹד", "מִלְבַדּוֹ, et c'est <d alt=\"x\">תְּשׁוּבָה</d>"]

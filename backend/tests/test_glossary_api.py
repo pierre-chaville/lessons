@@ -9,10 +9,10 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 import yaml
 
-import auth
-import database
-from models.glossary import LegacyGlossaryEntry
-from routers import glossary as glossary_router
+from app.core import auth
+from app.core import database
+from app.models.glossary import LegacyGlossaryEntry
+from app.routers import glossary as glossary_router
 
 TESHUVA = "תְּשׁוּבָה"
 

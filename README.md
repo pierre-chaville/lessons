@@ -48,7 +48,7 @@ npm run dev
 - Backend API (FastAPI only):
 ```bash
 cd backend
-python -m uvicorn main:app --host 0.0.0.0 --port 10000 --reload
+python -m uvicorn app.main:app --host 0.0.0.0 --port 10000 --reload
 ```
 
 - Background worker (separate process):
@@ -63,7 +63,7 @@ The worker is intentionally decoupled from FastAPI so worker memory leaks/crashe
 
 Create two services from the same repository:
 
-- Web service (API): `uvicorn main:app --host 0.0.0.0 --port 10000`
+- Web service (API): `uvicorn app.main:app --host 0.0.0.0 --port 10000`
 - Worker service: `python run_worker.py`
 
 Both services should use the same environment variables and connect to the same database.
@@ -81,7 +81,7 @@ npm run build
 ```
 lessons/
 ├── frontend/         # Vue 3 frontend source
-├── backend/          # FastAPI API + standalone worker
+├── backend/          # FastAPI API + standalone worker (code in backend/app/, see backend/STRUCTURE.md)
 └── bench/            # Local tool that evaluates prompts and models (not deployed), see bench/README.md
 ```
 

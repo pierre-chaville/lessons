@@ -6,10 +6,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from sqlmodel import Session
-from database import engine
-from models import Lesson
-from services import edit_transcript
-import crud
+from app.core.database import engine
+from app.models import Lesson
+from app.services import edit_transcript
+from app import crud
 
 # Configure logging
 logging.basicConfig(

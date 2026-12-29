@@ -13,7 +13,7 @@ from bench.metrics import get_metric_module
 from bench.review_app import data
 from bench.score import metric_specs
 from bench.tests.test_judge_metrics import FakeJudge
-from schemas.lesson_idea import ExtractedIdea, ExtractedPart, LessonExtraction
+from app.schemas.lesson_idea import ExtractedIdea, ExtractedPart, LessonExtraction
 
 LESSON = """# Pourim
 

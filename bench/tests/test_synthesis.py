@@ -8,14 +8,14 @@ import pytest
 from bench import synthesis
 from bench.metrics import faithfulness
 from bench.review_app import api, synthesis_view
-from schemas.synthesis import (
+from app.schemas.synthesis import (
     PublishedChapter,
     PublishedSection,
     PublishedSynthesis,
     SynthesisCitation,
     SynthesisLessonReference,
 )
-from services.synthesis_export import build_synthesis_markdown
+from app.services.synthesis_export import build_synthesis_markdown
 
 TEXT = """La joie de Pourim vient du renversement [E1:P001]. Amalek représente le doute [E1:P002][E2:P001].
 

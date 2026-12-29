@@ -7,11 +7,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from sqlmodel import Session
-from database import engine
-from models import Lesson
-from schemas import Source
-from services.sources import verify_lesson_sources_async
-import crud
+from app.core.database import engine
+from app.models import Lesson
+from app.schemas import Source
+from app.services.sources import verify_lesson_sources_async
+from app import crud
 
 # Configure logging
 logging.basicConfig(

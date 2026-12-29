@@ -116,7 +116,7 @@ async def create_lesson(
 
 For actions where the permission depends on the action type (e.g. editor can update but not create lessons), use explicit per-endpoint role lists — do not implement hierarchical role inheritance in code, keep it flat and readable.
 
-**Resource-level checks.** When a permission depends on the user's relationship to a specific resource (e.g. an editor reading or creating a task on a lesson), the role check is not sufficient. Load the resource, then verify the relationship in a dedicated helper (e.g. `ensure_lesson_editor(user, lesson, session)` in `dependencies/auth.py`) before doing anything. `publisher` and `admin` bypass the assignment check.
+**Resource-level checks.** When a permission depends on the user's relationship to a specific resource (e.g. an editor reading or creating a task on a lesson), the role check is not sufficient. Load the resource, then verify the relationship in a dedicated helper (e.g. `ensure_lesson_editor(user, lesson, session)` in `app/core/auth.py`) before doing anything. `publisher` and `admin` bypass the assignment check.
 For list endpoints (e.g. `GET /tasks`), editors get results **filtered in the query** to their assigned lessons — never fetch everything and filter in Python.
 
 If a user lacks permission, return `403 Forbidden` with `{"detail": "Insufficient permissions"}`.

@@ -304,8 +304,8 @@ class GlossaryTerm:
     aliases: tuple[str, ...]
     type: str  # term, expression, quotation, proper_name, book...
     validated: bool
-    norm: str  # hebrew_text.normalize_hebrew
-    cons: str  # hebrew_text.hebrew_consonants
+    norm: str  # app.utils.hebrew_text.normalize_hebrew
+    cons: str  # app.utils.hebrew_text.hebrew_consonants
 
 
 @lru_cache(maxsize=1)
@@ -314,8 +314,8 @@ def app_glossary() -> tuple[GlossaryTerm, ...]:
     stored in the details)."""
     from sqlmodel import Session, select
 
-    from database import engine
-    from models.glossary import GlossaryEntry
+    from app.core.database import engine
+    from app.models.glossary import GlossaryEntry
 
     with Session(engine) as session:
         return tuple(
@@ -342,7 +342,7 @@ class Glossary:
     def lookup(self, expression: str) -> Optional[GlossaryTerm]:
         if not self.size:
             return None
-        from hebrew_text import hebrew_consonants, normalize_hebrew
+        from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
 
         return self.by_norm.get(normalize_hebrew(expression)) or self.by_cons.get(hebrew_consonants(expression))
 
@@ -438,7 +438,7 @@ class Term:
 
 
 def strip_cantillation(word: str) -> str:
-    from hebrew_text import normalize_hebrew
+    from app.utils.hebrew_text import normalize_hebrew
 
     return normalize_hebrew(word)
 

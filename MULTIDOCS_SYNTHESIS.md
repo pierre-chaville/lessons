@@ -140,7 +140,7 @@ Each phase includes tests with mocked LLM calls and fr/en translations. New scre
 ### Phase 1: lesson ideas
 
 1. Update the permission matrix in `AGENTS.md` and `usePermissions.ts`.
-2. Add the two idea tables (model, Alembic migration, startup migration in `database.py` if needed).
+2. Add the two idea tables (model, Alembic migration, startup migration in `core/database.py` if needed).
 3. Move the structured output helper of `services/glossary_completion.py` to shared code, and detect truncated outputs.
 4. Add the `ideas` config section, with its defaults and normalization.
 5. Add the extraction service with its validation, the `ideas` worker task, and the read endpoint.
@@ -211,7 +211,7 @@ class LessonExtraction(BaseModel):
     ideas: list[Idea] = Field(..., description="Ideas extracted from the transcript")
 ```
 
-The extraction prompt and the 14 idea types of the prototype are the defaults in `backend/config.py` (`DEFAULT_IDEAS_PROMPT`, `DEFAULT_IDEA_TYPES`). Both are configurable in Preferences.
+The extraction prompt and the 14 idea types of the prototype are the defaults in `backend/app/config.py` (`DEFAULT_IDEAS_PROMPT`, `DEFAULT_IDEA_TYPES`). Both are configurable in Preferences.
 
 ### Step 2: grouping
 

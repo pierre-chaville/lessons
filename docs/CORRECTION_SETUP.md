@@ -3,14 +3,13 @@
 ## ✅ What Was Created
 
 ### Core Files
-1. **`tasks/llm_utils.py`** - LLM model utility with OpenAI and Anthropic support
-2. **`tasks/correction.py`** - Main correction logic with parallel processing
-3. **`tasks/__init__.py`** - Module exports
-4. **`tasks/README.md`** - Detailed documentation
+1. **`app/services/llm_utils.py`** - LLM model utility with OpenAI and Anthropic support
+2. **`app/services/correction.py`** - Main correction logic with parallel processing
+3. **`app/services/__init__.py`** - Module exports
 
 ### Testing & Examples
-5. **`test_correction.py`** - Test script for correction functionality
-6. **`worker.py`** (updated) - Integrated with background task processing
+4. **`test_correction.py`** - Test script for correction functionality
+5. **`app/tasks/worker.py`** (updated) - Integrated with background task processing
 
 ### Dependencies
 7. **`requirements.txt`** (updated) - Added LangChain packages
@@ -66,7 +65,7 @@ python test_correction.py <lesson_id>
 ### Method 1: Direct Function Call
 
 ```python
-from backend.tasks import correct_transcript
+from app.services import correct_transcript
 
 # Simple usage
 success = correct_transcript(lesson_id=1)
@@ -82,8 +81,8 @@ success = correct_transcript(
 ### Method 2: Background Task (Recommended for Production)
 
 ```python
-from backend.models import Task
-from backend.database import engine
+from app.models import Task
+from app.core.database import engine
 from sqlmodel import Session
 
 # Create a correction task
@@ -107,7 +106,7 @@ with Session(engine) as session:
 
 ```python
 import asyncio
-from backend.tasks import correct_transcript_async
+from app.services import correct_transcript_async
 
 async def my_app():
     success = await correct_transcript_async(
@@ -193,5 +192,5 @@ correction:
 
 ## 🆘 Support
 
-Check the detailed documentation in `tasks/README.md` for more examples and usage patterns.
+See `backend/app/services/correction.py` for the implementation.
 

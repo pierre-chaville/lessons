@@ -9,10 +9,10 @@ os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import crud
-from models.lesson import Lesson
-from models.theme import Theme
-from routers.themes import _build_tree, _get_lesson_counts
+from app import crud
+from app.models.lesson import Lesson
+from app.models.theme import Theme
+from app.routers.themes import _build_tree, _get_lesson_counts
 
 
 def _session() -> Session:

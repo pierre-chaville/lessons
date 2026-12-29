@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 import pytest
 
-from services.exports import (
+from app.services.exports import (
     _build_transcript_markdown,
     extract_markdown_main_section,
     transcript_markdown_to_segments,
