@@ -1,21 +1,33 @@
 """FastAPI application — app setup, middleware, and router registration."""
 
 import os
-from typing import Dict, Any
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Dict
 
 from fastapi import FastAPI, Depends
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.security import HTTPBearer
 
 from app.core.auth import require_auth
+from app.core.database import run_startup_migrations
 from app.routers import courses, themes, lessons, upload, tasks, config, search, users, sefaria_cache, webhooks, audit, booklets, syntheses, model_presets, glossary, me, speakers
 
 bearer_scheme = HTTPBearer()
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Update the database schema before serving requests."""
+    await run_in_threadpool(run_startup_migrations)
+    yield
+
+
 app = FastAPI(
     title="Lessons Manager API",
     version="1.0.0",
+    lifespan=lifespan,
     dependencies=[Depends(require_auth)],
     openapi_tags=[
         {

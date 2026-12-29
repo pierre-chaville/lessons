@@ -11,7 +11,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from sqlmodel import Session
 
@@ -26,27 +26,6 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def _normalize_config_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
-    normalized = dict(payload or {})
-    normalized = config_service._migrate_legacy_brief_config(normalized)
-    normalized = config_service._migrate_summary_prompt_model_presets(normalized)
-    normalized = config_service._migrate_correction_prompt_model_presets(normalized)
-    normalized = config_service._migrate_edition_prompt_model_presets(normalized)
-    normalized = config_service._migrate_extraction_prompt_model_presets(normalized)
-    normalized = config_service._migrate_sources_prompt_model_presets(normalized)
-    normalized = config_service.merge_dicts(config_service.DEFAULT_CONFIG.copy(), normalized)
-    normalized = config_service._normalize_summary_prompt_limits(normalized)
-    normalized = config_service._normalize_correction_prompt_limits(normalized)
-    normalized = config_service._normalize_edition_prompt_limits(normalized)
-    normalized = config_service._normalize_extraction_prompt_limits(normalized)
-    normalized = config_service._normalize_sources_prompt_limits(normalized)
-    normalized = config_service._normalize_brief_config(normalized)
-    normalized = config_service._normalize_alignment_config(normalized)
-    normalized = config_service._normalize_rag_config(normalized)
-    normalized = config_service._sanitize_config(normalized)
-    return normalized
-
-
 def run_migration(apply: bool) -> int:
     create_db_and_tables()
 
@@ -57,7 +36,7 @@ def run_migration(apply: bool) -> int:
             return 0
 
         current = record.data if isinstance(record.data, dict) else {}
-        migrated = _normalize_config_payload(current)
+        migrated = config_service.normalize_config(current)
 
         if _canonical(current) == _canonical(migrated):
             print("Config is already up-to-date. No changes required.")

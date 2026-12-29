@@ -4,12 +4,9 @@ import threading
 from datetime import datetime
 
 from convertdate import hebrew
-from dotenv import load_dotenv
 from sqlmodel import SQLModel, Session, create_engine
 from sqlalchemy import text, inspect
 from sqlalchemy.exc import SQLAlchemyError
-
-load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
 
@@ -628,6 +625,14 @@ def create_db_and_tables():
             logger.warning("Concurrent table creation detected; continuing: %s", exc)
         _run_migrations()
         _migrations_completed = True
+
+
+def run_startup_migrations() -> None:
+    """Update the schema when a process starts. A failure is logged; load_config() tries again."""
+    try:
+        create_db_and_tables()
+    except SQLAlchemyError:
+        logger.exception("Startup migrations failed")
 
 
 def get_session():
