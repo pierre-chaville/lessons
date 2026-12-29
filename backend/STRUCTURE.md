@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phases 1 and 2 are implemented; phases 3 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. Phases 1 to 3 are implemented; phases 4 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
 
 ## 1. Decision
 
@@ -136,8 +136,8 @@ Everything below goes in one commit, because the code does not run in between.
 
 ### Phase 3: `crud/`
 
-- [ ] Split by entity: `courses`, `themes`, `model_presets`, `glossary`, `user_preferences`, `lessons` (with editors), `lesson_sources`, `tasks`, `sefaria_cache`.
-- [ ] Re-export everything in `crud/__init__.py`, so `crud.get_lesson(...)` keeps working for all callers.
+- [x] Split by entity: `courses`, `themes`, `model_presets`, `glossary`, `user_preferences`, `lessons` (with editors and content versions), `lesson_sources`, `tasks`, `sefaria_cache`.
+- [x] Re-export everything in `crud/__init__.py`, so `crud.get_lesson(...)` keeps working for all callers.
 
 ### Phase 4: `tasks/`
 

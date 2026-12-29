@@ -35,7 +35,7 @@ backend/
     │   ├── defaults.py      # Default prompts, models and limits
     │   ├── normalize.py     # Migration of former formats, normalization
     │   └── store.py         # load_config() and saving
-    ├── crud.py              # Database access
+    ├── crud/                # Database access, one module per entity; call it as `crud.get_lesson(...)`
     ├── core/
     │   ├── settings.py      # BACKEND_DIR and .env loading
     │   ├── database.py      # Engine, get_session dependency, startup migrations
@@ -52,6 +52,7 @@ backend/
 
 - Always import from the package: `from app.models import Lesson`. Never change `sys.path` inside `app/`.
 - `services` never imports `routers` or `tasks`.
+- When you add a function to a `crud/` module, also export it in `crud/__init__.py`.
 - Importing `app` loads the `.env` files (`app/core/settings.py`): read variables with `os.getenv`, and never load `.env` elsewhere. Use `BACKEND_DIR` instead of paths relative to `__file__`.
 - `load_config()` is only for the processing configuration, not for environment variables.
 - The API and the worker update the schema when they start (`run_startup_migrations()`).
