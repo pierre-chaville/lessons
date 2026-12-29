@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
-from config import DEFAULT_CONFIG, DEFAULT_TRANSCRIBE_PROMPT, normalize_config, select_transcribe_prompt
+from app.config import DEFAULT_CONFIG, DEFAULT_TRANSCRIBE_PROMPT, normalize_config, select_transcribe_prompt
 
 DEFAULT_ENTRY = {
     "name": "Default",

@@ -7,10 +7,10 @@ from datetime import datetime
 from sqlalchemy import inspect
 from sqlmodel import Session, SQLModel, create_engine
 
-import crud
-from models.lesson import Lesson
-from models.lesson_source import LessonSource
-from services.lessons import build_lesson_list_item
+from app import crud
+from app.models.lesson import Lesson
+from app.models.lesson_source import LessonSource
+from app.services.lessons import build_lesson_list_item
 
 
 def _session() -> Session:

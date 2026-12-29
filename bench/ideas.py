@@ -19,7 +19,7 @@ The output is a markdown text, readable as is and read back by `parse_output`:
 
     <!-- bench: {"idea_types": [...], "validation": {...}} -->
 
-It holds what the app saves, i.e. the ideas after `services.lesson_ideas.validate_ideas`. The last
+It holds what the app saves, i.e. the ideas after `app.services.lesson_ideas.validate_ideas`. The last
 line keeps what the metrics need besides the ideas: the idea types given to the model and the report
 of the validation.
 """
@@ -119,7 +119,7 @@ def _line(text: str) -> str:
 
 def render_output(central_question: Optional[str], main_thread: str, parts: list[Any], ideas: list[Any],
                   idea_types: list[dict], validation: dict[str, int]) -> str:
-    """`parts` and `ideas`: as returned by services.lesson_ideas.validate_ideas."""
+    """`parts` and `ideas`: as returned by app.services.lesson_ideas.validate_ideas."""
     blocks = [f"**Question centrale** : {_line(central_question)}"] if _line(central_question or "") else []
     blocks.append(f"**Fil conducteur** : {_line(main_thread)}")
     blocks += [f"**Partie {part.part_index}** : {_line(part.title)}" for part in parts]
@@ -182,7 +182,7 @@ def generated_text(output: str) -> str:
 
 def lesson_paragraphs(markdown: str) -> list[dict]:
     """Numbered paragraphs of the edited text, as the app sends them: {id, index, text, is_heading}."""
-    from services.lesson_ideas import build_paragraphs
+    from app.services.lesson_ideas import build_paragraphs
 
     return build_paragraphs(markdown)
 

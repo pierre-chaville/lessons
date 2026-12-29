@@ -23,42 +23,34 @@ FastAPI backend for a Torah lessons transcription platform. The app transcribes 
 ## Project Structure
 
 ```
-app/
-├── main.py                  # FastAPI app, lifespan, middleware
-├── config.py                # Settings via pydantic-settings (BaseSettings)
-├── database.py              # Engine, session factory, get_session dependency
-├── models/                  # SQLModel table models
-│   ├── lesson.py
-│   ├── task.py
-│   ├── source.py
-│   └── ...
-├── schemas/                 # Pydantic request/response schemas (non-table models)
-│   ├── lesson.py
-│   ├── task.py
-│   └── ...
-├── routers/                 # APIRouter modules grouped by domain
-│   ├── lessons.py
-│   ├── tasks.py
-│   ├── sources.py
-│   └── admin.py
-├── dependencies/            # Reusable Depends() functions
-│   ├── auth.py              # Clerk JWT verification, role checks
-│   ├── db.py                # Session dependency (if separated)
-│   └── pagination.py
-├── services/                # Business logic layer
-│   ├── transcription.py     # Calls to Deepgram/OpenAI Whisper
-│   ├── edition.py           # LLM-based lesson editing
-│   ├── summary.py           # LLM-based summarization
-│   ├── sefaria.py           # Sefaria API integration & source extraction
-│   ├── storage.py           # R2/S3 upload/download
-│   └── task_runner.py       # Task lifecycle: pick, execute, update status
-├── utils/                   # Pure helpers (no app dependencies)
-│   ├── text.py
-│   ├── prompts.py           # LLM prompt templates
-│   └── retry.py
-├── migrations/              # Alembic migrations
-└── tests/
+backend/
+├── run_dev.py               # API with reload (local)
+├── run_worker.py            # Worker process entrypoint
+├── alembic/                 # Alembic migrations (not wired up yet, see STRUCTURE.md)
+├── scripts/                 # One-off maintenance scripts
+├── tests/
+└── app/
+    ├── main.py              # FastAPI app, middleware, router registration
+    ├── config.py            # Processing configuration stored in the database (prompts, models, limits)
+    ├── crud.py              # Database access
+    ├── core/
+    │   ├── settings.py      # BACKEND_DIR and .env loading
+    │   ├── database.py      # Engine, get_session dependency, startup migrations
+    │   ├── auth.py          # Clerk JWT verification, role checks
+    │   └── storage.py       # R2/S3 upload/download
+    ├── models/              # SQLModel table models
+    ├── schemas/             # Pydantic request/response schemas (non-table models)
+    ├── routers/             # APIRouter modules grouped by domain
+    ├── services/            # Business logic, used by routers and tasks
+    ├── tasks/
+    │   └── worker.py        # Task lifecycle: pick, execute, update status
+    └── utils/               # Helpers: hashid, hebrew_text, fuzzy_search, memory_usage
 ```
+
+- Always import from the package: `from app.models import Lesson`. Never change `sys.path` inside `app/`.
+- `services` never imports `routers` or `tasks`.
+- Find files and load `.env` through `app/core/settings.py`, not with paths relative to `__file__`.
+- The target structure and the remaining phases are in `backend/STRUCTURE.md`.
 
 ## Code Style & Conventions
 
@@ -158,7 +150,7 @@ class Task(SQLModel, table=True):
 ### Clerk JWT Verification
 
 ```python
-# dependencies/auth.py
+# app/core/auth.py
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 

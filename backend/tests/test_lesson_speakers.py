@@ -8,14 +8,14 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-import auth
-import database
-from hashid_utils import encode_id
-from models import Lesson, LessonEditor
-from routers import lessons as lessons_router
-from routers import speakers as speakers_router
-from services import speakers as speaker_service
-from services.lesson_speakers import get_lesson_speakers
+from app.core import auth
+from app.core import database
+from app.utils.hashid import encode_id
+from app.models import Lesson, LessonEditor
+from app.routers import lessons as lessons_router
+from app.routers import speakers as speakers_router
+from app.services import speakers as speaker_service
+from app.services.lesson_speakers import get_lesson_speakers
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def test_get_lesson_speakers_can_load_voice_samples(session: Session) -> None:
 
 
 def _mock_s3(monkeypatch: pytest.MonkeyPatch) -> None:
-    from services import lessons as lesson_service
+    from app.services import lessons as lesson_service
 
     monkeypatch.setattr(lesson_service, "s3_enabled", lambda: True)
     monkeypatch.setattr(lesson_service, "rename_audio_object", lambda old, new: None)

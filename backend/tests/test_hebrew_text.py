@@ -2,7 +2,7 @@
 
 import unicodedata
 
-from hebrew_text import contains_hebrew_letter, hebrew_consonants, normalize_hebrew
+from app.utils.hebrew_text import contains_hebrew_letter, hebrew_consonants, normalize_hebrew
 
 TESHUVA = "תְּשׁוּבָה"
 

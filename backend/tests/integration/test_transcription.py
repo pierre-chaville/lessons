@@ -7,10 +7,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from sqlmodel import Session
-from database import engine
-from models import Lesson
-from services import transcribe_lesson
-from storage import s3_enabled, get_audio_object_key, download_audio_bytes
+from app.core.database import engine
+from app.models import Lesson
+from app.services import transcribe_lesson
+from app.core.storage import s3_enabled, get_audio_object_key, download_audio_bytes
 
 # Configure logging
 logging.basicConfig(

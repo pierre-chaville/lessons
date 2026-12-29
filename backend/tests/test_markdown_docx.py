@@ -4,7 +4,7 @@ import re
 from docx import Document
 from docx.oxml.ns import qn
 
-from services.markdown_docx import docx_bytes_to_markdown, markdown_to_docx_bytes
+from app.services.markdown_docx import docx_bytes_to_markdown, markdown_to_docx_bytes
 
 _HEBREW_CHAR_RE = re.compile(r"[\u0590-\u05FF]")
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")

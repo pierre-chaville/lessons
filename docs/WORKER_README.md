@@ -5,7 +5,7 @@
 The worker is a background process that polls the database for pending tasks and processes them.
 
 The worker now runs as a **separate process** from FastAPI:
-- `main.py` serves API requests only
+- `app/main.py` serves API requests only
 - `run_worker.py` starts the background worker process
 
 This isolation prevents worker memory leaks or crashes from taking down the API process.
@@ -51,13 +51,13 @@ python run_worker.py
 Run the API separately (different terminal/process):
 ```bash
 cd backend
-python -m uvicorn main:app --host 0.0.0.0 --port 10000
+python -m uvicorn app.main:app --host 0.0.0.0 --port 10000
 ```
 
 ### Render deployment
 
 Use two services from the same codebase:
-- Web service (API): `uvicorn main:app --host 0.0.0.0 --port 10000`
+- Web service (API): `uvicorn app.main:app --host 0.0.0.0 --port 10000`
 - Worker service: `python run_worker.py`
 
 ## Creating Test Tasks
@@ -120,11 +120,12 @@ The current implementation is a skeleton. Future additions will include:
 
 ```
 backend/
-├── worker.py           # Main worker implementation
-├── run_worker.py       # Worker process entrypoint
-├── models.py           # Task model definition
-├── crud.py             # Database operations
-└── main.py             # FastAPI app (API only, no embedded worker)
+├── run_worker.py            # Worker process entrypoint
+└── app/
+    ├── tasks/worker.py      # Main worker implementation
+    ├── models/task.py       # Task model definition
+    ├── crud.py              # Database operations
+    └── main.py              # FastAPI app (API only, no embedded worker)
 ```
 
 ## Monitoring
@@ -138,7 +139,7 @@ Tasks can be monitored in real-time through:
 
 ### Worker not starting
 - Check that Python virtual environment is activated
-- Verify `worker.py` exists in backend directory
+- Verify `app/tasks/worker.py` exists in the backend directory
 - Run `python run_worker.py` directly and inspect traceback/logs
 
 ### Tasks stuck in "running"

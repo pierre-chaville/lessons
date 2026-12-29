@@ -11,10 +11,10 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-import auth
-import database
-from routers import speakers as speakers_router
-from services.multimodal_transcribe import ffmpeg_executable
+from app.core import auth
+from app.core import database
+from app.routers import speakers as speakers_router
+from app.services.multimodal_transcribe import ffmpeg_executable
 
 
 @pytest.fixture

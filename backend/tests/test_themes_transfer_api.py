@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import crud
-import database
-from models.theme import Theme
-from routers import themes as themes_router
+from app.core import auth
+from app import crud
+from app.core import database
+from app.models.theme import Theme
+from app.routers import themes as themes_router
 
 
 @pytest.fixture

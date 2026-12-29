@@ -6,12 +6,12 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-import crud
-from hebrew_text import hebrew_consonants, normalize_hebrew
-from models import Lesson
-from schemas.user_preference import HebrewDisplaySettings
-from services.exports import build_lesson_markdown_export
-from services.hebrew_display import HebrewTerm, render_hebrew_terms, strip_hebrew_points
+from app import crud
+from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
+from app.models import Lesson
+from app.schemas.user_preference import HebrewDisplaySettings
+from app.services.exports import build_lesson_markdown_export
+from app.services.hebrew_display import HebrewTerm, render_hebrew_terms, strip_hebrew_points
 
 TESHUVA = "תְּשׁוּבָה"
 EIN_OD = "אֵין עוֹד מִלְבַדּוֹ"
@@ -115,10 +115,10 @@ async def test_export_endpoint_reads_hebrew_query_params(session: Session) -> No
     import httpx
     from fastapi import FastAPI
 
-    import auth
-    import database
-    from hashid_utils import encode_id
-    from routers import lessons as lessons_router
+    from app.core import auth
+    from app.core import database
+    from app.utils.hashid import encode_id
+    from app.routers import lessons as lessons_router
 
     crud.create_glossary_entry(
         session, {"hebrew": TESHUVA, "translit": "techouva", "translation": "repentir", "status": "validated"}

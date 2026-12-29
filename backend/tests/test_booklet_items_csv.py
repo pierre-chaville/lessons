@@ -4,10 +4,10 @@ from datetime import datetime
 
 from sqlmodel import Session, SQLModel, create_engine
 
-import crud
-from models.booklet import Booklet, BookletItem, BookletItemType
-from models.lesson import Lesson
-from services.booklet import export_booklet_items_csv, get_booklet_items, import_booklet_items_csv
+from app import crud
+from app.models.booklet import Booklet, BookletItem, BookletItemType
+from app.models.lesson import Lesson
+from app.services.booklet import export_booklet_items_csv, get_booklet_items, import_booklet_items_csv
 
 
 def _session() -> Session:
@@ -52,7 +52,7 @@ def test_export_booklet_items_csv_includes_session_id_course_path_and_date() -> 
 
 def test_import_booklet_items_csv_replaces_booklet_items(monkeypatch) -> None:
     with _session() as session:
-        monkeypatch.setattr("services.booklet.log_event", lambda *args, **kwargs: None)
+        monkeypatch.setattr("app.services.booklet.log_event", lambda *args, **kwargs: None)
         booklet = Booklet(title="Import Booklet")
         lesson_1 = Lesson(title="Lesson 1", filename="l1.mp3", date=datetime(2026, 5, 1, 0, 0, 0))
         lesson_2 = Lesson(title="Lesson 2", filename="l2.mp3", date=datetime(2026, 5, 2, 0, 0, 0))

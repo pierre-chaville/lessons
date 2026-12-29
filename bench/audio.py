@@ -4,7 +4,7 @@ A lesson folder holds one `audio.<ext>` file: the extract itself, or the whole l
 `[0, item.audio_end]` is used (dataset.py sets `audio_end`). A file longer than that is cut with
 ffmpeg, re-encoded as the app encodes its chunks, and the cut is cached in `results/audio/`.
 
-ffmpeg comes from the app (`services.multimodal_transcribe.ffmpeg_executable`); app modules are
+ffmpeg comes from the app (`app.services.multimodal_transcribe.ffmpeg_executable`); app modules are
 imported lazily, as in steps.py.
 """
 
@@ -55,7 +55,7 @@ def audio_input_key(item: LessonItem) -> str:
 
 
 def ffmpeg() -> str:
-    from services.multimodal_transcribe import MultimodalTranscriptionError, ffmpeg_executable
+    from app.services.multimodal_transcribe import MultimodalTranscriptionError, ffmpeg_executable
 
     try:
         return ffmpeg_executable()
@@ -118,7 +118,7 @@ def validate_audio(item: LessonItem) -> None:
 
 def _cut(source: Path, audio_end: float, target: Path) -> None:
     """Encode [0, audio_end] of `source` into `target` (atomic: temporary file then rename)."""
-    from services.multimodal_transcribe import CHUNK_AUDIO_ARGS
+    from app.services.multimodal_transcribe import CHUNK_AUDIO_ARGS
 
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.stem + ".partial" + target.suffix)

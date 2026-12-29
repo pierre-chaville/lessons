@@ -10,11 +10,11 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import crud
-import database
-from config import DEFAULT_CONFIG, normalize_config
-from models import (
+from app.core import auth
+from app import crud
+from app.core import database
+from app.config import DEFAULT_CONFIG, normalize_config
+from app.models import (
     Booklet,
     BookletItem,
     BookletSynthesis,
@@ -25,10 +25,10 @@ from models import (
     SynthesisSection,
     Task,
 )
-from routers import booklets as booklets_router
-from routers import syntheses as syntheses_router
-from routers import tasks as tasks_router
-from schemas.synthesis import (
+from app.routers import booklets as booklets_router
+from app.routers import syntheses as syntheses_router
+from app.routers import tasks as tasks_router
+from app.schemas.synthesis import (
     Assignment,
     AssignmentResult,
     GroupedIdeasResult,
@@ -38,8 +38,8 @@ from schemas.synthesis import (
     SynthesisGroupRequest,
     SynthesisPlanRequest,
 )
-from services import synthesis as service
-from services.lesson_ideas import build_paragraphs, compute_source_hash
+from app.services import synthesis as service
+from app.services.lesson_ideas import build_paragraphs, compute_source_hash
 
 
 class FakeLLM:
@@ -137,8 +137,8 @@ def _extract(session: Session, lesson_id: int) -> LessonIdeaExtraction:
 def _use(monkeypatch: pytest.MonkeyPatch, *answers) -> FakeLLM:
     llm = FakeLLM(*answers)
     monkeypatch.setattr(service, "load_config", lambda: normalize_config({"provider": "x"}))
-    monkeypatch.setattr("services.llm_utils.get_llm_model", lambda **_kwargs: llm)
-    monkeypatch.setattr("services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
+    monkeypatch.setattr("app.services.llm_utils.get_llm_model", lambda **_kwargs: llm)
+    monkeypatch.setattr("app.services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
     return llm
 
 

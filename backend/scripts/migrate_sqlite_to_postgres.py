@@ -13,11 +13,11 @@ BACKEND_DIR = SCRIPT_DIR.parents[0]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from models.app_config import AppConfig  # noqa: E402
-from models.course import Course  # noqa: E402
-from models.lesson import Lesson  # noqa: E402
-from models.task import Task  # noqa: E402
-from models.theme import Theme  # noqa: E402
+from app.models.app_config import AppConfig  # noqa: E402
+from app.models.course import Course  # noqa: E402
+from app.models.lesson import Lesson  # noqa: E402
+from app.models.task import Task  # noqa: E402
+from app.models.theme import Theme  # noqa: E402
 
 
 def _get_database_url() -> str:

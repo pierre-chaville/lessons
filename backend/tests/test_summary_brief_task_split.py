@@ -10,8 +10,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from models.versioning import ContentType
-from services import summary as summary_service
+from app.models.versioning import ContentType
+from app.services import summary as summary_service
 
 
 class _FakeSession:

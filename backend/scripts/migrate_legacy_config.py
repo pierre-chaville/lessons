@@ -17,9 +17,9 @@ from sqlmodel import Session
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import config as config_service
-from database import create_db_and_tables, engine
-from models import AppConfig
+from app import config as config_service
+from app.core.database import create_db_and_tables, engine
+from app.models import AppConfig
 
 
 def _canonical(value: Any) -> str:

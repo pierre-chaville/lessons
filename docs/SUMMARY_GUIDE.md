@@ -41,7 +41,7 @@ ANTHROPIC_API_KEY=your-anthropic-key
 ### 2. Generate Summary
 
 ```python
-from backend.tasks import generate_summary
+from app.services import generate_summary
 
 # Generate summary for a lesson
 success = generate_summary(lesson_id=1)
@@ -65,7 +65,7 @@ Options:
 ### Basic Usage
 
 ```python
-from backend.tasks import generate_summary
+from app.services import generate_summary
 
 # Uses edited transcript
 success = generate_summary(lesson_id=1)
@@ -75,7 +75,7 @@ success = generate_summary(lesson_id=1)
 
 ```python
 import asyncio
-from backend.tasks import generate_summary_async
+from app.services import generate_summary_async
 
 async def main():
     success = await generate_summary_async(lesson_id=1)
@@ -87,8 +87,8 @@ asyncio.run(main())
 ### Background Task (Recommended for Production)
 
 ```python
-from backend.models import Task
-from backend.database import engine
+from app.models import Task
+from app.core.database import engine
 from sqlmodel import Session
 
 # Queue a summary task
@@ -111,8 +111,8 @@ with Session(engine) as session:
 ### With Custom Session
 
 ```python
-from backend.tasks import generate_summary
-from backend.database import engine
+from app.services import generate_summary
+from app.core.database import engine
 from sqlmodel import Session
 
 with Session(engine) as session:
@@ -129,8 +129,8 @@ with Session(engine) as session:
 ### Retrieve Generated Summary
 
 ```python
-from backend.models import Lesson
-from backend.database import engine
+from app.models import Lesson
+from app.core.database import engine
 from sqlmodel import Session
 
 with Session(engine) as session:
@@ -338,7 +338,7 @@ Metadata includes:
 Complete workflow from transcription to summary:
 
 ```python
-from backend.tasks import correct_transcript, generate_summary
+from app.services import correct_transcript, generate_summary
 
 lesson_id = 1
 
@@ -373,5 +373,5 @@ else:
 
 ---
 
-For more details, see `tasks/README.md` and `tasks/summary.py`.
+For more details, see `backend/app/services/summary.py`.
 

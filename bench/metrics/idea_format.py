@@ -8,7 +8,7 @@ The other columns do not change the value: `verbatim_found` and `length_ok` (the
 number of sentences asked for its type, e.g. "2 à 4 phrases") are rates; `paragraphs_cited` is the
 share of the paragraphs of the lesson cited by at least one idea, which shows without any gold when
 whole passages were ignored; `ideas` is the number of ideas. The checks are those of the app
-(services.lesson_ideas.validate_ideas), run by the step: they are read in the output.
+(app.services.lesson_ideas.validate_ideas), run by the step: they are read in the output.
 """
 
 from __future__ import annotations

@@ -15,22 +15,22 @@ def _import_worker_with_stubs(monkeypatch):
     if backend_root not in sys.path:
         sys.path.insert(0, backend_root)
 
-    fake_database = types.ModuleType("database")
+    fake_database = types.ModuleType("app.core.database")
     fake_database.engine = object()
-    monkeypatch.setitem(sys.modules, "database", fake_database)
+    monkeypatch.setitem(sys.modules, "app.core.database", fake_database)
 
-    fake_models = types.ModuleType("models")
+    fake_models = types.ModuleType("app.models")
     fake_models.ModelPreset = type("ModelPreset", (), {})
     fake_models.Task = type("Task", (), {})
     fake_models.TASK_ORIGIN_LESSON = "lesson"
     fake_models.TASK_ORIGIN_BOOKLET = "booklet"
-    monkeypatch.setitem(sys.modules, "models", fake_models)
+    monkeypatch.setitem(sys.modules, "app.models", fake_models)
 
-    fake_models_lesson = types.ModuleType("models.lesson")
+    fake_models_lesson = types.ModuleType("app.models.lesson")
     fake_models_lesson.Lesson = type("Lesson", (), {})
-    monkeypatch.setitem(sys.modules, "models.lesson", fake_models_lesson)
+    monkeypatch.setitem(sys.modules, "app.models.lesson", fake_models_lesson)
 
-    fake_services = types.ModuleType("services")
+    fake_services = types.ModuleType("app.services")
     fake_services.__path__ = []
     for name in (
         "correct_transcript",
@@ -46,48 +46,48 @@ def _import_worker_with_stubs(monkeypatch):
     fake_services.is_multimodal_transcription_enabled = lambda *_args, **_kwargs: False
     fake_services.correction_skip_reason = lambda _lesson: None
     fake_services.SourceExtractionTruncatedError = type("SourceExtractionTruncatedError", (Exception,), {})
-    monkeypatch.setitem(sys.modules, "services", fake_services)
+    monkeypatch.setitem(sys.modules, "app.services", fake_services)
 
-    fake_lessons_service = types.ModuleType("services.lessons")
+    fake_lessons_service = types.ModuleType("app.services.lessons")
     fake_lessons_service.set_lesson_step_status = lambda **_kwargs: None
     fake_services.lessons = fake_lessons_service
-    monkeypatch.setitem(sys.modules, "services.lessons", fake_lessons_service)
+    monkeypatch.setitem(sys.modules, "app.services.lessons", fake_lessons_service)
 
-    fake_glossary_completion = types.ModuleType("services.glossary_completion")
+    fake_glossary_completion = types.ModuleType("app.services.glossary_completion")
     fake_glossary_completion.GLOSSARY_TASK_TYPE = "glossary_completion"
     fake_glossary_completion.complete_glossary_entries = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "services.glossary_completion", fake_glossary_completion)
+    monkeypatch.setitem(sys.modules, "app.services.glossary_completion", fake_glossary_completion)
 
-    fake_lesson_ideas = types.ModuleType("services.lesson_ideas")
+    fake_lesson_ideas = types.ModuleType("app.services.lesson_ideas")
     fake_lesson_ideas.IDEAS_TASK_TYPE = "ideas"
     fake_lesson_ideas.extract_lesson_ideas = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "services.lesson_ideas", fake_lesson_ideas)
+    monkeypatch.setitem(sys.modules, "app.services.lesson_ideas", fake_lesson_ideas)
 
-    fake_synthesis = types.ModuleType("services.synthesis")
+    fake_synthesis = types.ModuleType("app.services.synthesis")
     fake_synthesis.SYNTHESIS_TASK_TYPES = frozenset({"synthesis_group", "synthesis_plan", "synthesis_write"})
     fake_synthesis.WRITE_TASK_TYPE = "synthesis_write"
     fake_synthesis.run_synthesis_task = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "services.synthesis", fake_synthesis)
-    fake_writing = types.ModuleType("services.synthesis_writing")
+    monkeypatch.setitem(sys.modules, "app.services.synthesis", fake_synthesis)
+    fake_writing = types.ModuleType("app.services.synthesis_writing")
     fake_writing.run_writing_task = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "services.synthesis_writing", fake_writing)
+    monkeypatch.setitem(sys.modules, "app.services.synthesis_writing", fake_writing)
 
-    fake_llm_utils = types.ModuleType("services.llm_utils")
+    fake_llm_utils = types.ModuleType("app.services.llm_utils")
     fake_llm_utils.get_token_usage_tracker = lambda: {}
     fake_llm_utils.reset_token_usage_tracker = lambda: None
-    monkeypatch.setitem(sys.modules, "services.llm_utils", fake_llm_utils)
+    monkeypatch.setitem(sys.modules, "app.services.llm_utils", fake_llm_utils)
 
-    fake_rag_embeddings = types.ModuleType("services.rag_embeddings")
+    fake_rag_embeddings = types.ModuleType("app.services.rag_embeddings")
     fake_rag_embeddings.rebuild_stale_rag_embeddings = lambda _session, **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "services.rag_embeddings", fake_rag_embeddings)
+    monkeypatch.setitem(sys.modules, "app.services.rag_embeddings", fake_rag_embeddings)
 
-    fake_memory_usage = types.ModuleType("memory_usage")
+    fake_memory_usage = types.ModuleType("app.utils.memory_usage")
     fake_memory_usage.format_memory_mb = lambda _value: "0 MB"
     fake_memory_usage.get_rss_memory_mb = lambda: 0.0
-    monkeypatch.setitem(sys.modules, "memory_usage", fake_memory_usage)
+    monkeypatch.setitem(sys.modules, "app.utils.memory_usage", fake_memory_usage)
 
-    sys.modules.pop("worker", None)
-    return importlib.import_module("worker")
+    sys.modules.pop("app.tasks.worker", None)
+    return importlib.import_module("app.tasks.worker")
 
 
 def test_task_origin_routes_booklet_launches_separately(monkeypatch):

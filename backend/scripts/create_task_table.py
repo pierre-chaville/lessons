@@ -5,8 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from sqlalchemy import create_engine
-from database import DATABASE_URL
-from models import Task
+from app.core.database import DATABASE_URL
+from app.models import Task
 from sqlmodel import SQLModel
 
 engine = create_engine(DATABASE_URL)

@@ -13,11 +13,11 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import crud
-import database
-from config import normalize_config
-from models import (
+from app.core import auth
+from app import crud
+from app.core import database
+from app.config import normalize_config
+from app.models import (
     Booklet,
     BookletItem,
     BookletSynthesis,
@@ -28,10 +28,10 @@ from models import (
     SynthesisSection,
     Task,
 )
-from routers import syntheses as syntheses_router
-from schemas.synthesis import SectionText, SynthesisWriteRequest
-from services import synthesis, synthesis_writing as writing
-from services.synthesis_citations import count_uncited_paragraphs, normalize_citations
+from app.routers import syntheses as syntheses_router
+from app.schemas.synthesis import SectionText, SynthesisWriteRequest
+from app.services import synthesis, synthesis_writing as writing
+from app.services.synthesis_citations import count_uncited_paragraphs, normalize_citations
 
 ALLOWED = {"E1:P001", "E1:P002", "E12:P003"}
 
@@ -160,8 +160,8 @@ def version(session: Session) -> BookletSynthesis:
 def _use(monkeypatch: pytest.MonkeyPatch, **texts: object) -> FakeLLM:
     llm = FakeLLM(texts)
     monkeypatch.setattr(synthesis, "load_config", lambda: normalize_config({"provider": "x"}))
-    monkeypatch.setattr("services.llm_utils.get_llm_model", lambda **_kwargs: llm)
-    monkeypatch.setattr("services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
+    monkeypatch.setattr("app.services.llm_utils.get_llm_model", lambda **_kwargs: llm)
+    monkeypatch.setattr("app.services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
     return llm
 
 

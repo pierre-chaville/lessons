@@ -15,21 +15,21 @@ if "jose" not in sys.modules:
     fake_jose.jwt = types.SimpleNamespace()
     sys.modules["jose"] = fake_jose
 
-if "database" not in sys.modules:
-    fake_database = types.ModuleType("database")
+if "app.core.database" not in sys.modules:
+    fake_database = types.ModuleType("app.core.database")
     fake_database.engine = None
     fake_database.create_db_and_tables = lambda: None
     fake_database.get_session = lambda: None
-    sys.modules["database"] = fake_database
+    sys.modules["app.core.database"] = fake_database
 
-if "services" not in sys.modules:
-    services_pkg = types.ModuleType("services")
+if "app.services" not in sys.modules:
+    services_pkg = types.ModuleType("app.services")
     services_pkg.__path__ = []  # mark as package
 
-    services_lessons = types.ModuleType("services.lessons")
-    services_exports = types.ModuleType("services.exports")
-    services_audit = types.ModuleType("services.audit")
-    services_versioning = types.ModuleType("services.versioning")
+    services_lessons = types.ModuleType("app.services.lessons")
+    services_exports = types.ModuleType("app.services.exports")
+    services_audit = types.ModuleType("app.services.audit")
+    services_versioning = types.ModuleType("app.services.versioning")
 
     class _FakeContentType(str, Enum):
         TITLE = "title"
@@ -76,13 +76,13 @@ if "services" not in sys.modules:
 
     services_pkg.lessons = services_lessons
     services_pkg.exports = services_exports
-    sys.modules["services"] = services_pkg
-    sys.modules["services.lessons"] = services_lessons
-    sys.modules["services.exports"] = services_exports
-    sys.modules["services.audit"] = services_audit
-    sys.modules["services.versioning"] = services_versioning
+    sys.modules["app.services"] = services_pkg
+    sys.modules["app.services.lessons"] = services_lessons
+    sys.modules["app.services.exports"] = services_exports
+    sys.modules["app.services.audit"] = services_audit
+    sys.modules["app.services.versioning"] = services_versioning
 
-from routers import lessons as lessons_router
+from app.routers import lessons as lessons_router
 
 
 @pytest.fixture
@@ -160,7 +160,7 @@ async def test_legacy_import_accepts_transcript_without_creating_transcription_t
         {"start": 1.5, "end": 3.0, "text": "Second line"},
     ]
 
-    fake_storage = types.ModuleType("storage")
+    fake_storage = types.ModuleType("app.core.storage")
     fake_storage.s3_enabled = lambda: True
     fake_storage.upload_audio_fileobj = lambda _fileobj, key: captured.setdefault(
         "audio_key", key
@@ -169,7 +169,7 @@ async def test_legacy_import_accepts_transcript_without_creating_transcription_t
         "document_key", key
     )
 
-    monkeypatch.setitem(sys.modules, "storage", fake_storage)
+    monkeypatch.setitem(sys.modules, "app.core.storage", fake_storage)
     monkeypatch.setenv("IMPORT_API_KEY", "secret")
 
     def fake_create_lesson_with_audio(lesson_data, _session, assigned_by=None):

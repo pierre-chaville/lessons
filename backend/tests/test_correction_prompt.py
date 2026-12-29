@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from services.correction import correct_segment_group
+from app.services.correction import correct_segment_group
 
 
 class _CapturingLLM:

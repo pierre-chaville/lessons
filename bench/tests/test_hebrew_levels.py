@@ -7,7 +7,7 @@ from bench.metrics import get_metric
 from bench.metrics import hebrew
 from bench.metrics.hebrew import Glossary, GlossaryTerm, analyze, he_key, he_skeleton, tokens
 from bench.metrics.text import fold
-from hebrew_text import hebrew_consonants, normalize_hebrew
+from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
 
 identification = get_metric("hebrew_identification")
 script_rate = get_metric("hebrew_script_rate")

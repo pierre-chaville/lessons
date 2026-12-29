@@ -7,12 +7,12 @@ import json
 
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from crud import delete_lesson, restore_lesson
-from models.audit import AuditLog
-from models.lesson import Lesson
-from models.versioning import ContentType, ContentVersion, HebrewMode, VersionSource
-from services.lessons import change_status
-from services.versioning import (
+from app.crud import delete_lesson, restore_lesson
+from app.models.audit import AuditLog
+from app.models.lesson import Lesson
+from app.models.versioning import ContentType, ContentVersion, HebrewMode, VersionSource
+from app.services.lessons import change_status
+from app.services.versioning import (
     compute_diff,
     hebrew_mode_from_prompt,
     restore_version,

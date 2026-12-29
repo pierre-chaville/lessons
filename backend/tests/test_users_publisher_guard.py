@@ -6,8 +6,8 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
-import auth
-from routers import users as users_router
+from app.core import auth
+from app.routers import users as users_router
 
 ClerkHandler = Callable[[httpx.Request], httpx.Response]
 

@@ -9,15 +9,15 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-import auth
-import crud
-import database
-from config import DEFAULT_CONFIG, normalize_config
-from models import Task
-from routers import glossary as glossary_router
-from routers import tasks as tasks_router
-from schemas.glossary import GlossaryCompletion, GlossaryCompletionBatch
-from services import glossary_completion as service
+from app.core import auth
+from app import crud
+from app.core import database
+from app.config import DEFAULT_CONFIG, normalize_config
+from app.models import Task
+from app.routers import glossary as glossary_router
+from app.routers import tasks as tasks_router
+from app.schemas.glossary import GlossaryCompletion, GlossaryCompletionBatch
+from app.services import glossary_completion as service
 
 TESHUVA = "תְּשׁוּבָה"
 HESSED = "חֶסֶד"

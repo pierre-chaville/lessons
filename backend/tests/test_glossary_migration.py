@@ -5,7 +5,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, create_engine
 
-import database
+from app.core import database
 
 
 def test_old_glossary_table_becomes_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
