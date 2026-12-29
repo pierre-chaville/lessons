@@ -17,6 +17,7 @@ def _import_worker_with_stubs(monkeypatch):
 
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = object()
+    fake_database.run_startup_migrations = lambda: None
     monkeypatch.setitem(sys.modules, "app.core.database", fake_database)
 
     fake_models = types.ModuleType("app.models")

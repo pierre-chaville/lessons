@@ -4,8 +4,6 @@ import os
 from hashids import Hashids
 from fastapi import HTTPException
 
-from app.core.settings import load_env_files
-
 # Lazy singleton
 _hashids: Hashids | None = None
 
@@ -13,7 +11,6 @@ _hashids: Hashids | None = None
 def _get_hashids() -> Hashids:
     global _hashids
     if _hashids is None:
-        load_env_files()  # HASHIDS_SALT
         salt = os.getenv("HASHIDS_SALT", "lessons-default-salt")
         _hashids = Hashids(salt=salt, min_length=8)
     return _hashids

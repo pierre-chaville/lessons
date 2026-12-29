@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phase 1 (the move) is implemented; phases 2 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. Phases 1 and 2 are implemented; phases 3 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
 
 ## 1. Decision
 
@@ -34,7 +34,7 @@ backend/
     ├── main.py              # FastAPI app, middleware, router registration
     ├── exceptions.py        # domain exceptions raised by services (phase 5)
     ├── core/                # infrastructure
-    │   ├── settings.py      # .env loading, BACKEND_DIR, environment variables
+    │   ├── settings.py      # .env loading (runs when `app` is imported), BACKEND_DIR
     │   ├── database.py      # engine, get_session, startup migrations until phase 7
     │   ├── auth.py          # Clerk JWT, require_auth, require_roles
     │   └── storage.py       # Cloudflare R2
@@ -62,14 +62,14 @@ backend/
 
 - Always absolute, from the package: `from app.models import Lesson`. No `sys.path` changes inside `app/`.
 - `routers` and `tasks` may import `services`, `crud` and `core`. `services` never imports `routers` or `tasks`.
-- `utils` imports nothing else from `app`, except `core/settings.py` in `hashid.py`.
+- `utils` imports nothing else from `app`.
 - `models` and `schemas` already import each other in a few places. This is tolerated; do not add more.
 
 ## 3. Where each file goes
 
 | Today (`backend/`) | Target (`backend/app/`) | Phase |
 |---|---|---|
-| `main.py` | `main.py` (a temporary shim stays in `backend/`) | 1 |
+| `main.py` | `main.py` (a temporary shim stayed in `backend/` during phase 1) | 1 |
 | `models/`, `schemas/`, `routers/`, `services/` | same names | 1 |
 | `auth.py`, `database.py`, `storage.py` | `core/` | 1 |
 | `config.py` | `config.py`, then the `config/` package | 1, then 2 |
@@ -120,16 +120,19 @@ Everything below goes in one commit, because the code does not run in between.
 - [x] The hashid of a known lesson is unchanged, from `backend/` **and** from the repository root.
 - [x] No old import is left in `backend/` or `bench/`, including inside functions and in `scripts/` and `tests/integration/`, which CI does not run.
 - [x] The API and the worker start locally (checked on a temporary SQLite database; the worker picks up and closes a task).
-- [ ] One real task runs to the end with PostgreSQL, storage and the LLM keys.
+- [x] One real task runs to the end with PostgreSQL, storage and the LLM keys.
 
 **Deployment**: deploy with the shim, change the API start command to `uvicorn app.main:app --host 0.0.0.0 --port 10000`, check, then delete the shim. The worker command does not change. To roll back, revert the commit and restore the start command; the database is not affected.
 
 ### Phase 2: `core/` and `config/`
 
-- [ ] Split `config.py` into `defaults`, `normalize` and `store`. `config/__init__.py` re-exports the public names.
-- [ ] In `load_config`, replace the two copies of the normalization sequence with one call. First check that `normalize_config` gives the same result.
-- [ ] Extend `core/settings.py` to the environment variables, then remove the `load_config()` calls in `auth.py`, `routers/users.py` and `routers/webhooks.py` that only serve to load `.env`.
-- [ ] Review the coverage setting `*/config.py`: it will no longer exclude this code, so the reported coverage will change.
+- [x] Delete the `backend/main.py` shim: Render uses `app.main:app`.
+- [x] Split `config.py` into `defaults`, `normalize` and `store`. `config/__init__.py` re-exports the public names.
+- [x] `load_config` calls `normalize_config` once instead of repeating its steps. Old and new versions gave the same result on generated configurations.
+- [x] Remove `save_config`, `update_config` and `set_config_value`, which nothing used.
+- [x] Load `.env` once, when the `app` package is imported, and remove the `load_config()` calls in `auth.py`, `routers/users.py` and `routers/webhooks.py`. Variables are still read with `os.getenv` where they are used.
+- [x] Run the startup migrations explicitly when the API and the worker start. Before, they ran as a side effect of the first `load_config()`, usually during authentication.
+- [x] Remove `*/config.py` from the coverage exclusions, so this code is measured.
 
 ### Phase 3: `crud/`
 
@@ -159,7 +162,7 @@ Decided on 2026-12-29, to be planned in detail after the structure phases. The f
 - [ ] Compare the production schema with the models, and create a baseline revision: the existing migrations do not create the original tables.
 - [ ] Move the data backfills of `database.py` into migrations, or drop those that have already run.
 - [ ] Run `alembic stamp` on existing databases, then `alembic upgrade head` in the Render release step, before the API and the worker start.
-- [ ] Remove the startup migrations and the `create_db_and_tables()` calls in `config.py` and the scripts. Four tests patch `database.engine` and need to follow.
+- [ ] Remove the startup migrations, `run_startup_migrations()` (API and worker) and the `create_db_and_tables()` calls in `config/store.py` and the scripts. Four tests patch `database.engine` and need to follow.
 
 ## 5. Risks and scope
 

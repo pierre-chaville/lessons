@@ -16,8 +16,6 @@ from typing import Any, Dict
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from app.config import load_config
-
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
@@ -26,7 +24,6 @@ CLERK_API_BASE = "https://api.clerk.com/v1"
 
 
 def _get_clerk_secret_key() -> str:
-    load_config()
     key = os.getenv("CLERK_SECRET_KEY", "").strip()
     if not key:
         raise HTTPException(status_code=500, detail="CLERK_SECRET_KEY is not configured")
@@ -35,7 +32,6 @@ def _get_clerk_secret_key() -> str:
 
 def _get_webhook_secret() -> str | None:
     """Return the Svix signing secret (optional – skips verification if unset)."""
-    load_config()
     return os.getenv("CLERK_WEBHOOK_SIGNING_SECRET", "").strip() or None
 
 

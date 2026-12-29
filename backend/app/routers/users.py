@@ -11,7 +11,6 @@ from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.core.auth import require_roles, _extract_role
-from app.config import load_config
 from app.core.database import engine
 from app.services.audit import log_event
 
@@ -26,7 +25,6 @@ USERS_CACHE_TTL = 300  # 5 minutes
 
 def _get_clerk_secret_key() -> str:
     """Return the Clerk secret key from environment variables."""
-    load_config()  # ensures .env is loaded
     key = os.getenv("CLERK_SECRET_KEY", "").strip()
     if not key:
         raise HTTPException(status_code=500, detail="CLERK_SECRET_KEY is not configured")

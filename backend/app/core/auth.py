@@ -1,14 +1,13 @@
 """Clerk JWT authentication for FastAPI."""
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Dict, Optional, List
 
 import httpx
 from fastapi import Depends, Header, HTTPException, Request
 from jose import jwt
-
-from app.config import load_config
 
 ALLOWED_ROLES = {"admin", "reader", "viewer", "editor", "publisher"}
 JWKS_CACHE_TTL_SECONDS = 600
@@ -17,11 +16,7 @@ _jwks_cache: Dict[str, Any] = {"data": None, "fetched_at": 0.0}
 
 
 def _get_jwks_url() -> str:
-    load_config()  # ensures .env is loaded
-    # Use env variable for Clerk JWKS
-    from os import getenv
-
-    jwks = getenv("CLERK_JWKS_URL", "").strip()
+    jwks = os.getenv("CLERK_JWKS_URL", "").strip()
     if not jwks:
         raise HTTPException(
             status_code=500,

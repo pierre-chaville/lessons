@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime
 from sqlmodel import Session, select
-from app.core.database import engine
+from app.core.database import engine, run_startup_migrations
 from app.models import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, ModelPreset, Task
 from app.models.lesson import Lesson
 from app.services import (
@@ -977,6 +977,7 @@ def task_worker_loop(worker_name: str, origin: str):
 
 def worker_loop():
     """Run the lesson-page queue and the booklet-page queue in parallel."""
+    run_startup_migrations()
     logger.info("Worker started, polling for lesson and booklet tasks...")
 
     try:

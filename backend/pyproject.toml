@@ -7,7 +7,6 @@ omit = [
     "*/alembic/*",
     "*/scripts/*",
     "*/__init__.py",
-    "*/config.py",
     "*/generated/*",
     "*/experimental/*",
 ]

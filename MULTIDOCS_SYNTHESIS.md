@@ -211,7 +211,7 @@ class LessonExtraction(BaseModel):
     ideas: list[Idea] = Field(..., description="Ideas extracted from the transcript")
 ```
 
-The extraction prompt and the 14 idea types of the prototype are the defaults in `backend/app/config.py` (`DEFAULT_IDEAS_PROMPT`, `DEFAULT_IDEA_TYPES`). Both are configurable in Preferences.
+The extraction prompt and the 14 idea types of the prototype are the defaults in `backend/app/config/defaults.py` (`DEFAULT_IDEAS_PROMPT`, `DEFAULT_IDEA_TYPES`). Both are configurable in Preferences.
 
 ### Step 2: grouping
 
