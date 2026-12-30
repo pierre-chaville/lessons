@@ -30,6 +30,7 @@ from app.schemas.theme import ThemeResponse
 from app.schemas.speaker import SpeakerSummary
 from app.core.storage import rename_audio_object, s3_enabled
 from app.config import load_config
+from app.core.permissions import EDITOR, PUBLISHER
 from app.utils.hashid import encode_id
 from app.models.versioning import ContentType, VersionSource, parse_hebrew_mode
 from app.services.shared.audit import log_event
@@ -624,7 +625,7 @@ def create_lesson_with_audio(
     session.refresh(lesson)
     log_event(
         session=session,
-        actor={"sub": assigned_by, "role": "publisher"},
+        actor={"sub": assigned_by, "role": PUBLISHER},
         entity_type="lesson",
         entity_id=str(lesson.id),
         action="lesson.created",
@@ -707,7 +708,7 @@ def update_lesson_data(
     if not lesson:
         raise NotFoundError("Lesson not found")
 
-    actor = {"sub": assigned_by, "role": "editor"}
+    actor = {"sub": assigned_by, "role": EDITOR}
     if hebrew_year_update == "":
         lesson.hebrew_year = _resolve_hebrew_year(None, lesson.date)
         session.add(lesson)

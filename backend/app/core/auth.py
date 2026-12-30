@@ -9,7 +9,9 @@ import httpx
 from fastapi import Depends, Header, HTTPException, Request
 from jose import jwt
 
-ALLOWED_ROLES = {"admin", "reader", "viewer", "editor", "publisher"}
+from app.core.permissions import ADMIN, EDITOR, PUBLISHER, READER, VIEWER
+
+ALLOWED_ROLES = {ADMIN, READER, VIEWER, EDITOR, PUBLISHER}
 JWKS_CACHE_TTL_SECONDS = 600
 
 _jwks_cache: Dict[str, Any] = {"data": None, "fetched_at": 0.0}

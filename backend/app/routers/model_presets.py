@@ -9,6 +9,7 @@ from sqlmodel import Session
 from app import crud
 from app.core.auth import require_roles
 from app.core.database import get_session
+from app.core.permissions import MODEL_PRESET_READ_ROLES, MODEL_PRESET_WRITE_ROLES
 from app.schemas.model_preset import (
     ModelPresetCreate,
     ModelPresetExport,
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/model-presets", tags=["Model Presets"])
 @router.get("", response_model=List[ModelPresetResponse])
 def get_model_presets(
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_READ_ROLES)),
 ):
     """Get all model presets."""
     return crud.get_all_model_presets(session)
@@ -34,7 +35,7 @@ def get_model_presets(
 @router.get("/export", response_model=ModelPresetExport)
 def export_model_presets(
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_READ_ROLES)),
 ):
     """Export all model presets as JSON, with their ids (referenced by configuration)."""
     return ModelPresetExport(
@@ -47,7 +48,7 @@ def export_model_presets(
 def import_model_presets(
     body: ModelPresetImportRequest,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_WRITE_ROLES)),
 ):
     """Upsert model presets by id: existing ids are overwritten, missing ids are
     created with that id. Presets absent from the file are left untouched."""
@@ -58,7 +59,7 @@ def import_model_presets(
 def get_model_preset(
     preset_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_READ_ROLES)),
 ):
     """Get a model preset by ID."""
     preset = crud.get_model_preset(session, preset_id)
@@ -71,7 +72,7 @@ def get_model_preset(
 def create_model_preset(
     payload: ModelPresetCreate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_WRITE_ROLES)),
 ):
     """Create a model preset."""
     return crud.create_model_preset(
@@ -93,7 +94,7 @@ def update_model_preset(
     preset_id: int,
     payload: ModelPresetUpdate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_WRITE_ROLES)),
 ):
     """Update a model preset."""
     preset = crud.update_model_preset(
@@ -118,7 +119,7 @@ def update_model_preset(
 def delete_model_preset(
     preset_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(MODEL_PRESET_WRITE_ROLES)),
 ):
     """Delete a model preset."""
     deleted = crud.delete_model_preset(session, preset_id)

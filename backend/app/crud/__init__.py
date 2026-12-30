@@ -28,19 +28,13 @@ from app.crud.glossary import (
     update_glossary_entry,
 )
 from app.crud.lesson_sources import (
-    bulk_create_lesson_sources,
     create_lesson_source,
     delete_lesson_sources,
-    delete_lesson_sources_by_paragraph,
     get_lesson_sources,
-    get_lesson_sources_by_paragraph,
-    update_lesson_source,
 )
 from app.crud.lessons import (
     create_lesson,
-    delete_content_versions,
     delete_lesson,
-    delete_lesson_editors,
     get_all_lessons,
     get_lesson,
     get_lesson_editors,
@@ -74,7 +68,6 @@ from app.crud.tasks import (
     get_latest_task_of_type,
     get_task,
     get_tasks_for_editor,
-    update_task,
 )
 from app.crud.themes import (
     create_theme,
@@ -93,7 +86,6 @@ __all__ = [
     "GLOSSARY_EDITABLE_FIELDS",
     "GlossaryConflictError",
     "add_missing_glossary_entries",
-    "bulk_create_lesson_sources",
     "count_glossary_entries_to_complete",
     "create_course",
     "create_glossary_entry",
@@ -103,13 +95,10 @@ __all__ = [
     "create_sefaria_cache",
     "create_task",
     "create_theme",
-    "delete_content_versions",
     "delete_course",
     "delete_glossary_entry",
     "delete_lesson",
-    "delete_lesson_editors",
     "delete_lesson_sources",
-    "delete_lesson_sources_by_paragraph",
     "delete_model_preset",
     "delete_sefaria_cache",
     "delete_task",
@@ -135,7 +124,6 @@ __all__ = [
     "get_lesson_editors_for_lessons",
     "get_lesson_list_lessons",
     "get_lesson_sources",
-    "get_lesson_sources_by_paragraph",
     "get_model_preset",
     "get_sefaria_cache_by_slug",
     "get_sefaria_cache_by_slugs",
@@ -152,9 +140,7 @@ __all__ = [
     "update_course",
     "update_glossary_entry",
     "update_lesson",
-    "update_lesson_source",
     "update_model_preset",
-    "update_task",
     "update_theme",
     "upsert_sefaria_cache",
 ]

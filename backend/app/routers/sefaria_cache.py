@@ -7,6 +7,7 @@ from typing import List, Dict, Any
 from app import crud
 from app.core.auth import require_roles
 from app.core.database import get_session
+from app.core.permissions import SOURCE_WRITE_ROLES
 from app.schemas.sefaria_cache import SefariaCacheCreate, SefariaCacheUpdate, SefariaCacheResponse
 
 router = APIRouter(prefix="/sefaria-cache", tags=["Sefaria Cache"])
@@ -47,7 +48,7 @@ def get_cache_by_slug(standard_slug: str, session: Session = Depends(get_session
 def create_cache(
     data: SefariaCacheCreate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(SOURCE_WRITE_ROLES)),
 ):
     """Create or update a Sefaria cache entry (upsert by standard_slug)."""
     entry = crud.upsert_sefaria_cache(
@@ -68,7 +69,7 @@ def update_cache(
     standard_slug: str,
     data: SefariaCacheUpdate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(SOURCE_WRITE_ROLES)),
 ):
     """Update a cached Sefaria entry."""
     entry = crud.get_sefaria_cache_by_slug(session, standard_slug)
@@ -91,7 +92,7 @@ def update_cache(
 def delete_cache(
     cache_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(SOURCE_WRITE_ROLES)),
 ):
     """Delete a cached Sefaria entry."""
     if not crud.delete_sefaria_cache(session, cache_id):

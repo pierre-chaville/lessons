@@ -21,6 +21,11 @@ from app.exceptions import (
     PermissionDeniedError,
 )
 from app.config import load_config
+from app.core.permissions import (
+    BOOKLET_ARCHIVE_ROLES,
+    BOOKLET_CHANGE_STATUS_ROLES,
+    BOOKLET_GENERATE_READY_ROLES,
+)
 from app.models import (
     Booklet,
     BookletGeneration,
@@ -856,13 +861,13 @@ def change_status(
 
     allowed = False
     if old == BookletStatus.DRAFT and new_status == BookletStatus.READY:
-        allowed = role in {"publisher", "admin"}
+        allowed = role in BOOKLET_CHANGE_STATUS_ROLES
     elif old == BookletStatus.READY and new_status == BookletStatus.DRAFT:
-        allowed = role in {"publisher", "admin"}
+        allowed = role in BOOKLET_CHANGE_STATUS_ROLES
     elif old == BookletStatus.ARCHIVED and new_status in {BookletStatus.DRAFT, BookletStatus.READY}:
-        allowed = role in {"publisher", "admin"}
+        allowed = role in BOOKLET_CHANGE_STATUS_ROLES
     elif new_status == BookletStatus.ARCHIVED:
-        allowed = role == "admin"
+        allowed = role in BOOKLET_ARCHIVE_ROLES
 
     if not allowed:
         raise PermissionDeniedError(
@@ -1133,7 +1138,7 @@ def request_generation(
 ) -> BookletGeneration:
     booklet = _get_booklet(session, booklet_id)
     role = _actor_role(actor)
-    if booklet.status == BookletStatus.READY and role not in {"publisher", "admin"}:
+    if booklet.status == BookletStatus.READY and role not in BOOKLET_GENERATE_READY_ROLES:
         raise PermissionDeniedError("Ready booklet generation requires publisher role")
     if booklet.status == BookletStatus.ARCHIVED:
         raise ConflictError("Archived booklet cannot be generated")
