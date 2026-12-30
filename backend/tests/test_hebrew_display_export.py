@@ -1,4 +1,4 @@
-"""Tests for the export Hebrew renderer (services.hebrew_display) and its use in lesson exports."""
+"""Tests for the export Hebrew renderer (services.glossary.hebrew_display) and its use in lesson exports."""
 
 from collections.abc import Iterator
 
@@ -12,7 +12,7 @@ from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
 from app.models import Lesson
 from app.schemas.user_preference import HebrewDisplaySettings
 from app.services.exports import build_lesson_markdown_export
-from app.services.hebrew_display import HebrewTerm, render_hebrew_terms, strip_hebrew_points
+from app.services.glossary.hebrew_display import HebrewTerm, render_hebrew_terms, strip_hebrew_points
 
 TESHUVA = "תְּשׁוּבָה"
 EIN_OD = "אֵין עוֹד מִלְבַדּוֹ"

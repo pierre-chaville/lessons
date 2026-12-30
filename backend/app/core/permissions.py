@@ -1,27 +1,71 @@
 """Role lists shared by the endpoints. The reference is AGENTS.md › Access Control."""
 
-LESSON_READ_ROLES = ["reader", "editor", "publisher", "admin"]
+READER = "reader"
+EDITOR = "editor"
+PUBLISHER = "publisher"
+ADMIN = "admin"
 
-THEME_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-THEME_WRITE_ROLES = ["publisher", "admin"]
+# Editors act only on the lessons they are assigned to; these roles act on all of them.
+ALL_LESSONS_ROLES = [PUBLISHER, ADMIN]
 
-SPEAKER_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-SPEAKER_WRITE_ROLES = ["publisher", "admin"]
+LESSON_READ_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+LESSON_CREATE_ROLES = [PUBLISHER, ADMIN]
+LESSON_UPDATE_ROLES = [EDITOR, PUBLISHER, ADMIN]
+LESSON_DELETE_ROLES = [PUBLISHER, ADMIN]
+LESSON_VALIDATE_ROLES = [PUBLISHER, ADMIN]
+LESSON_REOPEN_ROLES = [ADMIN]
+# Deleted lessons, and the export and import of all lessons as CSV.
+LESSON_ADMIN_ROLES = [ADMIN]
+# The endpoints then answer 404 to the hidden roles.
+LESSON_HISTORY_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+LESSON_HISTORY_HIDDEN_ROLES = [READER]
 
-GLOSSARY_READ_ROLES = ["editor", "publisher", "admin"]
-GLOSSARY_WRITE_ROLES = ["publisher", "admin"]
+COURSE_WRITE_ROLES = [PUBLISHER, ADMIN]
 
-CONFIGURATION_READ_ROLES = ["publisher", "admin"]
+THEME_READ_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+THEME_WRITE_ROLES = [PUBLISHER, ADMIN]
+
+SOURCE_WRITE_ROLES = [PUBLISHER, ADMIN]
+
+SPEAKER_READ_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+SPEAKER_WRITE_ROLES = [PUBLISHER, ADMIN]
+
+GLOSSARY_READ_ROLES = [EDITOR, PUBLISHER, ADMIN]
+GLOSSARY_WRITE_ROLES = [PUBLISHER, ADMIN]
+
+MODEL_PRESET_READ_ROLES = [PUBLISHER, ADMIN]
+MODEL_PRESET_WRITE_ROLES = [ADMIN]
+
+CONFIGURATION_READ_ROLES = [PUBLISHER, ADMIN]
+CONFIGURATION_UPDATE_ROLES = [ADMIN]
 
 # Editors: only the tasks of the lessons they are assigned to. The endpoints check it in addition to the role.
-TASK_READ_ROLES = ["editor", "publisher", "admin"]
-TASK_CREATE_ROLES = ["editor", "publisher", "admin"]
+TASK_READ_ROLES = [EDITOR, PUBLISHER, ADMIN]
+TASK_CREATE_ROLES = [EDITOR, PUBLISHER, ADMIN]
+TASK_CANCEL_ROLES = [ADMIN]
+TASK_TEST_ROLES = [ADMIN]
+
+# Previews and exports are a read.
+BOOKLET_READ_ROLES = [EDITOR, PUBLISHER, ADMIN]
+BOOKLET_CREATE_ROLES = [EDITOR, PUBLISHER, ADMIN]
+BOOKLET_UPDATE_ROLES = [EDITOR, PUBLISHER, ADMIN]
+BOOKLET_CHANGE_STATUS_ROLES = [PUBLISHER, ADMIN]
+BOOKLET_ARCHIVE_ROLES = [ADMIN]
+BOOKLET_DELETE_ROLES = [ADMIN]
+# Generating the file of a booklet that is ready.
+BOOKLET_GENERATE_READY_ROLES = [PUBLISHER, ADMIN]
 
 # Readers use dedicated endpoints, limited to the syntheses of the booklets that are ready.
-SYNTHESIS_PUBLISHED_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-SYNTHESIS_READ_ROLES = ["editor", "publisher", "admin"]
-SYNTHESIS_UPDATE_ROLES = ["editor", "publisher", "admin"]
-SYNTHESIS_GENERATE_ROLES = ["publisher", "admin"]
+SYNTHESIS_PUBLISHED_READ_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+SYNTHESIS_READ_ROLES = [EDITOR, PUBLISHER, ADMIN]
+SYNTHESIS_UPDATE_ROLES = [EDITOR, PUBLISHER, ADMIN]
+SYNTHESIS_GENERATE_ROLES = [PUBLISHER, ADMIN]
+
+# Publishers cannot grant the admin role, nor change or delete an admin. The endpoints check it.
+USER_READ_ROLES = [PUBLISHER, ADMIN]
+USER_MANAGE_ROLES = [PUBLISHER, ADMIN]
+
+AUDIT_LOG_READ_ROLES = [ADMIN]
 
 # A user only reads and updates their own preferences.
-PREFERENCES_ROLES = ["reader", "editor", "publisher", "admin"]
+PREFERENCES_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]

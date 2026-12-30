@@ -9,6 +9,18 @@ jobs:
   sonarqube:
     name: SonarQube
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -25,6 +37,13 @@ jobs:
         run: |
           python -m coverage run --rcfile=backend/pyproject.toml -m pytest backend/tests bench/tests --ignore=backend/tests/integration
           python -m coverage xml --rcfile=backend/pyproject.toml -o coverage.xml
+      - name: Check the database migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://postgres:ci@localhost:5432/postgres"  # temporary database of this job
+        run: |
+          alembic upgrade head
+          alembic check
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:

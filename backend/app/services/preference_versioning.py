@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 
 from app import config as config_module
 from app.models.preference_versioning import PreferenceVersion, PreferenceVersionSource
-from app.services.audit import log_event
+from app.services.shared.audit import log_event
 
 
 def _actor_id(actor: Any) -> Optional[str]:

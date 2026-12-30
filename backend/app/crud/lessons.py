@@ -1,13 +1,12 @@
-"""Database access for lessons, their assigned editors and their content versions."""
+"""Database access for lessons and their assigned editors."""
 
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import delete
 from sqlalchemy.orm import load_only, selectinload
-from sqlmodel import Session, func, select
+from sqlmodel import Session, select
 
-from app.models import ContentVersion, Course, Lesson, LessonEditor
+from app.models import Course, Lesson, LessonEditor
 
 
 def _active_lesson_statement(statement):
@@ -158,7 +157,7 @@ def update_lesson(
     lesson = get_lesson(session, lesson_id)
     if lesson:
         # title/corrected_transcript/edited_transcript/brief/summary are versioned.
-        # They must be changed via services.versioning.update_content.
+        # They must be changed via services.shared.versioning.update_content.
         if filename is not None:
             lesson.filename = filename
         if course_id is not None:
@@ -226,18 +225,6 @@ def restore_lesson(session: Session, lesson_id: int) -> Optional[Lesson]:
     return lesson
 
 
-def delete_content_versions(session: Session, lesson_id: int) -> int:
-    """Delete all content versions for a lesson. Returns count deleted."""
-    count_statement = select(func.count()).select_from(ContentVersion).where(ContentVersion.lesson_id == lesson_id)
-    deleted_count = int(session.exec(count_statement).one() or 0)
-    if deleted_count == 0:
-        return 0
-    session.exec(delete(ContentVersion).where(ContentVersion.lesson_id == lesson_id))
-    # Ensure dependent rows are deleted before the lesson row is flushed.
-    session.flush()
-    return deleted_count
-
-
 def get_lesson_editors(session: Session, lesson_id: int) -> List[LessonEditor]:
     """Get all editor assignments for a lesson."""
     statement = (
@@ -292,11 +279,3 @@ def set_lesson_editors(
 
     session.flush()
     return get_lesson_editors(session, lesson_id)
-
-
-def delete_lesson_editors(session: Session, lesson_id: int) -> int:
-    """Delete all editor assignments for a lesson. Returns count deleted."""
-    editors = get_lesson_editors(session, lesson_id)
-    for e in editors:
-        session.delete(e)
-    return len(editors)

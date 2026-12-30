@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.edition import (
+from app.services.editing.edition import (
     MAX_EDITED_PARAGRAPH_CHARS,
     edit_segment_group,
     _split_oversized_markdown_paragraphs,

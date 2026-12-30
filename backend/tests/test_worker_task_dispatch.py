@@ -18,7 +18,7 @@ def _import_with_stubs(monkeypatch, module_name):
 
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = object()
-    fake_database.run_startup_migrations = lambda: None
+    fake_database.check_schema_version = lambda: True
     monkeypatch.setitem(sys.modules, "app.core.database", fake_database)
 
     fake_models = types.ModuleType("app.models")
@@ -55,29 +55,29 @@ def _import_with_stubs(monkeypatch, module_name):
     fake_services.lessons = fake_lessons_service
     monkeypatch.setitem(sys.modules, "app.services.lessons", fake_lessons_service)
 
-    fake_glossary_completion = types.ModuleType("app.services.glossary_completion")
+    fake_glossary_completion = types.ModuleType("app.services.glossary.completion")
     fake_glossary_completion.GLOSSARY_TASK_TYPE = "glossary_completion"
     fake_glossary_completion.complete_glossary_entries = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "app.services.glossary_completion", fake_glossary_completion)
+    monkeypatch.setitem(sys.modules, "app.services.glossary.completion", fake_glossary_completion)
 
     fake_lesson_ideas = types.ModuleType("app.services.lesson_ideas")
     fake_lesson_ideas.IDEAS_TASK_TYPE = "ideas"
     fake_lesson_ideas.extract_lesson_ideas = lambda **_kwargs: {}
     monkeypatch.setitem(sys.modules, "app.services.lesson_ideas", fake_lesson_ideas)
 
-    fake_synthesis = types.ModuleType("app.services.synthesis")
+    fake_synthesis = types.ModuleType("app.services.synthesis.planning")
     fake_synthesis.SYNTHESIS_TASK_TYPES = frozenset({"synthesis_group", "synthesis_plan", "synthesis_write"})
     fake_synthesis.WRITE_TASK_TYPE = "synthesis_write"
     fake_synthesis.run_synthesis_task = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "app.services.synthesis", fake_synthesis)
-    fake_writing = types.ModuleType("app.services.synthesis_writing")
+    monkeypatch.setitem(sys.modules, "app.services.synthesis.planning", fake_synthesis)
+    fake_writing = types.ModuleType("app.services.synthesis.writing")
     fake_writing.run_writing_task = lambda **_kwargs: {}
-    monkeypatch.setitem(sys.modules, "app.services.synthesis_writing", fake_writing)
+    monkeypatch.setitem(sys.modules, "app.services.synthesis.writing", fake_writing)
 
-    fake_llm_utils = types.ModuleType("app.services.llm_utils")
+    fake_llm_utils = types.ModuleType("app.services.shared.llm_utils")
     fake_llm_utils.get_token_usage_tracker = lambda: {}
     fake_llm_utils.reset_token_usage_tracker = lambda: None
-    monkeypatch.setitem(sys.modules, "app.services.llm_utils", fake_llm_utils)
+    monkeypatch.setitem(sys.modules, "app.services.shared.llm_utils", fake_llm_utils)
 
     fake_rag_embeddings = types.ModuleType("app.services.rag_embeddings")
     fake_rag_embeddings.rebuild_stale_rag_embeddings = lambda _session, **_kwargs: {}

@@ -19,13 +19,13 @@ from sqlmodel import Session, select
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import load_config
-from app.core.database import create_db_and_tables, engine
+from app.core.database import engine
 from app.models import Lesson
-from app.services.edited_transcript import (
+from app.services.shared.edited_transcript import (
     compute_markdown_hash,
     edited_transcript_markdown,
 )
-from app.services.summary_alignment import build_summary_alignment_metadata
+from app.services.editing.summary_alignment import build_summary_alignment_metadata
 
 
 def _canonical(value: Any) -> str:
@@ -87,7 +87,6 @@ def run_backfill(
     limit: int | None,
     force_realign: bool,
 ) -> int:
-    create_db_and_tables()
     changed_count = 0
     checked_count = 0
 

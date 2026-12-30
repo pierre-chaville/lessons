@@ -74,7 +74,7 @@ class FakeAudioLLM:
 
 @pytest.fixture
 def fake_llm(monkeypatch):
-    import app.services.multimodal_transcribe as mt
+    import app.services.transcription.multimodal_transcribe as mt
 
     monkeypatch.setattr(mt, "INITIAL_RETRY_DELAY", 0.0)  # chunk retries without waiting
     holder = {}
@@ -125,7 +125,7 @@ def test_transcription_runs_the_app_code_on_the_audio(tmp_path: Path, fake_llm) 
     assert meta["audio_cut"] is False and meta["audio_end"] == pytest.approx(200, abs=0.2)
     assert meta["cost_reported_by_provider"] is True
     # max_tokens defaults to the app's per-chunk budget
-    from app.services.multimodal_transcribe import CHUNK_MAX_TOKENS
+    from app.services.transcription.multimodal_transcribe import CHUNK_MAX_TOKENS
     assert fake_llm.holder["max_tokens"] == CHUNK_MAX_TOKENS
 
 
@@ -156,7 +156,7 @@ def test_failed_chunk_is_retried_alone(tmp_path: Path, fake_llm) -> None:
 
 @needs_ffmpeg
 def test_chunk_failing_every_attempt_fails_the_generation_with_its_tokens(tmp_path: Path, fake_llm) -> None:
-    from app.services.multimodal_transcribe import MAX_RETRIES
+    from app.services.transcription.multimodal_transcribe import MAX_RETRIES
 
     llm = fake_llm(fail_on=set(range(2, 2 + MAX_RETRIES)))  # every attempt of chunk 2
     with pytest.raises(StepError, match="LLM call") as info:
@@ -212,7 +212,7 @@ def test_estimate_transcription() -> None:
     item = LessonItem(id="x", kind="extracts", path=Path("."), audio_end=600.0,
                       corrected=[Segment(0, 590, "mot " * 350, 1)])
     tokens_in, tokens_out = steps.estimate_transcription("", PROMPT, {}, item=item)
-    from app.services.multimodal_transcribe import OUTPUT_INSTRUCTIONS
+    from app.services.transcription.multimodal_transcribe import OUTPUT_INSTRUCTIONS
     per_chunk = steps.approx_tokens(PROMPT) + steps.approx_tokens(OUTPUT_INSTRUCTIONS) + 10
     assert tokens_in == 10 * per_chunk  # 600 s / 60 s target
     assert tokens_out == steps.approx_tokens(("mot " * 350).strip())

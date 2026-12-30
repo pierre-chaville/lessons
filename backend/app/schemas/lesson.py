@@ -7,6 +7,7 @@ from typing import List, Optional, Dict, Any, Literal
 from uuid import UUID
 from datetime import datetime
 
+from app.core.permissions import LESSON_REOPEN_ROLES, LESSON_UPDATE_ROLES, LESSON_VALIDATE_ROLES
 from app.schemas.common import DEFAULT_HEBREW_MODE, HebrewMode
 from app.schemas.source import Source, LessonSourceResponse
 from app.schemas.theme import ThemeResponse
@@ -137,12 +138,12 @@ USER_MUTABLE_WORKFLOW_STEP_STATUSES = {"in_progress", "completed", "validated"}
 WORKER_MUTABLE_WORKFLOW_STEP_STATUSES = {"failed", "to_review"}
 
 ALLOWED_TRANSITIONS: Dict[str, Dict[str, list]] = {
-    "draft":               {"in_progress":       ["editor", "publisher", "admin"]},
-    "in_progress":         {"review_requested":   ["editor", "publisher", "admin"]},
-    "review_requested":    {"validated":          ["publisher", "admin"],
-                            "revision_requested": ["publisher", "admin"]},
-    "revision_requested":  {"in_progress":        ["editor", "publisher", "admin"]},
-    "validated":           {"in_progress":        ["admin"]},
+    "draft":               {"in_progress":       LESSON_UPDATE_ROLES},
+    "in_progress":         {"review_requested":   LESSON_UPDATE_ROLES},
+    "review_requested":    {"validated":          LESSON_VALIDATE_ROLES,
+                            "revision_requested": LESSON_VALIDATE_ROLES},
+    "revision_requested":  {"in_progress":        LESSON_UPDATE_ROLES},
+    "validated":           {"in_progress":        LESSON_REOPEN_ROLES},
 }
 
 

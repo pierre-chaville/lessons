@@ -23,9 +23,9 @@ from sqlmodel import Session, select
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app import crud
-from app.core.database import create_db_and_tables, engine
+from app.core.database import engine
 from app.models import Lesson
-from app.services.edited_transcript import edited_transcript_markdown
+from app.services.shared.edited_transcript import edited_transcript_markdown
 from app.services.lessons import normalize_step_statuses
 
 
@@ -102,7 +102,6 @@ def _build_initialized_statuses(lesson: Lesson, session: Session) -> dict[str, s
 
 
 def run_initialization(apply: bool, lesson_id: int | None, limit: int | None) -> int:
-    create_db_and_tables()
     checked_count = 0
     changed_count = 0
 

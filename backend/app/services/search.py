@@ -17,7 +17,7 @@ from app.schemas.search import SearchLessonResult, RagSearchCitation, RagSearchR
 from app.schemas.course import CourseResponse
 from app.schemas.theme import ThemeResponse
 from app.utils.hashid import encode_id
-from app.services.llm_utils import get_llm_model, register_token_usage_from_response
+from app.services.shared.llm_utils import get_llm_model, register_token_usage_from_response
 from app.services.rag_embeddings import (
     _embedding_literal,
     embed_texts_openrouter,

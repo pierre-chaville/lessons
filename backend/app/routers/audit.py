@@ -10,8 +10,9 @@ from sqlmodel import Session
 
 from app.core.auth import require_roles
 from app.core.database import get_session
+from app.core.permissions import AUDIT_LOG_READ_ROLES
 from app.schemas.lesson import AuditLogResponse
-from app.services.audit import AuditLogFilters, query_audit_log
+from app.services.shared.audit import AuditLogFilters, query_audit_log
 
 router = APIRouter(tags=["Audit"])
 
@@ -26,7 +27,7 @@ def get_global_audit_log(
     occurred_before: Optional[datetime] = Query(None),
     limit: int = Query(100, le=500),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(AUDIT_LOG_READ_ROLES)),
 ):
     rows = query_audit_log(
         session,

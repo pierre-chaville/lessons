@@ -30,27 +30,28 @@ from app.schemas.theme import ThemeResponse
 from app.schemas.speaker import SpeakerSummary
 from app.core.storage import rename_audio_object, s3_enabled
 from app.config import load_config
+from app.core.permissions import EDITOR, PUBLISHER
 from app.utils.hashid import encode_id
 from app.models.versioning import ContentType, VersionSource, parse_hebrew_mode
-from app.services.audit import log_event
-from app.services.lesson_speakers import (
+from app.services.shared.audit import log_event
+from app.services.transcription.lesson_speakers import (
     UnknownSpeakerError,
     get_lesson_speakers,
     set_lesson_speakers,
     validate_speaker_ids,
 )
-from app.services.edited_transcript import (
+from app.services.shared.edited_transcript import (
     build_edited_transcript_payload,
     edited_transcript_markdown,
     normalize_edited_transcript_payload,
 )
-from app.services.summary_alignment import build_summary_alignment_metadata
-from app.services.glossary_apply import (
+from app.services.editing.summary_alignment import build_summary_alignment_metadata
+from app.services.glossary.apply import (
     apply_glossary_to_segments,
     apply_glossary_to_text,
     load_glossary_rules,
 )
-from app.services.versioning import seal_all_current_versions, update_content
+from app.services.shared.versioning import seal_all_current_versions, update_content
 from app.services.clerk_users import get_cached_users
 
 
@@ -457,7 +458,7 @@ def import_lessons_csv(
                     changed = True
 
             if "hebrew_date" in row:
-                next_hebrew_year = str(row.get("hebrew_date", "")).strip()
+                next_hebrew_year = _resolve_hebrew_year(row.get("hebrew_date"), lesson.date) or ""
                 if (lesson.hebrew_year or "") != next_hebrew_year:
                     lesson.hebrew_year = next_hebrew_year
                     changed = True
@@ -556,13 +557,14 @@ def create_lesson_with_audio(
     if not s3_enabled():
         raise NotConfiguredError("S3 is not configured")
 
+    lesson_date = lesson_data.date or datetime.now()
     lesson = crud.create_lesson(
         session,
         title=lesson_data.title,
         filename=lesson_data.filename,
         course_id=lesson_data.course_id,
-        date=lesson_data.date,
-        hebrew_year=_resolve_hebrew_year(lesson_data.hebrew_year, lesson_data.date),
+        date=lesson_date,
+        hebrew_year=_resolve_hebrew_year(lesson_data.hebrew_year, lesson_date),
         duration=lesson_data.duration,
         transcript=lesson_data.transcript,
         corrected_transcript=lesson_data.corrected_transcript,
@@ -623,7 +625,7 @@ def create_lesson_with_audio(
     session.refresh(lesson)
     log_event(
         session=session,
-        actor={"sub": assigned_by, "role": "publisher"},
+        actor={"sub": assigned_by, "role": PUBLISHER},
         entity_type="lesson",
         entity_id=str(lesson.id),
         action="lesson.created",
@@ -706,7 +708,10 @@ def update_lesson_data(
     if not lesson:
         raise NotFoundError("Lesson not found")
 
-    actor = {"sub": assigned_by, "role": "editor"}
+    actor = {"sub": assigned_by, "role": EDITOR}
+    if hebrew_year_update == "":
+        lesson.hebrew_year = _resolve_hebrew_year(None, lesson.date)
+        session.add(lesson)
     if lesson_data.title is not None:
         lesson.title = lesson_data.title
         session.add(lesson)

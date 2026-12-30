@@ -15,7 +15,7 @@ This isolation prevents worker memory leaks or crashes from taking down the API 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌──────────────┐
 │   Frontend  │────▶│  FastAPI     │────▶│   Database   │
-│   (Vue.js)  │     │  (main.py)   │     │  (SQLite)    │
+│   (Vue.js)  │     │  (main.py)   │     │ (PostgreSQL) │
 └─────────────┘     └──────────────┘     └──────┬───────┘
                                                  │
                                                  ▼
@@ -27,17 +27,19 @@ This isolation prevents worker memory leaks or crashes from taking down the API 
 
 ## How It Works
 
-1. **Polling**: The worker polls the database every 5 seconds for pending tasks
+1. **Polling**: The worker looks for pending tasks every 5 seconds, oldest first. Two queues run in parallel, one task at a time each: the tasks launched from a lesson, and those launched from a booklet, so that a large booklet does not block the lessons (`origin` in the task parameters).
 2. **Processing**: When a task is found, it:
    - Updates status to "running"
    - Records start time
    - Processes the task based on its type
    - Updates status to "completed" or "failed"
    - Records end time and duration
-3. **Types**: Currently supports three task types:
-   - `transcription` - Audio transcription
-   - `correction` - Transcript correction
-   - `summary` - Summary generation
+   - Updates the step status of the lesson
+3. **Embeddings**: Every 15 minutes, it also refreshes the outdated search embeddings.
+
+The task types are listed in `process_task` (`app/tasks/handlers.py`): transcription, correction, edition, summary, brief, extraction and verification of the sources, ideas, glossary completion, and the synthesis steps of a booklet.
+
+At startup, the tasks left as "running" by a former worker are marked as failed. For this reason, run only one worker per database: a second one would fail the tasks of the first, and could process the same task twice.
 
 ## Running the Worker
 
@@ -60,18 +62,16 @@ Use two services from the same codebase:
 - Web service (API): `uvicorn app.main:app --host 0.0.0.0 --port 10000`
 - Worker service: `python run_worker.py`
 
+Pre-deploy command of both services: `alembic upgrade head`.
+
 ## Creating Test Tasks
 
 ### Via API
+
+Admins only. The type is one of those accepted by `POST /tasks`:
+
 ```bash
-# Create a test transcription task
-curl -X POST http://localhost:8000/tasks/test/transcription
-
-# Create a test correction task
-curl -X POST http://localhost:8000/tasks/test/correction
-
-# Create a test summary task
-curl -X POST http://localhost:8000/tasks/test/summary
+curl -X POST http://localhost:10000/tasks/test/transcription -H "Authorization: Bearer <token>"
 ```
 
 ### Via Frontend
@@ -96,25 +96,11 @@ The worker outputs logs to stdout/stderr:
 - Info messages: Task status changes, processing events
 - Error messages: Exceptions, failures
 
-When running via Electron, logs are prefixed with `[Worker]` in the console.
-
 ## Graceful Shutdown
 
 The worker handles shutdown signals (SIGINT, SIGTERM) gracefully:
-- Completes the current task if possible
-- Cleans up resources
-- Exits cleanly
-
-## Future Enhancements
-
-The current implementation is a skeleton. Future additions will include:
-- Actual transcription logic (Whisper integration)
-- LLM-based correction and summarization
-- Task retry logic
-- Task priority queues
-- Multiple worker support
-- Progress reporting
-- Task cancellation
+- Stops taking new tasks
+- Exits without waiting for the current task, which is marked as failed at the next start
 
 ## File Structure
 
@@ -146,8 +132,7 @@ Tasks can be monitored in real-time through:
 
 ### Tasks stuck in "running"
 - Worker might have crashed mid-processing
-- Restart the worker
-- Consider adding task timeout logic
+- Restart the worker: it marks these tasks as failed, and they can be launched again
 
 ### No tasks being processed
 - Check worker is running (look for logs)

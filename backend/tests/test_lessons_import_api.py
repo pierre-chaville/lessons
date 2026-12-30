@@ -18,7 +18,6 @@ if "jose" not in sys.modules:
 if "app.core.database" not in sys.modules:
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = None
-    fake_database.create_db_and_tables = lambda: None
     fake_database.get_session = lambda: None
     sys.modules["app.core.database"] = fake_database
 
@@ -28,8 +27,8 @@ if "app.services" not in sys.modules:
 
     services_lessons = types.ModuleType("app.services.lessons")
     services_exports = types.ModuleType("app.services.exports")
-    services_audit = types.ModuleType("app.services.audit")
-    services_versioning = types.ModuleType("app.services.versioning")
+    services_audit = types.ModuleType("app.services.shared.audit")
+    services_versioning = types.ModuleType("app.services.shared.versioning")
 
     class _FakeContentType(str, Enum):
         TITLE = "title"
@@ -79,8 +78,8 @@ if "app.services" not in sys.modules:
     sys.modules["app.services"] = services_pkg
     sys.modules["app.services.lessons"] = services_lessons
     sys.modules["app.services.exports"] = services_exports
-    sys.modules["app.services.audit"] = services_audit
-    sys.modules["app.services.versioning"] = services_versioning
+    sys.modules["app.services.shared.audit"] = services_audit
+    sys.modules["app.services.shared.versioning"] = services_versioning
 
 from app.core.error_handlers import register_error_handlers
 from app.routers import lessons as lessons_router

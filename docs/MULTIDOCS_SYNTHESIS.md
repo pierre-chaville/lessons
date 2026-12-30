@@ -140,8 +140,8 @@ Each phase includes tests with mocked LLM calls and fr/en translations. New scre
 ### Phase 1: lesson ideas
 
 1. Update the permission matrix in `AGENTS.md` and `usePermissions.ts`.
-2. Add the two idea tables (model, Alembic migration, startup migration in `core/database.py` if needed).
-3. Move the structured output helper of `services/glossary_completion.py` to shared code, and detect truncated outputs.
+2. Add the two idea tables (model and Alembic migration).
+3. Move the structured output helper of `services/glossary/completion.py` to shared code, and detect truncated outputs.
 4. Add the `ideas` config section, with its defaults and normalization.
 5. Add the extraction service with its validation, the `ideas` worker task, and the read endpoint.
 6. Add the Preferences tab, the lesson tab, and the launch options in the lesson and booklet process modals.

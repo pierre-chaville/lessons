@@ -3,8 +3,8 @@
 ## ✅ What Was Created
 
 ### Core Files
-1. **`app/services/llm_utils.py`** - LLM model utility with OpenAI and Anthropic support
-2. **`app/services/correction.py`** - Main correction logic with parallel processing
+1. **`app/services/shared/llm_utils.py`** - LLM model utility with OpenAI and Anthropic support
+2. **`app/services/editing/correction.py`** - Main correction logic with parallel processing
 3. **`app/services/__init__.py`** - Module exports
 
 ### Testing & Examples
@@ -192,5 +192,5 @@ correction:
 
 ## 🆘 Support
 
-See `backend/app/services/correction.py` for the implementation.
+See `backend/app/services/editing/correction.py` for the implementation.
 

@@ -25,12 +25,12 @@ from app.schemas.lesson_idea import (
     LessonIdeaResponse,
     LessonIdeasResponse,
 )
-from app.services.edited_transcript import (
+from app.services.shared.edited_transcript import (
     compute_markdown_hash,
     edited_transcript_markdown,
     markdown_to_paragraph_rows,
 )
-from app.services.llm_utils import get_prompt_llm, invoke_structured_with_retry
+from app.services.shared.llm_utils import get_prompt_llm, invoke_structured_with_retry
 
 logger = logging.getLogger(__name__)
 

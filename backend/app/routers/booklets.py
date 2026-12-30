@@ -36,9 +36,19 @@ from app.schemas.booklet import (
 )
 from app.services import booklet as booklet_service
 from app.services import exports as export_service
-from app.services.audit import log_event
+from app.services.shared.audit import log_event
 from app.services.lesson_ideas import IDEAS_TASK_TYPE
 from app import crud
+from app.core.permissions import (
+    ALL_LESSONS_ROLES,
+    BOOKLET_ARCHIVE_ROLES,
+    BOOKLET_CHANGE_STATUS_ROLES,
+    BOOKLET_CREATE_ROLES,
+    BOOKLET_DELETE_ROLES,
+    BOOKLET_READ_ROLES,
+    BOOKLET_UPDATE_ROLES,
+    TASK_CREATE_ROLES,
+)
 
 router = APIRouter(prefix="/booklets", tags=["Booklets"])
 
@@ -113,7 +123,7 @@ def get_booklets(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     items, total = booklet_service.list_booklets(
         session=session,
@@ -135,7 +145,7 @@ def get_booklets(
 def create_booklet(
     body: BookletCreate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_CREATE_ROLES)),
 ):
     row = booklet_service.create_booklet(session, body.model_dump(), _actor_from_claims(claims))
     return BookletResponse.model_validate(row)
@@ -145,7 +155,7 @@ def create_booklet(
 def get_booklet(
     booklet_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     booklet = booklet_service.get_booklet(session, booklet_id)
     rows = booklet_service.get_booklet_items(session, booklet_id)
@@ -171,7 +181,7 @@ def get_booklet(
 def export_booklet_items_csv(
     booklet_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     csv_payload = booklet_service.export_booklet_items_csv(session, booklet_id)
     return Response(
@@ -186,7 +196,7 @@ async def import_booklet_items_csv(
     booklet_id: int,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     filename = str(file.filename or "").lower()
     if filename and not filename.endswith(".csv"):
@@ -207,7 +217,7 @@ def update_booklet(
     booklet_id: int,
     body: BookletUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     row = booklet_service.update_booklet(
         session=session,
@@ -222,7 +232,7 @@ def update_booklet(
 def delete_booklet(
     booklet_id: int,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_DELETE_ROLES)),
 ):
     booklet_service.delete_booklet(session, booklet_id, _actor_from_claims(claims))
     return None
@@ -233,7 +243,7 @@ def add_item_to_booklet(
     booklet_id: int,
     body: BookletItemAdd,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     row = booklet_service.add_item(
         session=session,
@@ -255,7 +265,7 @@ def update_item_in_booklet(
     item_id: int,
     body: BookletItemUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     row = booklet_service.update_item(
         session=session,
@@ -277,7 +287,7 @@ def remove_item_from_booklet(
     booklet_id: int,
     item_id: int,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     booklet_service.remove_item(
         session=session,
@@ -293,7 +303,7 @@ def add_lesson_to_booklet(
     booklet_id: int,
     body: BookletLessonAdd,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     row = booklet_service.add_lesson(
         session=session,
@@ -319,7 +329,7 @@ def update_lesson_in_booklet(
     lesson_id: int,
     body: BookletLessonUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     row = booklet_service.update_lesson_in_booklet(
         session=session,
@@ -341,7 +351,7 @@ def remove_lesson_from_booklet(
     booklet_id: int,
     lesson_id: int,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     booklet_service.remove_lesson(
         session=session,
@@ -357,7 +367,7 @@ def reorder_booklet_lessons(
     booklet_id: int,
     body: BookletReorderRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_UPDATE_ROLES)),
 ):
     ordered_ids = body.item_ids
     if ordered_ids is None and body.lesson_ids is not None:
@@ -392,10 +402,10 @@ def change_booklet_status(
     booklet_id: int,
     body: BookletStatusChangeRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_CHANGE_STATUS_ROLES)),
 ):
     role = _extract_role(claims)
-    if body.new_status == BookletStatus.ARCHIVED and role != "admin":
+    if body.new_status == BookletStatus.ARCHIVED and role not in BOOKLET_ARCHIVE_ROLES:
         raise HTTPException(status_code=403, detail="Only admins can archive a booklet")
     row = booklet_service.change_status(
         session=session,
@@ -412,7 +422,7 @@ def preview_booklet(
     booklet_id: int,
     format: GenerationFormat = Query(GenerationFormat.HTML),  # noqa: A002
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     if format != GenerationFormat.HTML:
         raise HTTPException(status_code=501, detail="Only HTML preview is implemented")
@@ -425,7 +435,7 @@ def generate_booklet(
     booklet_id: int,
     body: BookletGenerationCreate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     row = booklet_service.request_generation(
         session=session,
@@ -445,7 +455,7 @@ def export_booklet(
     lesson_fields: Optional[List[str]] = Query(None),
     lang: Optional[str] = Query(None),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     """Generate booklet export in md/docx/pdf."""
     if format not in {"md", "docx", "pdf"}:
@@ -471,7 +481,7 @@ def launch_booklet_tasks(
     booklet_id: int,
     body: BookletTasksLaunchRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(TASK_CREATE_ROLES)),
 ):
     """Launch booklet processing by fanning out one task per lesson and per selected task type."""
     booklet_service.get_booklet(session, booklet_id)
@@ -510,7 +520,7 @@ def launch_booklet_tasks(
         )
 
     role = _extract_role(claims)
-    if role not in ("publisher", "admin"):
+    if role not in ALL_LESSONS_ROLES:
         user_id = claims.get("sub", "")
         unauthorized_lesson_ids: List[int] = []
         for lesson_id in lesson_ids:
@@ -583,7 +593,7 @@ def launch_booklet_tasks(
 def get_booklet_generations(
     booklet_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     rows = booklet_service.list_generations(session, booklet_id)
     return [BookletGenerationResponse.model_validate(row) for row in rows]
@@ -594,7 +604,7 @@ def get_booklet_generation(
     booklet_id: int,
     generation_id: UUID,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     row = booklet_service.get_generation(session, booklet_id, generation_id)
     return BookletGenerationResponse.model_validate(row)
@@ -605,7 +615,7 @@ def download_booklet_generation(
     booklet_id: int,
     generation_id: UUID,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(BOOKLET_READ_ROLES)),
 ):
     row = booklet_service.get_generation(session, booklet_id, generation_id)
     if row.status.value != "success" or not row.file_path:
@@ -624,7 +634,7 @@ def delete_booklet_generation(
     booklet_id: int,
     generation_id: UUID,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(BOOKLET_DELETE_ROLES)),
 ):
     booklet_service.delete_generation(session, booklet_id, generation_id, _actor_from_claims(claims))
     return None

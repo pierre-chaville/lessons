@@ -19,8 +19,8 @@ from sqlmodel import Session, select
 
 from app.config import load_config
 from app.models.lesson import Lesson
-from app.services.edited_transcript import edited_transcript_markdown, markdown_to_paragraphs
-from app.services.llm_utils import _get_api_key_for_provider
+from app.services.shared.edited_transcript import edited_transcript_markdown, markdown_to_paragraphs
+from app.services.shared.llm_utils import _get_api_key_for_provider
 
 logger = logging.getLogger(__name__)
 

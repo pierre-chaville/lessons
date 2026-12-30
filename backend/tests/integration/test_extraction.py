@@ -10,7 +10,7 @@ from sqlmodel import Session
 from app.core.database import engine
 from app.models import Lesson
 from app.schemas import Source
-from app.services.extract_sources import extract_sources_async
+from app.services.sources.extraction import extract_sources_async
 from app import crud
 
 # Configure logging

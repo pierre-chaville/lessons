@@ -9,7 +9,7 @@ from docx import Document
 from fastapi import FastAPI
 import httpx
 import pytest
-from sqlalchemy import event, inspect, text
+from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -31,8 +31,8 @@ from app.models import (
 )
 from app.routers import syntheses as syntheses_router
 from app.schemas.synthesis import SectionText, SynthesisWriteRequest
-from app.services import synthesis, synthesis_writing as writing
-from app.services.synthesis_citations import count_uncited_paragraphs, normalize_citations
+from app.services.synthesis import planning as synthesis, writing
+from app.services.synthesis.citations import count_uncited_paragraphs, normalize_citations
 
 ALLOWED = {"E1:P001", "E1:P002", "E12:P003"}
 
@@ -161,8 +161,8 @@ def version(session: Session) -> BookletSynthesis:
 def _use(monkeypatch: pytest.MonkeyPatch, **texts: object) -> FakeLLM:
     llm = FakeLLM(texts)
     monkeypatch.setattr(synthesis, "load_config", lambda: normalize_config({"provider": "x"}))
-    monkeypatch.setattr("app.services.llm_utils.get_llm_model", lambda **_kwargs: llm)
-    monkeypatch.setattr("app.services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
+    monkeypatch.setattr("app.services.shared.llm_utils.get_llm_model", lambda **_kwargs: llm)
+    monkeypatch.setattr("app.services.shared.llm_utils.STRUCTURED_RETRY_DELAY", 0)
     return llm
 
 
@@ -456,20 +456,3 @@ async def test_writing_is_locked(session, version, monkeypatch, status: str) -> 
         assert (await client.put(text_url, json={"content_revision": 0, "content": "x"})).status_code == 409
     assert session.exec(select(Task)).all() == []
     assert len(session.exec(select(BookletSynthesis)).all()) == 1
-
-
-def test_startup_migration_adds_the_text_columns(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = create_engine("sqlite://", poolclass=StaticPool)
-    with engine.begin() as conn:
-        conn.execute(text("CREATE TABLE synthesis_section (id INTEGER PRIMARY KEY, title VARCHAR NOT NULL)"))
-        conn.execute(text("INSERT INTO synthesis_section (title) VALUES ('S')"))
-    monkeypatch.setattr(database, "engine", engine)
-    database._ensure_synthesis_section_content()
-    database._ensure_synthesis_section_content()  # idempotent
-    model_columns = {column["name"] for column in inspect(engine).get_columns("synthesis_section")}
-    assert {"content", "content_revision", "is_edited", "content_report"} <= model_columns
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT content, content_revision, is_edited, content_report FROM synthesis_section")
-        ).one()
-    assert tuple(row) == ("", 0, 0, None)

@@ -4,20 +4,22 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+from app.core.permissions import READER
+
 
 class UserCreate(BaseModel):
     first_name: str
     last_name: str
     email: str
     password: str
-    role: str = "reader"
+    role: str = READER
 
 
 class UserInvite(BaseModel):
     first_name: str = ""
     last_name: str = ""
     email: str
-    role: str = "reader"
+    role: str = READER
 
 
 class UserUpdateRole(BaseModel):

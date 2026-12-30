@@ -256,18 +256,18 @@ def correction(text: str, *, item: LessonItem, provider: str, model: str, prompt
   truncated output). App functions often fall back to their input on error; the adapters wrap the
   LLM to detect it, so that a fallback is never scored as a real output.
 
-The app calls LLMs through LangChain (`services.llm_utils.get_llm_model`), so candidate models are
+The app calls LLMs through LangChain (`services.shared.llm_utils.get_llm_model`), so candidate models are
 limited to the providers it supports: `openai`, `anthropic` and `openrouter` (any model available
 on OpenRouter, e.g. Gemini).
 
-`correction` runs `services.correction.correct_segment_group` with the app grouping. Step params:
+`correction` runs `services.editing.correction.correct_segment_group` with the app grouping. Step params:
 `segments_per_group` (default 10), `max_concurrency` (default 10), `glossary` (default `true`, as
 the app: apply the glossary of the app DB after the LLM; `false` to measure the model alone). `meta`: number of LLM calls, segments changed,
 `unparsed_output_lines` (lines of the model output that the app parser ignored) and glossary
 replacements.
 
 `extract_glossary: true` (default `false`) does what the app correction does in native Hebrew
-mode (`services.correction.add_new_hebrew_terms`): every Hebrew word or expression of the output
+mode (`services.editing.correction.add_new_hebrew_terms`): every Hebrew word or expression of the output
 that is not yet in the app DB glossary is added as an `auto` entry (context: the lesson
 `lesson_id` of `meta.yaml` and the segment), and the glossary completion task is enqueued (the
 app worker completes the entries with the LLM). Unlike the app, the output segments are not
@@ -282,7 +282,7 @@ Status: implemented (dataset, generation, cache, cost, metrics, review app). Pla
 steps (prompts, campaign, first full run): [PLAN_transcription.md](PLAN_transcription.md).
 
 `transcription` evaluates the multimodal transcription of the app
-(`services.multimodal_transcribe`, Preferences > Transcription, mode `multimodal`): the model
+(`services.transcription.multimodal_transcribe`, Preferences > Transcription, mode `multimodal`): the model
 listens to the audio and writes the transcript directly, Hebrew included, and **no correction
 step follows** (`skip_correction`: the bench does not evaluate a correction of its output). It is
 therefore compared with the same gold as `correction` (`corrected.md`), and the two steps can be
@@ -418,14 +418,14 @@ Caveat: `corrected.md` was made by correcting the ASR transcript. Words the ASR 
 missing from the gold, and the model is then penalized for hearing them: check the
 `correction_judge` gold suspects (`who_is_right: model`) by listening to the chunk in the review app.
 
-`edition` runs `services.edition.edit_segment_group_with_retry` on groups of segments built as in
+`edition` runs `services.editing.edition.edit_segment_group_with_retry` on groups of segments built as in
 the app (by word count), then the app paragraph post-processing (oversized paragraphs split). The
 output is markdown. Step params: `words_per_group` (default 1000, as the app worker),
 `max_concurrency` (default 10), `glossary` (default `true`: applied to the output, as the app).
 `meta`: LLM calls, groups, `paragraph_retries` (extra call made by the app when a paragraph is too
 long), paragraphs, glossary replacements.
 
-`summary` runs `services.summary.generate_summary_with_retry` (input label "Edited Text", as the
+`summary` runs `services.editing.summary.generate_summary_with_retry` (input label "Edited Text", as the
 app). In the app, the summary is made from the **edited** transcript, so its input is `edited.md`
 in `gold` mode and the output of `edition` in `pipeline` mode (`edited.md` is therefore required
 in full lessons). `max_tokens` defaults to 1200, as the app. Step params: `glossary` (default

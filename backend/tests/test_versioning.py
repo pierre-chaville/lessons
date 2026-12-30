@@ -12,7 +12,7 @@ from app.models.audit import AuditLog
 from app.models.lesson import Lesson
 from app.models.versioning import ContentType, ContentVersion, HebrewMode, VersionSource
 from app.services.lessons import change_status
-from app.services.versioning import (
+from app.services.shared.versioning import (
     compute_diff,
     hebrew_mode_from_prompt,
     restore_version,

@@ -15,7 +15,7 @@ from app.core.database import get_session
 from app.utils.hashid import decode_id, encode_id
 from app.utils.hebrew_text import normalize_hebrew
 from app.models.glossary import GlossaryEntry
-from app.services.glossary_completion import GLOSSARY_TASK_TYPE, enqueue_glossary_completion
+from app.services.glossary.completion import GLOSSARY_TASK_TYPE, enqueue_glossary_completion
 from app.schemas.glossary import (
     GlossaryCompletionLaunch,
     GlossaryCompletionStatus,

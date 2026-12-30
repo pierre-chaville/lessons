@@ -8,13 +8,20 @@ from app import config as config_module
 from app import crud
 from app.core.auth import require_roles, _extract_role
 from app.core.database import get_session
-from app.core.permissions import GLOSSARY_WRITE_ROLES, TASK_CREATE_ROLES, TASK_READ_ROLES
+from app.core.permissions import (
+    ALL_LESSONS_ROLES,
+    GLOSSARY_WRITE_ROLES,
+    TASK_CANCEL_ROLES,
+    TASK_CREATE_ROLES,
+    TASK_READ_ROLES,
+    TASK_TEST_ROLES,
+)
 from app.models.task import TASK_ORIGIN_LESSON
 from app.schemas.task import TaskCreate, TaskPromptNamesResponse, TaskResponse
-from app.services.audit import log_event
-from app.services.glossary_completion import GLOSSARY_TASK_TYPE
+from app.services.shared.audit import log_event
+from app.services.glossary.completion import GLOSSARY_TASK_TYPE
 from app.services.lesson_ideas import IDEAS_TASK_TYPE
-from app.services.synthesis import SYNTHESIS_TASK_TYPES
+from app.services.synthesis.planning import SYNTHESIS_TASK_TYPES
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
@@ -31,7 +38,7 @@ VALID_TASK_TYPES = {
 
 
 def _is_editor_only(claims: Dict[str, Any]) -> bool:
-    return _extract_role(claims) not in ("publisher", "admin")
+    return _extract_role(claims) not in ALL_LESSONS_ROLES
 
 
 def _ensure_assigned_editor(
@@ -137,7 +144,7 @@ def get_task(
 def delete_task(
     task_id: int,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(TASK_CANCEL_ROLES)),
 ):
     """Cancel (delete) a task. Admin only."""
     if not crud.delete_task(session=session, task_id=task_id):
@@ -149,7 +156,7 @@ def delete_task(
 def create_test_task(
     task_type: str,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _: Dict[str, Any] = Depends(require_roles(TASK_TEST_ROLES)),
 ):
     """Create a test task for development/testing purposes. Admin only."""
     if task_type not in VALID_TASK_TYPES:

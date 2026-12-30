@@ -1,5 +1,6 @@
 """SQLModel table model for themes."""
 
+from sqlalchemy import Column, Text
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List
 
@@ -11,7 +12,7 @@ class Theme(SQLModel, table=True):
     __table_args__ = {"extend_existing": True}
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
-    description: Optional[str] = None
+    description: Optional[str] = Field(default=None, sa_column=Column(Text))
     parent_id: Optional[int] = Field(default=None, foreign_key="theme.id", index=True)
     sort_order: int = Field(default=0)
 

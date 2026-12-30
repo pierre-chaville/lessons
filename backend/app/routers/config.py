@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app import config as config_module
 from app.core.auth import require_roles, _extract_role
 from app.core.database import get_session
-from app.core.permissions import CONFIGURATION_READ_ROLES
+from app.core.permissions import CONFIGURATION_READ_ROLES, CONFIGURATION_UPDATE_ROLES
 from app.models.preference_versioning import PreferenceVersion, PreferenceVersionSource
 from app.schemas.config import ConfigUpdate, PreferenceVersionResponse, RestoreConfigVersionRequest
 from app.services.preference_versioning import (
@@ -70,7 +70,7 @@ def get_configuration(
 def update_configuration(
     config_update: ConfigUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(CONFIGURATION_UPDATE_ROLES)),
 ):
     """Update the application configuration."""
     try:
@@ -171,7 +171,7 @@ def restore_configuration_version(
     version_id: UUID,
     body: RestoreConfigVersionRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(CONFIGURATION_UPDATE_ROLES)),
 ):
     """Restore global preferences from a historical snapshot."""
     try:
@@ -223,7 +223,7 @@ def get_configuration_value(
 @router.post("/reset")
 def reset_configuration(
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(CONFIGURATION_UPDATE_ROLES)),
 ):
     """Reset configuration to default values."""
     try:

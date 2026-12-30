@@ -165,7 +165,7 @@ def reorder_theme(
     theme_hashid: str,
     body: ReorderRequest,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(THEME_WRITE_ROLES)),
 ):
     """Move a theme up or down among its siblings."""
     theme_id = decode_id(theme_hashid)
@@ -226,7 +226,7 @@ def get_theme(theme_hashid: str, session: Session = Depends(get_session)):
 def create_theme(
     theme_data: ThemeCreate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(THEME_WRITE_ROLES)),
 ):
     """Create a new theme."""
     if theme_data.parent_id is not None:
@@ -248,7 +248,7 @@ def update_theme(
     theme_hashid: str,
     theme_data: ThemeUpdate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(THEME_WRITE_ROLES)),
 ):
     """Update an existing theme."""
     theme_id = decode_id(theme_hashid)
@@ -284,7 +284,7 @@ def update_theme(
 def delete_theme(
     theme_hashid: str,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(THEME_WRITE_ROLES)),
 ):
     """Delete a theme. Children are re-parented to the deleted theme's parent."""
     theme_id = decode_id(theme_hashid)

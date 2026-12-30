@@ -1229,7 +1229,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     if not args.verbose:
         # The app logs every LLM error / ignored line; the bench records them in the generations.
-        logging.getLogger("services").setLevel(logging.CRITICAL)
+        logging.getLogger("app.services").setLevel(logging.CRITICAL)
 
     if not args.config.is_file():
         parser.error(f"config file not found: {args.config}")
