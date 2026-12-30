@@ -6,13 +6,15 @@ import time
 from typing import Any, Dict, Optional, List
 
 import httpx
+import jwt
 from fastapi import Depends, Header, HTTPException, Request
-from jose import jwt
 
 from app.core.permissions import ADMIN, EDITOR, PUBLISHER, READER
 
 ALLOWED_ROLES = {ADMIN, READER, EDITOR, PUBLISHER}
 JWKS_CACHE_TTL_SECONDS = 600
+# Accepted difference between our clock and the one of Clerk.
+CLOCK_SKEW_SECONDS = 5
 
 _jwks_cache: Dict[str, Any] = {"data": None, "fetched_at": 0.0}
 
@@ -42,13 +44,12 @@ def _get_jwks() -> Dict[str, Any]:
         return jwks
 
 
-def _get_public_key(token: str) -> Optional[Dict[str, Any]]:
-    jwks = _get_jwks()
-    headers = jwt.get_unverified_header(token)
-    kid = headers.get("kid")
-    for key in jwks.get("keys", []):
+def _get_public_key(token: str) -> jwt.PyJWK | None:
+    """Return the Clerk key that the token names. Raises `jwt.PyJWTError` if the token is malformed."""
+    kid = jwt.get_unverified_header(token).get("kid")
+    for key in _get_jwks().get("keys", []):
         if key.get("kid") == kid:
-            return key
+            return jwt.PyJWK(key, algorithm="RS256")
     return None
 
 
@@ -104,18 +105,18 @@ def require_auth(
     if not token:
         raise HTTPException(status_code=401, detail="Empty Bearer token")
 
-    public_key = _get_public_key(token)
-    if not public_key:
-        raise HTTPException(status_code=401, detail="Invalid token key")
-
     try:
+        public_key = _get_public_key(token)
+        if not public_key:
+            raise HTTPException(status_code=401, detail="Invalid token key")
         claims = jwt.decode(
             token,
             public_key,
             algorithms=["RS256"],
             options={"verify_aud": False},
+            leeway=CLOCK_SKEW_SECONDS,
         )
-    except Exception as exc:  # noqa: BLE001
+    except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail="Invalid token") from exc
 
     roles = _extract_roles(claims)

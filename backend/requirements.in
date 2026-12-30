@@ -17,7 +17,7 @@ langchain-anthropic
 deepgram-sdk
 python-bidi
 python-dotenv
-python-jose[cryptography]
+pyjwt[crypto]
 httpx
 boto3
 psycopg2-binary
