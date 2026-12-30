@@ -38,7 +38,6 @@ import { themesApi } from '@/api/themes'
 import { useSpeakerOptions } from '@/composables/useSpeakerOptions'
 import { escapePlainText, styleAudienceTags } from '@/utils/transcriptText'
 import { tasksApi } from '@/api/tasks'
-import { configApi } from '@/api/config'
 import { sourcesApi } from '@/api/sources'
 import { usersApi, type ClerkUser } from '@/api/users'
 import { useToast } from '@/composables/useToast'
@@ -413,19 +412,19 @@ const selectedProcesses = ref<Record<string, boolean>>({
   transcribe: false, correct: false, edition: false, extraction: false, summary: false, ideas: false, brief: false, sources: false,
 })
 const selectedTranscribePrompt = ref('')
-const availableTranscribePrompts = ref<Array<{ name: string; text: string }>>([])
+const availableTranscribePrompts = ref<string[]>([])
 const selectedSummaryPrompt = ref('')
-const availableSummaryPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableSummaryPrompts = ref<string[]>([])
 const selectedIdeasPrompt = ref('')
-const availableIdeasPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableIdeasPrompts = ref<string[]>([])
 const selectedCorrectionPrompt = ref('')
-const availableCorrectionPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableCorrectionPrompts = ref<string[]>([])
 const selectedEditionPrompt = ref('')
-const availableEditionPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableEditionPrompts = ref<string[]>([])
 const selectedExtractionPrompt = ref('')
-const availableExtractionPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableExtractionPrompts = ref<string[]>([])
 const selectedSourcesPrompt = ref('')
-const availableSourcesPrompts = ref<Array<{ name: string; text: string }>>([])
+const availableSourcesPrompts = ref<string[]>([])
 const useFlexMode = ref(false)
 const isCreatingTasks = ref(false)
 const isCheckingActiveTasks = ref(false)
@@ -2319,30 +2318,26 @@ const openProcessModal = async () => {
   useFlexMode.value = false
   showProcessModal.value = true
   try {
-    const config = await configApi.get()
+    const promptNames = await tasksApi.promptNames()
 
     const loadPrompts = (
-      section: { prompts?: Array<{ name: string; text: string }>; prompt?: string },
+      names: string[],
       availableRef: typeof availableSummaryPrompts,
       selectedRef: typeof selectedSummaryPrompt,
     ) => {
-      let prompts = section?.prompts ?? []
-      if (prompts.length === 0 && section?.prompt) {
-        prompts = [{ name: 'Default', text: section.prompt }]
-      }
-      availableRef.value = prompts
-      if (prompts.length > 0 && !selectedRef.value) {
-        selectedRef.value = prompts[0].name
+      availableRef.value = names
+      if (names.length > 0 && !selectedRef.value) {
+        selectedRef.value = names[0]
       }
     }
 
-    loadPrompts(config?.transcribe, availableTranscribePrompts, selectedTranscribePrompt)
-    loadPrompts(config?.summary, availableSummaryPrompts, selectedSummaryPrompt)
-    loadPrompts(config?.ideas, availableIdeasPrompts, selectedIdeasPrompt)
-    loadPrompts(config?.correction, availableCorrectionPrompts, selectedCorrectionPrompt)
-    loadPrompts(config?.edition, availableEditionPrompts, selectedEditionPrompt)
-    loadPrompts(config?.extraction, availableExtractionPrompts, selectedExtractionPrompt)
-    loadPrompts(config?.sources, availableSourcesPrompts, selectedSourcesPrompt)
+    loadPrompts(promptNames.transcribe, availableTranscribePrompts, selectedTranscribePrompt)
+    loadPrompts(promptNames.summary, availableSummaryPrompts, selectedSummaryPrompt)
+    loadPrompts(promptNames.ideas, availableIdeasPrompts, selectedIdeasPrompt)
+    loadPrompts(promptNames.correction, availableCorrectionPrompts, selectedCorrectionPrompt)
+    loadPrompts(promptNames.edition, availableEditionPrompts, selectedEditionPrompt)
+    loadPrompts(promptNames.extraction, availableExtractionPrompts, selectedExtractionPrompt)
+    loadPrompts(promptNames.sources, availableSourcesPrompts, selectedSourcesPrompt)
   } catch { /* silent */ }
 }
 
@@ -2615,10 +2610,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableTranscribePrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2664,10 +2659,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableCorrectionPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2713,10 +2708,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableEditionPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2762,10 +2757,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableExtractionPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2811,10 +2806,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableSourcesPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2860,10 +2855,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableSummaryPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -2909,10 +2904,10 @@ const saveParagraph = async () => {
                 >
                   <option
                     v-for="prompt in availableIdeasPrompts"
-                    :key="prompt.name"
-                    :value="prompt.name"
+                    :key="prompt"
+                    :value="prompt"
                   >
-                    {{ prompt.name }}
+                    {{ prompt }}
                   </option>
                 </select>
               </div>

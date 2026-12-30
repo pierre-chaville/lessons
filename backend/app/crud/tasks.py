@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import List, Optional
 
+from sqlalchemy import String, cast
 from sqlmodel import Session, select
 
-from app.models import Task
+from app.models import LessonEditor, Task
 
 
 def get_active_task_of_type(session: Session, task_type: str) -> Optional[Task]:
@@ -57,6 +58,15 @@ def get_task(session: Session, task_id: int) -> Optional[Task]:
 def get_all_tasks(session: Session) -> List[Task]:
     """Get all tasks"""
     statement = select(Task).order_by(Task.created_at.desc())
+    return list(session.exec(statement).all())
+
+
+def get_tasks_for_editor(session: Session, user_id: str) -> List[Task]:
+    """Get the tasks on the lessons the user is assigned to as editor."""
+    assigned_lesson_ids = select(cast(LessonEditor.lesson_id, String)).where(LessonEditor.user_id == user_id)
+    # Compared as text: casting to integer would fail on PostgreSQL if one task had an invalid lesson_id.
+    task_lesson_id = cast(Task.parameters["lesson_id"].as_string(), String)
+    statement = select(Task).where(task_lesson_id.in_(assigned_lesson_ids)).order_by(Task.created_at.desc())
     return list(session.exec(statement).all())
 
 

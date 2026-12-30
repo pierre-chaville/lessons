@@ -540,8 +540,9 @@ def launch_booklet_tasks(
                         break
         for lesson_id in lesson_ids:
             task_parameters = {
-                "lesson_id": lesson_id,
                 **provided_params,
+                # After the client's parameters: the assignment check was made on this lesson.
+                "lesson_id": lesson_id,
                 "origin": TASK_ORIGIN_BOOKLET,
                 "booklet_id": booklet_id,
             }

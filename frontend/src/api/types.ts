@@ -1003,6 +1003,12 @@ export interface LLMConfig {
   max_tokens: number
 }
 
+/** Names of the prompts that can be chosen (`prompt_type`) when launching each step. */
+export type TaskPromptNames = Record<
+  'transcribe' | 'correction' | 'edition' | 'extraction' | 'sources' | 'summary' | 'ideas',
+  string[]
+>
+
 export interface NamedPrompt {
   name: string
   text: string

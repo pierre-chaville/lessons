@@ -46,6 +46,7 @@ from app.crud.lessons import (
     get_lesson_editors,
     get_lesson_editors_for_lessons,
     get_lesson_list_lessons,
+    is_lesson_editor,
     restore_lesson,
     set_lesson_editors,
     update_lesson,
@@ -72,6 +73,7 @@ from app.crud.tasks import (
     get_all_tasks,
     get_latest_task_of_type,
     get_task,
+    get_tasks_for_editor,
     update_task,
 )
 from app.crud.themes import (
@@ -138,9 +140,11 @@ __all__ = [
     "get_sefaria_cache_by_slug",
     "get_sefaria_cache_by_slugs",
     "get_task",
+    "get_tasks_for_editor",
     "get_theme",
     "get_themes_by_ids",
     "get_user_preference",
+    "is_lesson_editor",
     "list_glossary_entries",
     "restore_lesson",
     "set_lesson_editors",
