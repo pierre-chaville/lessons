@@ -22,14 +22,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.core.database import create_db_and_tables, engine
 from app.models import Lesson
 from app.models.versioning import ContentType, VersionSource
-from app.services.dp_align_core import align_dp_texts
-from app.services.edited_transcript import (
+from app.services.shared.dp_align_core import align_dp_texts
+from app.services.shared.edited_transcript import (
     compute_markdown_hash,
     compute_transcript_hash,
     markdown_to_paragraphs,
     normalize_edited_transcript_payload,
 )
-from app.services.versioning import update_content
+from app.services.shared.versioning import update_content
 
 
 def _now_iso_utc() -> str:

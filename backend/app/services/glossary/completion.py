@@ -18,7 +18,7 @@ from app import crud
 from app.config import load_config
 from app.models import GlossaryEntry, ModelPreset
 from app.schemas.glossary import GlossaryCompletion, GlossaryCompletionBatch
-from app.services.llm_utils import get_llm_model, invoke_structured
+from app.services.shared.llm_utils import get_llm_model, invoke_structured
 
 logger = logging.getLogger(__name__)
 

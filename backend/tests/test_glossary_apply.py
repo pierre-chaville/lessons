@@ -5,7 +5,7 @@ import types
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE_PATH = ROOT / "app" / "services" / "glossary_apply.py"
+MODULE_PATH = ROOT / "app" / "services" / "glossary" / "apply.py"
 
 # Avoid importing the app.services package side effects (LLM/config/db setup)
 # by loading glossary_apply directly from file.

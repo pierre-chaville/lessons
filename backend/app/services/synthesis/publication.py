@@ -16,9 +16,9 @@ from app.schemas.synthesis import (
     PublishedSynthesisSummary,
     SynthesisLessonReference,
 )
-from app.services.hebrew_terms import find_hebrew_terms
-from app.services.synthesis import SynthesisNotFoundError, get_chapters, get_sections, get_version
-from app.services.synthesis_citations import build_citations
+from app.services.glossary.hebrew_terms import find_hebrew_terms
+from app.services.synthesis.planning import SynthesisNotFoundError, get_chapters, get_sections, get_version
+from app.services.synthesis.citations import build_citations
 
 
 def _published_query():

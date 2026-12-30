@@ -10,7 +10,7 @@ from sqlmodel import Session
 from app.core.database import engine
 from app.models import Lesson
 from app.schemas import Source
-from app.services.sources import verify_lesson_sources_async
+from app.services.sources.verification import verify_lesson_sources_async
 from app import crud
 
 # Configure logging

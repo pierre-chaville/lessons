@@ -8,7 +8,7 @@ from app.models.lesson import Lesson
 from app.models.versioning import ContentType, VersionSource
 from app.services import rag_embeddings
 from app.services.rag_embeddings import compute_rag_hash, recompute_current_rag_hashes
-from app.services.versioning import update_content
+from app.services.shared.versioning import update_content
 
 
 def _session() -> Session:

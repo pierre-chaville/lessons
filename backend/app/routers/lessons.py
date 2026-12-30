@@ -29,8 +29,8 @@ from app.schemas.lesson import (
 )
 from app.services import lessons as lesson_service
 from app.services import exports as export_service
-from app.services.audit import get_lesson_audit_log, log_event
-from app.services.versioning import (
+from app.services.shared.audit import get_lesson_audit_log, log_event
+from app.services.shared.versioning import (
     ContentType,
     compute_diff,
     get_version,
@@ -49,8 +49,8 @@ from app.schemas.user_preference import (
     HebrewSupplementForm,
     HebrewSupplementFrequency,
 )
-from app.services.edited_transcript import edited_transcript_markdown
-from app.services.hebrew_terms import find_hebrew_terms
+from app.services.shared.edited_transcript import edited_transcript_markdown
+from app.services.glossary.hebrew_terms import find_hebrew_terms
 from app.services.lesson_ideas import get_hebrew_idea_texts, get_lesson_ideas
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])

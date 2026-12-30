@@ -21,8 +21,8 @@ from app.routers import lessons as lessons_router
 from app.routers import tasks as tasks_router
 from app.schemas.lesson_idea import ExtractedIdea, ExtractedPart, LessonExtraction
 from app.services import lesson_ideas as service
-from app.services.edited_transcript import markdown_to_paragraphs
-from app.services.llm_utils import LLMOutputTruncatedError, invoke_structured
+from app.services.shared.edited_transcript import markdown_to_paragraphs
+from app.services.shared.llm_utils import LLMOutputTruncatedError, invoke_structured
 
 MARKDOWN = (
     "# La Megillah\n\n"
@@ -102,8 +102,8 @@ def lesson(session: Session) -> Lesson:
 
 def _use(monkeypatch: pytest.MonkeyPatch, llm: FakeLLM) -> None:
     monkeypatch.setattr(service, "load_config", lambda: normalize_config({}))
-    monkeypatch.setattr("app.services.llm_utils.get_llm_model", lambda **_kwargs: llm)
-    monkeypatch.setattr("app.services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
+    monkeypatch.setattr("app.services.shared.llm_utils.get_llm_model", lambda **_kwargs: llm)
+    monkeypatch.setattr("app.services.shared.llm_utils.STRUCTURED_RETRY_DELAY", 0)
 
 
 def test_paragraph_numbers_match_the_edited_text_and_headings_are_not_citable() -> None:

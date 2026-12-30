@@ -43,11 +43,11 @@ from app.models import Lesson, ModelPreset
 from app.models.versioning import ContentType, VersionSource
 from app.schemas import TranscriptMetadata
 from app.schemas.common import HebrewMode, parse_hebrew_mode
-from app.services.correction import add_new_hebrew_terms
-from app.services.glossary_apply import apply_glossary_to_segments_with_report, load_glossary_rules
-from app.services.llm_utils import get_llm_model
-from app.services.lesson_speakers import get_lesson_speakers
-from app.services.versioning import update_content
+from app.services.editing.correction import add_new_hebrew_terms
+from app.services.glossary.apply import apply_glossary_to_segments_with_report, load_glossary_rules
+from app.services.shared.llm_utils import get_llm_model
+from app.services.transcription.lesson_speakers import get_lesson_speakers
+from app.services.shared.versioning import update_content
 from app.core.storage import download_audio_bytes, get_audio_object_key, s3_enabled
 
 logger = logging.getLogger(__name__)

@@ -19,7 +19,7 @@ ASR (Deepgram, `initial.md`) + LLM correction. The target behaviour is described
 
 ## Starting point
 
-- App: `services/multimodal_transcribe.py`. The building blocks are pure and reusable:
+- App: `services/transcription/multimodal_transcribe.py`. The building blocks are pure and reusable:
   `analyze_audio` (ffmpeg silencedetect), `plan_chunks`, `split_audio`, `transcribe_chunks`
   (bounded concurrency, `ChunkOutputTruncatedError` on `max_tokens`). The orchestration
   (`transcribe_lesson_multimodal`) is tied to the DB (lesson, preset, config) and to R2.
@@ -34,7 +34,7 @@ ASR (Deepgram, `initial.md`) + LLM correction. The target behaviour is described
 
 So that the bench runs the same code as the app (rule of `steps.py`), without the DB.
 
-1. `services/multimodal_transcribe.py`:
+1. `services/transcription/multimodal_transcribe.py`:
    ```python
    async def transcribe_audio_file(
        source: Path, llm: Any, prompt: str, *, work_dir: Path | None = None,

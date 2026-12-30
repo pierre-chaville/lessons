@@ -15,7 +15,7 @@ from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app.core import database
 from app.routers import speakers as speakers_router
-from app.services.multimodal_transcribe import ffmpeg_executable
+from app.services.transcription.multimodal_transcribe import ffmpeg_executable
 
 
 @pytest.fixture

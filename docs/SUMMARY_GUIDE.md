@@ -373,5 +373,5 @@ else:
 
 ---
 
-For more details, see `backend/app/services/summary.py`.
+For more details, see `backend/app/services/editing/summary.py`.
 

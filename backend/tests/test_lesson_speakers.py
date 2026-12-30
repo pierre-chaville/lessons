@@ -15,8 +15,8 @@ from app.utils.hashid import encode_id
 from app.models import Lesson, LessonEditor
 from app.routers import lessons as lessons_router
 from app.routers import speakers as speakers_router
-from app.services import speakers as speaker_service
-from app.services.lesson_speakers import get_lesson_speakers
+from app.services.transcription import speakers as speaker_service
+from app.services.transcription.lesson_speakers import get_lesson_speakers
 
 
 @pytest.fixture

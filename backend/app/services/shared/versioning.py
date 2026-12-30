@@ -23,8 +23,8 @@ from app.models.versioning import (
     parse_hebrew_mode,
 )
 from app.schemas.lesson import Segment
-from app.services.edited_transcript import normalize_edited_transcript_payload
-from app.services.audit import log_event
+from app.services.shared.edited_transcript import normalize_edited_transcript_payload
+from app.services.shared.audit import log_event
 from app.services.rag_embeddings import update_lesson_current_rag_hash_for_content
 
 logger = logging.getLogger(__name__)

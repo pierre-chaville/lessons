@@ -3,7 +3,7 @@
 A valid reference does not prove that the claim is supported: this tool checks that each claim of
 a section is supported by the lesson paragraphs that the section cites, and that it cites the right
 one. Input: the Markdown export of a synthesis **with the cited paragraphs** (made by
-services/synthesis_export.py), so the app database is not read.
+services/synthesis/export.py), so the app database is not read.
 
     python -m bench.synthesis export.md --config bench/configs/<campaign>.yaml
 

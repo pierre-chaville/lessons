@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phases 1 to 5 are implemented; phases 6 and 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. Phases 1 to 6 are implemented; phase 7 remains. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
 
 ## 1. Decision
 
@@ -16,7 +16,7 @@ The proposal is adopted with these changes:
 | 4 | `hashid_utils.py` becomes `utils/hashid.py`, not `hashids.py` | It imports the third-party `hashids` package. The same name for both is confusing. |
 | 5 | `storage.py` and `search_utils.py` get a place | They were missing: `core/storage.py` (R2 client, infrastructure like the database) and `utils/fuzzy_search.py`. |
 | 6 | Startup migrations stay in `database.py` until Alembic replaces them (phase 7) | They are about 580 of its 637 lines, but splitting out code that will be deleted is wasted work. |
-| 7 | `services/` stays flat for now | Subfolders are worthwhile with 34 files, but as a separate step (phase 6). |
+| 7 | `services/` is grouped in a separate step | Subfolders are worthwhile with 34 files, but not in the same change as the move (phase 6). |
 
 ## 2. Target structure
 
@@ -47,6 +47,13 @@ backend/
     ├── crud/                # database access, one module per entity
     ├── routers/             # HTTP endpoints
     ├── services/            # business logic used by routers and tasks
+    │   ├── shared/          # LLM calls, content versions, audit log, edited text
+    │   ├── transcription/   # Transcription, speakers
+    │   ├── editing/         # Correction, edited version, summary and brief
+    │   ├── sources/         # Extraction and verification of the Sefaria sources
+    │   ├── glossary/        # Glossary, display of the Hebrew terms
+    │   ├── synthesis/       # Multi-document synthesis of a booklet
+    │   └── *.py             # Lessons, booklets, exports, search, Clerk users…
     ├── tasks/
     │   ├── worker.py        # polling loops, start and stop
     │   ├── handlers.py      # process_*_task and dispatch
@@ -150,9 +157,22 @@ Everything below goes in one commit, because the code does not run in between.
 - [x] Move the named role lists of the routers to `core/permissions.py`. Most endpoints still write their roles directly in `require_roles([...])`; converting them is a separate change.
 - [x] Replace `HTTPException` in the services and in `utils/hashid.py` with the exceptions of `app/exceptions.py`. `core/error_handlers.py` turns them into responses with the same status codes and messages.
 
-### Phase 6 (optional): group `services/`
+### Phase 6: group `services/`
 
-Suggested groups: `synthesis/` (5 files), `glossary/` and Hebrew display, `transcription/`, `editing/` (correction, edition, summary, alignment), `sources/`, `shared/` (LLM, versioning, audit). The bench imports several of these modules, so update it in the same pull request. Do this only if the flat folder is still a problem after phase 5.
+- [x] Move 24 of the 35 services into six groups. File names no longer repeat the name of their group:
+
+| Group | Files | Former names, when they changed |
+|---|---|---|
+| `shared/` | `llm_utils`, `versioning`, `audit`, `edited_transcript`, `dp_align_core` | |
+| `transcription/` | `transcribe`, `multimodal_transcribe`, `speakers`, `lesson_speakers` | |
+| `editing/` | `correction`, `edition`, `summary`, `summary_alignment` | |
+| `sources/` | `extraction`, `verification` | `extract_sources`, `sources` |
+| `glossary/` | `apply`, `completion`, `hebrew_display`, `hebrew_terms` | `glossary_apply`, `glossary_completion` |
+| `synthesis/` | `planning`, `writing`, `citations`, `export`, `publication` | `synthesis`, `synthesis_writing`, `synthesis_citations`, `synthesis_export`, `synthesis_publication` |
+
+- [x] Keep the other services directly in `services/`: `lessons`, `lesson_ideas`, `booklet`, `exports`, `markdown_docx`, `search`, `rag_embeddings`, `clerk_users`, `preference_versioning`, `model_preset_transfer`, `theme_transfer`.
+- [x] Keep the functions re-exported by `app/services/__init__.py`, so `from app.services import extract_sources` still works.
+- [x] Mute the loggers of the app in the bench under their name since phase 1, `app.services`.
 
 ### Phase 7: Alembic instead of startup migrations
 

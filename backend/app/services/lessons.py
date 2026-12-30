@@ -32,25 +32,25 @@ from app.core.storage import rename_audio_object, s3_enabled
 from app.config import load_config
 from app.utils.hashid import encode_id
 from app.models.versioning import ContentType, VersionSource, parse_hebrew_mode
-from app.services.audit import log_event
-from app.services.lesson_speakers import (
+from app.services.shared.audit import log_event
+from app.services.transcription.lesson_speakers import (
     UnknownSpeakerError,
     get_lesson_speakers,
     set_lesson_speakers,
     validate_speaker_ids,
 )
-from app.services.edited_transcript import (
+from app.services.shared.edited_transcript import (
     build_edited_transcript_payload,
     edited_transcript_markdown,
     normalize_edited_transcript_payload,
 )
-from app.services.summary_alignment import build_summary_alignment_metadata
-from app.services.glossary_apply import (
+from app.services.editing.summary_alignment import build_summary_alignment_metadata
+from app.services.glossary.apply import (
     apply_glossary_to_segments,
     apply_glossary_to_text,
     load_glossary_rules,
 )
-from app.services.versioning import seal_all_current_versions, update_content
+from app.services.shared.versioning import seal_all_current_versions, update_content
 from app.services.clerk_users import get_cached_users
 
 

@@ -669,7 +669,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     sys.stdout.reconfigure(line_buffering=True)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     if not args.verbose:
-        logging.getLogger("services").setLevel(logging.CRITICAL)
+        logging.getLogger("app.services").setLevel(logging.CRITICAL)
 
     config_path = resolve_path(args.config)
     if not config_path.is_file():

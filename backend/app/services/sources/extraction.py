@@ -13,8 +13,8 @@ from app.models import Lesson
 from app.models.model_preset import ModelPreset
 from app.schemas import Metadata
 from app.config import load_config
-from .llm_utils import get_llm_model
-from app.services.edited_transcript import edited_transcript_markdown, markdown_to_paragraphs
+from app.services.shared.llm_utils import get_llm_model
+from app.services.shared.edited_transcript import edited_transcript_markdown, markdown_to_paragraphs
 from app import crud
 import logging
 

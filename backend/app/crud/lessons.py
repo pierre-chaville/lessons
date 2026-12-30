@@ -158,7 +158,7 @@ def update_lesson(
     lesson = get_lesson(session, lesson_id)
     if lesson:
         # title/corrected_transcript/edited_transcript/brief/summary are versioned.
-        # They must be changed via services.versioning.update_content.
+        # They must be changed via services.shared.versioning.update_content.
         if filename is not None:
             lesson.filename = filename
         if course_id is not None:

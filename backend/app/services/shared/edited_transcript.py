@@ -8,7 +8,7 @@ import json
 import re
 from typing import Any
 
-from app.services.dp_align_core import align_dp_texts
+from app.services.shared.dp_align_core import align_dp_texts
 from app.schemas.lesson import EditedAlignment, EditedTranscript, Segment
 
 MIN_PARAGRAPH_ALIGNMENT_SCORE = 0.2

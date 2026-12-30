@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from app.services.dp_align_core import align_dp_texts
-from app.services.edited_transcript import compute_markdown_hash, markdown_to_paragraphs
+from app.services.shared.dp_align_core import align_dp_texts
+from app.services.shared.edited_transcript import compute_markdown_hash, markdown_to_paragraphs
 
 MIN_SUMMARY_ALIGNMENT_SCORE = 0.2
 
