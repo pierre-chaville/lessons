@@ -35,7 +35,7 @@ from app.models import (
     Lesson,
     Theme,
 )
-from app.services.audit import log_event
+from app.services.shared.audit import log_event
 from app.services.markdown_docx import markdown_to_docx_bytes
 
 ALLOWED_TEMPLATE_FIELDS = {

@@ -48,6 +48,13 @@ backend/
     ├── schemas/             # Pydantic request/response schemas (non-table models)
     ├── routers/             # APIRouter modules grouped by domain
     ├── services/            # Business logic, used by routers and tasks
+    │   ├── shared/          # LLM calls, content versions, audit log, edited text
+    │   ├── transcription/   # Transcription, speakers
+    │   ├── editing/         # Correction, edited version, summary and brief
+    │   ├── sources/         # Extraction and verification of the Sefaria sources
+    │   ├── glossary/        # Glossary, display of the Hebrew terms
+    │   ├── synthesis/       # Multi-document synthesis of a booklet
+    │   └── *.py             # Lessons, booklets, exports, search, Clerk users…
     ├── tasks/
     │   ├── worker.py        # Polling loops, start and stop
     │   ├── handlers.py      # Dispatch by task type, one process_*_task per type
@@ -57,6 +64,7 @@ backend/
 
 - Always import from the package: `from app.models import Lesson`. Never change `sys.path` inside `app/`.
 - `services` never imports `routers` or `tasks`.
+- Put a new service in the group it belongs to, or directly in `services/` if none fits. Use absolute imports there too: `from app.services.shared.audit import log_event`.
 - When you add a function to a `crud/` module, also export it in `crud/__init__.py`.
 - Importing `app` loads the `.env` files (`app/core/settings.py`): read variables with `os.getenv`, and never load `.env` elsewhere. Use `BACKEND_DIR` instead of paths relative to `__file__`.
 - `load_config()` is only for the processing configuration, not for environment variables.

@@ -11,10 +11,10 @@ from app.core.database import get_session
 from app.core.permissions import GLOSSARY_WRITE_ROLES, TASK_CREATE_ROLES, TASK_READ_ROLES
 from app.models.task import TASK_ORIGIN_LESSON
 from app.schemas.task import TaskCreate, TaskPromptNamesResponse, TaskResponse
-from app.services.audit import log_event
-from app.services.glossary_completion import GLOSSARY_TASK_TYPE
+from app.services.shared.audit import log_event
+from app.services.glossary.completion import GLOSSARY_TASK_TYPE
 from app.services.lesson_ideas import IDEAS_TASK_TYPE
-from app.services.synthesis import SYNTHESIS_TASK_TYPES
+from app.services.synthesis.planning import SYNTHESIS_TASK_TYPES
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 

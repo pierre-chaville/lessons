@@ -19,8 +19,8 @@ from app.models import Booklet, BookletItem, BookletItemType, Course, Lesson, Th
 from app.utils.hebrew_text import hebrew_lookup_keys
 from app.schemas.common import HebrewMode, parse_hebrew_mode
 from app.schemas.user_preference import HebrewDisplaySettings
-from app.services.edited_transcript import edited_transcript_markdown
-from app.services.hebrew_display import HebrewTerm, render_hebrew_terms
+from app.services.shared.edited_transcript import edited_transcript_markdown
+from app.services.glossary.hebrew_display import HebrewTerm, render_hebrew_terms
 from app.services.markdown_docx import docx_bytes_to_markdown, markdown_to_docx_bytes
 
 LessonExportType = Literal["summary", "edited", "transcript", "sources", "sources_detailed"]

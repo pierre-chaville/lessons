@@ -14,7 +14,7 @@ from app.models.model_preset import ModelPreset
 from app.models.sefaria_cache import SefariaCache
 from app.schemas import Source
 from app.config import load_config
-from .llm_utils import get_llm_model
+from app.services.shared.llm_utils import get_llm_model
 from app import crud
 
 logger = logging.getLogger(__name__)

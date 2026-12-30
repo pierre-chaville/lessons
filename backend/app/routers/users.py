@@ -9,7 +9,7 @@ from sqlmodel import Session
 from app.core.auth import require_roles, _extract_role
 from app.core.database import engine
 from app.schemas.user import ClerkUser, InvitationResponse, UserCreate, UserInvite, UserUpdateRole
-from app.services.audit import log_event
+from app.services.shared.audit import log_event
 from app.services.clerk_users import (
     CLERK_API_BASE,
     clerk_headers,

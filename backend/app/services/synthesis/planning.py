@@ -1,7 +1,7 @@
 """Multi-document synthesis of a booklet: grouping of the lesson ideas and plan.
 
 The first two LLM steps, each configured in ``config.synthesis`` (the last one, writing,
-is in ``services/synthesis_writing.py``):
+is in ``services/synthesis/writing.py``):
 
 1. ``group``: the ideas of all the lessons are sorted into groups. Always creates a
    new version.
@@ -62,12 +62,12 @@ from app.schemas.synthesis import (
     SynthesisVersionResponse,
     SynthesisVersionSummary,
 )
-from app.services.audit import log_event
-from app.services.edited_transcript import edited_transcript_markdown
-from app.services.hebrew_terms import find_hebrew_terms
+from app.services.shared.audit import log_event
+from app.services.shared.edited_transcript import edited_transcript_markdown
+from app.services.glossary.hebrew_terms import find_hebrew_terms
 from app.services.lesson_ideas import IDEAS_TASK_TYPE, build_paragraphs, compute_source_hash
-from app.services.llm_utils import get_prompt_llm, invoke_structured_with_retry
-from app.services.synthesis_citations import build_citations
+from app.services.shared.llm_utils import get_prompt_llm, invoke_structured_with_retry
+from app.services.synthesis.citations import build_citations
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Sefaria texts for the verification of the references added by the models (faithfulness).
 
-Same API as the app (services/sources.py), without its database: answers are cached in
+Same API as the app (services/sources/verification.py), without its database: answers are cached in
 results/sefaria_cache.json (also the failures, so that a missing reference is asked once).
 """
 

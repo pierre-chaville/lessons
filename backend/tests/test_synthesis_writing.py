@@ -31,8 +31,8 @@ from app.models import (
 )
 from app.routers import syntheses as syntheses_router
 from app.schemas.synthesis import SectionText, SynthesisWriteRequest
-from app.services import synthesis, synthesis_writing as writing
-from app.services.synthesis_citations import count_uncited_paragraphs, normalize_citations
+from app.services.synthesis import planning as synthesis, writing
+from app.services.synthesis.citations import count_uncited_paragraphs, normalize_citations
 
 ALLOWED = {"E1:P001", "E1:P002", "E12:P003"}
 
@@ -161,8 +161,8 @@ def version(session: Session) -> BookletSynthesis:
 def _use(monkeypatch: pytest.MonkeyPatch, **texts: object) -> FakeLLM:
     llm = FakeLLM(texts)
     monkeypatch.setattr(synthesis, "load_config", lambda: normalize_config({"provider": "x"}))
-    monkeypatch.setattr("app.services.llm_utils.get_llm_model", lambda **_kwargs: llm)
-    monkeypatch.setattr("app.services.llm_utils.STRUCTURED_RETRY_DELAY", 0)
+    monkeypatch.setattr("app.services.shared.llm_utils.get_llm_model", lambda **_kwargs: llm)
+    monkeypatch.setattr("app.services.shared.llm_utils.STRUCTURED_RETRY_DELAY", 0)
     return llm
 
 

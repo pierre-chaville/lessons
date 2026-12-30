@@ -9,16 +9,16 @@ from app.core.database import engine
 from app.models import Lesson, ModelPreset
 from app.schemas import Segment, Metadata
 from app.config import load_config
-from .llm_utils import get_llm_model
+from app.services.shared.llm_utils import get_llm_model
 from app.models.versioning import ContentType, VersionSource
-from app.services.versioning import hebrew_mode_from_prompt, update_content
+from app.services.shared.versioning import hebrew_mode_from_prompt, update_content
 from app import crud
 from app.utils.hashid import encode_id
 from app.utils.hebrew_text import extract_hebrew_expressions, merge_hebrew_segments, strip_doubt_tags
 from app.schemas.common import HebrewMode
 from app.schemas.glossary import GlossarySource, GlossaryStatus
-from app.services.glossary_completion import enqueue_glossary_completion
-from app.services.glossary_apply import (
+from app.services.glossary.completion import enqueue_glossary_completion
+from app.services.glossary.apply import (
     apply_glossary_to_segments_with_report,
     load_glossary_rules,
 )

@@ -21,11 +21,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.config import load_config
 from app.core.database import create_db_and_tables, engine
 from app.models import Lesson
-from app.services.edited_transcript import (
+from app.services.shared.edited_transcript import (
     compute_markdown_hash,
     edited_transcript_markdown,
 )
-from app.services.summary_alignment import build_summary_alignment_metadata
+from app.services.editing.summary_alignment import build_summary_alignment_metadata
 
 
 def _canonical(value: Any) -> str:

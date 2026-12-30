@@ -6,7 +6,7 @@ import importlib
 import pytest
 from langchain_core.messages import AIMessage
 
-es = importlib.import_module("app.services.extract_sources")
+es = importlib.import_module("app.services.sources.extraction")
 
 PARAGRAPHS = [
     es.EditedParagraphInput(paragraph_number=3, text="Rashi explique..."),

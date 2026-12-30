@@ -7,8 +7,8 @@ import types
 from pathlib import Path
 from types import SimpleNamespace
 
-from app import services
-from app.services import llm_utils as original_llm_utils
+from app.services import shared
+from app.services.shared import llm_utils as original_llm_utils
 
 
 def _import_llm_utils_with_stubs(monkeypatch):
@@ -41,9 +41,9 @@ def _import_llm_utils_with_stubs(monkeypatch):
     monkeypatch.setitem(sys.modules, "app.config", fake_config)
 
     # The other tests must get the original module back: monkeypatch restores both references to it.
-    monkeypatch.setattr(services, "llm_utils", original_llm_utils)
-    monkeypatch.delitem(sys.modules, "app.services.llm_utils")
-    return importlib.import_module("app.services.llm_utils")
+    monkeypatch.setattr(shared, "llm_utils", original_llm_utils)
+    monkeypatch.delitem(sys.modules, "app.services.shared.llm_utils")
+    return importlib.import_module("app.services.shared.llm_utils")
 
 
 def _llm_response(input_tokens: int, output_tokens: int, service_tier: str | None):

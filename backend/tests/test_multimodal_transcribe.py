@@ -20,10 +20,10 @@ from app import crud
 from app.config import normalize_config
 from app.models import Lesson, ModelPreset
 from app.models.glossary import GlossaryEntry
-from app.services import multimodal_transcribe as mt
-from app.services.multimodal_transcribe import AudioChunk
-from app.services import speakers as speaker_service
-from app.services.lesson_speakers import set_lesson_speakers
+from app.services.transcription import multimodal_transcribe as mt
+from app.services.transcription.multimodal_transcribe import AudioChunk
+from app.services.transcription import speakers as speaker_service
+from app.services.transcription.lesson_speakers import set_lesson_speakers
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None or bool(os.environ.get("FFMPEG_BINARY"))
 

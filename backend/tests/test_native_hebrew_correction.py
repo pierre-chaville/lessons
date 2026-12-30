@@ -10,7 +10,7 @@ from app import crud
 from app.utils.hashid import encode_id
 from app.utils.hebrew_text import extract_hebrew_expressions, merge_hebrew_segments, strip_doubt_tags
 from app.models.glossary import GlossaryEntry
-from app.services.correction import _process_native_hebrew
+from app.services.editing.correction import _process_native_hebrew
 
 TESHUVA = "תְּשׁוּבָה"
 EIN_OD = "אֵין עוֹד מִלְבַדּוֹ"

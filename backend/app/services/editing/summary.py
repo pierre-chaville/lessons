@@ -9,12 +9,12 @@ from app.core.database import engine
 from app.models import Lesson, ModelPreset
 from app.schemas import Metadata
 from app.config import load_config
-from .llm_utils import get_llm_model
+from app.services.shared.llm_utils import get_llm_model
 from app.models.versioning import ContentType, VersionSource
-from app.services.versioning import hebrew_mode_from_prompt, update_content
-from app.services.edited_transcript import edited_transcript_markdown
-from app.services.summary_alignment import build_summary_alignment_metadata
-from app.services.glossary_apply import (
+from app.services.shared.versioning import hebrew_mode_from_prompt, update_content
+from app.services.shared.edited_transcript import edited_transcript_markdown
+from app.services.editing.summary_alignment import build_summary_alignment_metadata
+from app.services.glossary.apply import (
     apply_glossary_to_text_with_report,
     merge_glossary_reports,
     load_glossary_rules,

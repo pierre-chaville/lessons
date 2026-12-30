@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlmodel import SQLModel, Session, select
 from app.core.database import DATABASE_URL
 from app.models import LessonSource, Lesson
-from app.services.edited_transcript import normalize_edited_transcript_payload
+from app.services.shared.edited_transcript import normalize_edited_transcript_payload
 
 engine = create_engine(DATABASE_URL)
 

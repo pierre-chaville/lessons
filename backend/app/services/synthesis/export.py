@@ -8,8 +8,8 @@ from sqlmodel import Session
 from app.schemas.synthesis import PublishedSynthesis, SynthesisCitation
 from app.schemas.user_preference import HebrewDisplaySettings
 from app.services.exports import ExportFormat, render_hebrew_for_export, render_markdown_to_format
-from app.services.synthesis import SynthesisError
-from app.services.synthesis_citations import number_citations
+from app.services.synthesis.planning import SynthesisError
+from app.services.synthesis.citations import number_citations
 
 _LABELS = {
     "fr": {"contents": "Table des matières", "sources": "Sources", "unavailable": "Session supprimée"},

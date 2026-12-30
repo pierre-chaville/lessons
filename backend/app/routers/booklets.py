@@ -36,7 +36,7 @@ from app.schemas.booklet import (
 )
 from app.services import booklet as booklet_service
 from app.services import exports as export_service
-from app.services.audit import log_event
+from app.services.shared.audit import log_event
 from app.services.lesson_ideas import IDEAS_TASK_TYPE
 from app import crud
 

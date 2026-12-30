@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from app import crud
 from app.core.database import create_db_and_tables, engine
 from app.models import Lesson
-from app.services.edited_transcript import edited_transcript_markdown
+from app.services.shared.edited_transcript import edited_transcript_markdown
 from app.services.lessons import normalize_step_statuses
 
 

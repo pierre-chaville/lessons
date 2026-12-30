@@ -20,8 +20,8 @@ from sqlmodel import Session, select
 
 from app.models import Speaker
 from app.schemas.speaker import SpeakerResponse
-from app.services.lesson_speakers import delete_speaker_links
-from app.services.multimodal_transcribe import (
+from app.services.transcription.lesson_speakers import delete_speaker_links
+from app.services.transcription.multimodal_transcribe import (
     CHUNK_AUDIO_ARGS,
     CHUNK_AUDIO_FORMAT,
     MultimodalTranscriptionError,

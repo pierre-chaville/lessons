@@ -8,7 +8,7 @@ class LessonSpeaker(SQLModel, table=True):
     """A speaker explicitly assigned to a lesson.
 
     A lesson without any row here uses the default speaker (the first one in
-    the speakers' display order): see services.lesson_speakers.
+    the speakers' display order): see services.transcription.lesson_speakers.
     """
 
     __tablename__ = "lesson_speaker"

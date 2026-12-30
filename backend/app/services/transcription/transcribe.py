@@ -13,8 +13,8 @@ from app.core.database import engine
 from app.utils.memory_usage import format_memory_mb, get_rss_memory_mb
 from app.core.storage import download_audio_bytes, get_audio_object_key, s3_enabled
 from app.models.versioning import ContentType, HebrewMode, VersionSource
-from app.services.versioning import update_content
-from app.services.glossary_apply import (
+from app.services.shared.versioning import update_content
+from app.services.glossary.apply import (
     apply_glossary_to_segments_with_report,
     load_glossary_rules,
 )

@@ -22,11 +22,11 @@ from app.services import (
     verify_lesson_sources,
 )
 from app.services import lessons as lesson_service
-from app.services.glossary_completion import GLOSSARY_TASK_TYPE, complete_glossary_entries
+from app.services.glossary.completion import GLOSSARY_TASK_TYPE, complete_glossary_entries
 from app.services.lesson_ideas import IDEAS_TASK_TYPE, extract_lesson_ideas
-from app.services.llm_utils import get_token_usage_tracker, reset_token_usage_tracker
-from app.services.synthesis import SYNTHESIS_TASK_TYPES, WRITE_TASK_TYPE, run_synthesis_task
-from app.services.synthesis_writing import run_writing_task
+from app.services.shared.llm_utils import get_token_usage_tracker, reset_token_usage_tracker
+from app.services.synthesis.planning import SYNTHESIS_TASK_TYPES, WRITE_TASK_TYPE, run_synthesis_task
+from app.services.synthesis.writing import run_writing_task
 from app.tasks.costs import build_llm_result
 from app.utils.memory_usage import format_memory_mb, get_rss_memory_mb
 

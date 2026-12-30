@@ -29,12 +29,12 @@ class Lesson(SQLModel, table=True):
     )  # List of segments
     corrected_transcript: Optional[List[Segment]] = Field(
         default=None, sa_column=Column(JSON)
-    )  # Mirrored from current ContentVersion. Do not write directly. Use services.versioning.update_content.
+    )  # Mirrored from current ContentVersion. Do not write directly. Use services.shared.versioning.update_content.
     edited_transcript: Optional[Dict[str, Any]] = Field(
         default=None, sa_column=Column(JSON)
-    )  # Mirrored from current ContentVersion. Do not write directly. Use services.versioning.update_content.
-    brief: Optional[str] = None  # Mirrored from current ContentVersion. Do not write directly. Use services.versioning.update_content.
-    summary: Optional[str] = None  # Mirrored from current ContentVersion. Do not write directly. Use services.versioning.update_content.
+    )  # Mirrored from current ContentVersion. Do not write directly. Use services.shared.versioning.update_content.
+    brief: Optional[str] = None  # Mirrored from current ContentVersion. Do not write directly. Use services.shared.versioning.update_content.
+    summary: Optional[str] = None  # Mirrored from current ContentVersion. Do not write directly. Use services.shared.versioning.update_content.
     # Hebrew writing mode of each text (translit / native / partial), mirrored
     # from the current ContentVersion. Do not write directly.
     corrected_transcript_hebrew_mode: str = Field(

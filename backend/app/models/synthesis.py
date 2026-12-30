@@ -93,7 +93,7 @@ class SynthesisSection(SQLModel, table=True):
     summary: str = ""
     # LessonIdea ids.
     idea_ids: List[int] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
-    # Markdown with citations such as [E12:P003] (see services/synthesis_citations.py).
+    # Markdown with citations such as [E12:P003] (see services/synthesis/citations.py).
     # Empty until the section is written.
     content: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
     # Incremented on every change of the text, so that edits are never overwritten.

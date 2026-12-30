@@ -38,10 +38,12 @@ from app.schemas.user_preference import (
     HebrewSupplementForm,
     HebrewSupplementFrequency,
 )
-from app.services import synthesis as synthesis_service
-from app.services import synthesis_export, synthesis_publication, synthesis_writing
+from app.services.synthesis import planning as synthesis_service
+from app.services.synthesis import export as synthesis_export
+from app.services.synthesis import publication as synthesis_publication
+from app.services.synthesis import writing as synthesis_writing
 from app.services.exports import ExportFormat
-from app.services.synthesis import SynthesisConflictError, SynthesisError, SynthesisNotFoundError
+from app.services.synthesis.planning import SynthesisConflictError, SynthesisError, SynthesisNotFoundError
 
 router = APIRouter(prefix="/booklets/{booklet_id}/synthesis", tags=["Syntheses"])
 published_router = APIRouter(prefix="/syntheses", tags=["Syntheses"])

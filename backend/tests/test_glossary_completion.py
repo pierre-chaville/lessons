@@ -18,7 +18,7 @@ from app.models import Task
 from app.routers import glossary as glossary_router
 from app.routers import tasks as tasks_router
 from app.schemas.glossary import GlossaryCompletion, GlossaryCompletionBatch
-from app.services import glossary_completion as service
+from app.services.glossary import completion as service
 
 TESHUVA = "תְּשׁוּבָה"
 HESSED = "חֶסֶד"

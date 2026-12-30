@@ -21,9 +21,9 @@ from app.schemas.synthesis import (
     SynthesisVersionResponse,
     SynthesisWriteRequest,
 )
-from app.services.audit import log_event
-from app.services.llm_utils import get_prompt_llm, invoke_structured_with_retry
-from app.services.synthesis import (
+from app.services.shared.audit import log_event
+from app.services.shared.llm_utils import get_prompt_llm, invoke_structured_with_retry
+from app.services.synthesis.planning import (
     WRITE_TASK_TYPE,
     SynthesisConflictError,
     SynthesisError,
@@ -42,7 +42,7 @@ from app.services.synthesis import (
     place_sections,
     step_config,
 )
-from app.services.synthesis_citations import (
+from app.services.synthesis.citations import (
     CitableParagraph,
     count_uncited_paragraphs,
     load_citable_paragraphs,
