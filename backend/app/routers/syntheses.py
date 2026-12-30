@@ -12,6 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlmodel import Session
 
 from app.core.auth import _extract_role, require_roles
+from app.core.permissions import (
+    SYNTHESIS_GENERATE_ROLES,
+    SYNTHESIS_PUBLISHED_READ_ROLES,
+    SYNTHESIS_READ_ROLES,
+    SYNTHESIS_UPDATE_ROLES,
+)
 from app.core.database import get_session
 from app.schemas.synthesis import (
     BookletSynthesisOverview,
@@ -39,11 +45,6 @@ from app.services.synthesis import SynthesisConflictError, SynthesisError, Synth
 
 router = APIRouter(prefix="/booklets/{booklet_id}/synthesis", tags=["Syntheses"])
 published_router = APIRouter(prefix="/syntheses", tags=["Syntheses"])
-
-PUBLISHED_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-SYNTHESIS_READ_ROLES = ["editor", "publisher", "admin"]
-SYNTHESIS_UPDATE_ROLES = ["editor", "publisher", "admin"]
-SYNTHESIS_GENERATE_ROLES = ["publisher", "admin"]
 
 
 @contextmanager
@@ -223,7 +224,6 @@ def update_section_text(
         )
 
 
-
 @router.get("/versions/{version_id}/exports/{export_format}")
 def export_synthesis_version(
     booklet_id: int,
@@ -242,7 +242,7 @@ def export_synthesis_version(
 @published_router.get("", response_model=PublishedSynthesisList)
 def list_published_syntheses(
     session: Session = Depends(get_session),
-    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+    _: dict[str, Any] = Depends(require_roles(SYNTHESIS_PUBLISHED_READ_ROLES)),
 ):
     """Finished syntheses, latest first."""
     return synthesis_publication.list_published(session)
@@ -252,7 +252,7 @@ def list_published_syntheses(
 def get_published_synthesis(
     booklet_id: int,
     session: Session = Depends(get_session),
-    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+    _: dict[str, Any] = Depends(require_roles(SYNTHESIS_PUBLISHED_READ_ROLES)),
 ):
     """Text of a finished synthesis, with the lesson paragraphs it cites."""
     with _http_errors():
@@ -265,7 +265,7 @@ def export_published_synthesis(
     export_format: ExportFormat,
     options: ExportOptions,
     session: Session = Depends(get_session),
-    _: dict[str, Any] = Depends(require_roles(PUBLISHED_READ_ROLES)),
+    _: dict[str, Any] = Depends(require_roles(SYNTHESIS_PUBLISHED_READ_ROLES)),
 ) -> Response:
     """Export a finished synthesis."""
     with _http_errors():

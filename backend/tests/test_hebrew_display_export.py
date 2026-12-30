@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 from app import crud
+from app.core.error_handlers import register_error_handlers
 from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
 from app.models import Lesson
 from app.schemas.user_preference import HebrewDisplaySettings
@@ -125,6 +126,7 @@ async def test_export_endpoint_reads_hebrew_query_params(session: Session) -> No
     )
     lesson = _lesson(session, summary=f"La {TESHUVA}, la {TESHUVA}.", summary_hebrew_mode="native")
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(lessons_router.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": "user_1", "role": "reader"}
     app.dependency_overrides[database.get_session] = lambda: session

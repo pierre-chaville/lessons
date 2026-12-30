@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phases 1 to 4 are implemented; phases 5 to 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. Phases 1 to 5 are implemented; phases 6 and 7 remain. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
 
 ## 1. Decision
 
@@ -62,7 +62,7 @@ backend/
 
 - Always absolute, from the package: `from app.models import Lesson`. No `sys.path` changes inside `app/`.
 - `routers` and `tasks` may import `services`, `crud` and `core`. `services` never imports `routers` or `tasks`.
-- `utils` imports nothing else from `app`.
+- `utils` imports nothing else from `app`, except `app.exceptions`.
 - `models` and `schemas` already import each other in a few places. This is tolerated; do not add more.
 
 ## 3. Where each file goes
@@ -146,9 +146,9 @@ Everything below goes in one commit, because the code does not run in between.
 
 ### Phase 5: layer cleanup
 
-- [ ] `services/lessons.py` imports `_get_cached_users` from `routers/users.py`: move the Clerk client and its cache to `services/clerk_users.py`.
-- [ ] `routers/tasks.py` imports `WRITE_ROLES` from `routers/glossary.py`: move the role lists to one shared place in `core/`, as `AGENTS.md` requires.
-- [ ] Three services raise `HTTPException` (`booklet` 26 times, `lessons` 23, `exports` 18), against the project rules. Replace them with exceptions from `app/exceptions.py`, one service at a time, with the same status codes and messages. Do the same for `utils/hashid.py`.
+- [x] Move the Clerk client and its cached list of users from `routers/users.py` to `services/clerk_users.py`, and the user schemas to `schemas/user.py`. Services no longer import a router.
+- [x] Move the named role lists of the routers to `core/permissions.py`. Most endpoints still write their roles directly in `require_roles([...])`; converting them is a separate change.
+- [x] Replace `HTTPException` in the services and in `utils/hashid.py` with the exceptions of `app/exceptions.py`. `core/error_handlers.py` turns them into responses with the same status codes and messages.
 
 ### Phase 6 (optional): group `services/`
 

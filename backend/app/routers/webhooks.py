@@ -16,18 +16,11 @@ from typing import Any, Dict
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
+from app.services.clerk_users import CLERK_API_BASE, get_clerk_secret_key
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
-
-CLERK_API_BASE = "https://api.clerk.com/v1"
-
-
-def _get_clerk_secret_key() -> str:
-    key = os.getenv("CLERK_SECRET_KEY", "").strip()
-    if not key:
-        raise HTTPException(status_code=500, detail="CLERK_SECRET_KEY is not configured")
-    return key
 
 
 def _get_webhook_secret() -> str | None:
@@ -146,7 +139,7 @@ async def _handle_user_created(user_data: Dict[str, Any]) -> None:
     cleaned_metadata = {k: v for k, v in public_metadata.items() if k not in ("first_name", "last_name")}
 
     # Update the user via Clerk API
-    clerk_secret = _get_clerk_secret_key()
+    clerk_secret = get_clerk_secret_key()
     headers = {
         "Authorization": f"Bearer {clerk_secret}",
         "Content-Type": "application/json",

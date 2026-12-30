@@ -10,6 +10,7 @@ from typing import Dict, Any, List
 
 from app import crud
 from app.core.auth import require_roles
+from app.core.permissions import THEME_READ_ROLES, THEME_WRITE_ROLES
 from app.core.database import get_session
 from app.models import Lesson, Theme
 from app.schemas.theme import (
@@ -23,9 +24,6 @@ from app.schemas.theme import (
 )
 from app.services.theme_transfer import export_theme_tree, import_theme_tree
 from app.utils.hashid import encode_id, decode_id
-
-THEME_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-THEME_WRITE_ROLES = ["publisher", "admin"]
 
 
 class ReorderRequest(BaseModel):

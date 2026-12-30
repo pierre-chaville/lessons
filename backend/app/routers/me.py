@@ -12,12 +12,11 @@ from sqlmodel import Session
 
 from app import crud
 from app.core.auth import require_roles
+from app.core.permissions import PREFERENCES_ROLES
 from app.core.database import get_session
 from app.schemas.user_preference import HebrewDisplaySettings, UserPreferencesResponse
 
 router = APIRouter(prefix="/me", tags=["Me"])
-
-PREFERENCES_ROLES = ["reader", "editor", "publisher", "admin"]
 
 
 def _user_id(claims: Dict[str, Any]) -> str:

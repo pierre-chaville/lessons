@@ -14,6 +14,7 @@ from typing import List, Dict, Any, Optional, Literal
 
 from app import crud
 from app.core.auth import require_auth, require_roles, _extract_roles, _extract_role
+from app.core.permissions import LESSON_READ_ROLES
 from app.core.database import get_session
 from app.schemas.lesson import (
     LessonCreate, LessonUpdate, LessonListResponse, LessonResponse,
@@ -53,8 +54,6 @@ from app.services.hebrew_terms import find_hebrew_terms
 from app.services.lesson_ideas import get_hebrew_idea_texts, get_lesson_ideas
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])
-
-LESSON_READ_ROLES = ["reader", "editor", "publisher", "admin"]
 
 
 def _require_lesson_access(
@@ -752,8 +751,6 @@ def get_lesson_timeline(
     _require_lesson_access(lesson_id, claims, session)
     rows = get_lesson_audit_log(session, lesson_id=lesson_id, limit=limit, before_id=before_id)
     return [AuditLogResponse.model_validate(row) for row in rows]
-
-
 
 
 # ── Audio URL ─────────────────────────────────────────────────────────────────

@@ -10,10 +10,16 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence
 from uuid import UUID
 
-from fastapi import HTTPException
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.exceptions import (
+    ConflictError,
+    InvalidRequestError,
+    NotFoundError,
+    NotSupportedError,
+    PermissionDeniedError,
+)
 from app.config import load_config
 from app.models import (
     Booklet,
@@ -118,7 +124,7 @@ def _enum_value(raw: Any) -> str:
 def _get_booklet(session: Session, booklet_id: int) -> Booklet:
     booklet = session.get(Booklet, booklet_id)
     if booklet is None:
-        raise HTTPException(status_code=404, detail="Booklet not found")
+        raise NotFoundError("Booklet not found")
     return booklet
 
 
@@ -128,9 +134,8 @@ def get_booklet(session: Session, booklet_id: int) -> Booklet:
 
 def _require_composition_unlocked(booklet: Booklet) -> None:
     if booklet.status in (BookletStatus.READY, BookletStatus.ARCHIVED):
-        raise HTTPException(
-            status_code=409,
-            detail="Booklet composition is locked in ready/archived status",
+        raise ConflictError(
+            "Booklet composition is locked in ready/archived status",
         )
 
 
@@ -156,18 +161,17 @@ def _normalize_template_data(raw: Any) -> List[str]:
     if raw is None:
         return []
     if not isinstance(raw, list):
-        raise HTTPException(status_code=400, detail="template_data must be an array of field names")
+        raise InvalidRequestError("template_data must be an array of field names")
     result: List[str] = []
     for value in raw:
         if not isinstance(value, str):
-            raise HTTPException(status_code=400, detail="template_data must contain only string field names")
+            raise InvalidRequestError("template_data must contain only string field names")
         key = value.strip()
         if not key:
             continue
         if key not in ALLOWED_TEMPLATE_FIELDS:
-            raise HTTPException(
-                status_code=400,
-                detail={
+            raise InvalidRequestError(
+                {
                     "message": f"Invalid template_data field: {key}",
                     "allowed_fields": sorted(ALLOWED_TEMPLATE_FIELDS),
                 },
@@ -523,7 +527,7 @@ def create_booklet(session: Session, data: Dict[str, Any], actor: Any) -> Bookle
 def update_booklet(session: Session, booklet_id: int, data: Dict[str, Any], actor: Any) -> Booklet:
     booklet = _get_booklet(session, booklet_id)
     if booklet.status != BookletStatus.DRAFT:
-        raise HTTPException(status_code=409, detail="Only draft booklets can be edited")
+        raise ConflictError("Only draft booklets can be edited")
 
     before = {
         "title": booklet.title,
@@ -540,7 +544,7 @@ def update_booklet(session: Session, booklet_id: int, data: Dict[str, Any], acto
     for field in ("title", "subtitle", "description", "cover_metadata", "template", "course_id", "template_data"):
         if field in data:
             if field == "title" and data[field] is None:
-                raise HTTPException(status_code=400, detail="title cannot be null")
+                raise InvalidRequestError("title cannot be null")
             if field == "template_data":
                 setattr(booklet, field, _normalize_template_data(data[field]))
                 continue
@@ -614,7 +618,7 @@ def _target_position(session: Session, booklet_id: int, position: Optional[int])
         ).one()
         return int(max_pos) + 1
     if position <= 0:
-        raise HTTPException(status_code=400, detail="position must be >= 1")
+        raise InvalidRequestError("position must be >= 1")
     _shift_positions_from(session, booklet_id, position)
     return position
 
@@ -627,10 +631,10 @@ def add_item(session: Session, booklet_id: int, data: Dict[str, Any], actor: Any
     lesson_id = data.get("lesson_id")
     if item_type == BookletItemType.LESSON:
         if lesson_id is None:
-            raise HTTPException(status_code=400, detail="lesson_id is required for lesson items")
+            raise InvalidRequestError("lesson_id is required for lesson items")
         lesson = session.get(Lesson, lesson_id)
         if lesson is None:
-            raise HTTPException(status_code=404, detail="Lesson not found")
+            raise NotFoundError("Lesson not found")
         duplicate = session.exec(
             select(BookletItem.id).where(
                 BookletItem.booklet_id == booklet_id,
@@ -639,7 +643,7 @@ def add_item(session: Session, booklet_id: int, data: Dict[str, Any], actor: Any
             )
         ).first()
         if duplicate is not None:
-            raise HTTPException(status_code=409, detail="Lesson is already in this booklet")
+            raise ConflictError("Lesson is already in this booklet")
     else:
         lesson_id = None
 
@@ -703,7 +707,7 @@ def remove_item(session: Session, booklet_id: int, item_id: int, actor: Any) -> 
     _require_composition_unlocked(booklet)
     row = session.get(BookletItem, item_id)
     if row is None or row.booklet_id != booklet_id:
-        raise HTTPException(status_code=404, detail="Item not in booklet")
+        raise NotFoundError("Item not in booklet")
     old_position = row.position
     session.delete(row)
     session.flush()
@@ -728,7 +732,7 @@ def remove_lesson(session: Session, booklet_id: int, lesson_id: int, actor: Any)
         )
     ).first()
     if row is None:
-        raise HTTPException(status_code=404, detail="Lesson not in booklet")
+        raise NotFoundError("Lesson not in booklet")
     remove_item(session, booklet_id, row.id, actor)
 
 
@@ -743,7 +747,7 @@ def update_item(
     _require_composition_unlocked(booklet)
     row = session.get(BookletItem, item_id)
     if row is None or row.booklet_id != booklet_id:
-        raise HTTPException(status_code=404, detail="Item not in booklet")
+        raise NotFoundError("Item not in booklet")
 
     allowed_fields = (
         "custom_title",
@@ -798,7 +802,7 @@ def update_lesson_in_booklet(
         )
     ).first()
     if row is None:
-        raise HTTPException(status_code=404, detail="Lesson not in booklet")
+        raise NotFoundError("Lesson not in booklet")
     return update_item(session, booklet_id, row.id, data, actor)
 
 
@@ -808,16 +812,15 @@ def reorder(session: Session, booklet_id: int, ordered_item_ids: List[int], acto
     rows = _sorted_booklet_items(session, booklet_id)
     existing_ids = [row.id for row in rows if row.id is not None]
     if set(existing_ids) != set(ordered_item_ids) or len(existing_ids) != len(ordered_item_ids):
-        raise HTTPException(
-            status_code=400,
-            detail={
+        raise InvalidRequestError(
+            {
                 "message": "item_ids must be a permutation of existing booklet items",
                 "existing": existing_ids,
                 "provided": ordered_item_ids,
             },
         )
     if len(set(ordered_item_ids)) != len(ordered_item_ids):
-        raise HTTPException(status_code=400, detail="item_ids contains duplicates")
+        raise InvalidRequestError("item_ids contains duplicates")
 
     by_item_id = {row.id: row for row in rows}
     before = existing_ids
@@ -862,9 +865,8 @@ def change_status(
         allowed = role == "admin"
 
     if not allowed:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Transition from {old_status} to {new_status_value} is not allowed for role {role}",
+        raise PermissionDeniedError(
+            f"Transition from {old_status} to {new_status_value} is not allowed for role {role}",
         )
 
     if old != BookletStatus.READY and new_status == BookletStatus.READY:
@@ -882,9 +884,8 @@ def change_status(
             ).all()
         )
         if offenders:
-            raise HTTPException(
-                status_code=400,
-                detail={
+            raise InvalidRequestError(
+                {
                     "message": "All included lessons must be validated before ready",
                     "lesson_ids": offenders,
                 },
@@ -976,7 +977,7 @@ def import_booklet_items_csv(
     text = csv_bytes.decode("utf-8-sig")
     reader = csv.DictReader(io.StringIO(text))
     if not reader.fieldnames:
-        raise HTTPException(status_code=400, detail="CSV must include headers")
+        raise InvalidRequestError("CSV must include headers")
 
     entries: List[Dict[str, Any]] = []
     errors: List[str] = []
@@ -1036,15 +1037,14 @@ def import_booklet_items_csv(
         )
 
     if errors:
-        raise HTTPException(
-            status_code=400,
-            detail={
+        raise InvalidRequestError(
+            {
                 "message": "Invalid booklet items CSV",
                 "errors": errors,
             },
         )
     if not entries:
-        raise HTTPException(status_code=400, detail="Uploaded CSV has no valid rows")
+        raise InvalidRequestError("Uploaded CSV has no valid rows")
 
     existing_rows = _sorted_booklet_items(session, booklet_id)
     for row in existing_rows:
@@ -1134,11 +1134,11 @@ def request_generation(
     booklet = _get_booklet(session, booklet_id)
     role = _actor_role(actor)
     if booklet.status == BookletStatus.READY and role not in {"publisher", "admin"}:
-        raise HTTPException(status_code=403, detail="Ready booklet generation requires publisher role")
+        raise PermissionDeniedError("Ready booklet generation requires publisher role")
     if booklet.status == BookletStatus.ARCHIVED:
-        raise HTTPException(status_code=409, detail="Archived booklet cannot be generated")
+        raise ConflictError("Archived booklet cannot be generated")
     if render_format == GenerationFormat.DOCX:
-        raise HTTPException(status_code=501, detail="DOCX generation is not implemented yet")
+        raise NotSupportedError("DOCX generation is not implemented yet")
 
     generation = BookletGeneration(
         booklet_id=booklet_id,
@@ -1169,7 +1169,7 @@ def get_generation(session: Session, booklet_id: int, generation_id: UUID) -> Bo
     _get_booklet(session, booklet_id)
     row = session.get(BookletGeneration, generation_id)
     if row is None or row.booklet_id != booklet_id:
-        raise HTTPException(status_code=404, detail="Generation not found")
+        raise NotFoundError("Generation not found")
     return row
 
 

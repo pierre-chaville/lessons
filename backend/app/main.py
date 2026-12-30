@@ -12,6 +12,7 @@ from fastapi.security import HTTPBearer
 
 from app.core.auth import require_auth
 from app.core.database import run_startup_migrations
+from app.core.error_handlers import register_error_handlers
 from app.routers import courses, themes, lessons, upload, tasks, config, search, users, sefaria_cache, webhooks, audit, booklets, syntheses, model_presets, glossary, me, speakers
 
 bearer_scheme = HTTPBearer()
@@ -79,6 +80,7 @@ def custom_openapi():
 
 
 app.openapi = custom_openapi
+register_error_handlers(app)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 

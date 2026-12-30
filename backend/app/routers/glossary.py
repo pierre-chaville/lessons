@@ -10,6 +10,7 @@ import yaml
 
 from app import crud
 from app.core.auth import require_roles
+from app.core.permissions import GLOSSARY_READ_ROLES, GLOSSARY_WRITE_ROLES
 from app.core.database import get_session
 from app.utils.hashid import decode_id, encode_id
 from app.utils.hebrew_text import normalize_hebrew
@@ -29,8 +30,6 @@ from app.schemas.glossary import (
 
 router = APIRouter(prefix="/glossary", tags=["Glossary"])
 
-READ_ROLES = ["editor", "publisher", "admin"]
-WRITE_ROLES = ["publisher", "admin"]
 
 # Fields that cannot be cleared with an explicit null in a PATCH.
 _NON_NULLABLE_FIELDS = {"hebrew", "aliases", "type", "display_mode", "status", "source"}
@@ -100,7 +99,7 @@ def list_glossary_entries(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(READ_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_READ_ROLES)),
 ):
     entries, total = crud.list_glossary_entries(
         session,
@@ -121,7 +120,7 @@ def list_glossary_entries(
 @router.get("/export/yaml")
 def export_glossary_yaml(
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(READ_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_READ_ROLES)),
 ):
     entries = crud.get_all_glossary_entries(session)
     payload = [
@@ -136,7 +135,7 @@ def export_glossary_yaml(
 @router.get("/legacy/export/yaml")
 def export_legacy_glossary_yaml(
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(READ_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_READ_ROLES)),
 ):
     """Backup of the legacy transliteration glossary (standard + variations)."""
     entries = crud.get_all_legacy_glossary_entries(session)
@@ -155,7 +154,7 @@ def export_legacy_glossary_yaml(
 async def import_glossary_yaml(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     """Upsert entries keyed by hebrew_norm. Fields missing from an item are left unchanged."""
     raw = (await file.read()).decode("utf-8", errors="replace")
@@ -196,7 +195,7 @@ async def import_glossary_yaml(
 @router.post("/complete", response_model=GlossaryCompletionLaunch)
 def complete_glossary_entries(
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    claims: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     """Queue an LLM task completing entries without transliteration.
 
@@ -211,7 +210,7 @@ def complete_glossary_entries(
 @router.get("/complete/status", response_model=GlossaryCompletionStatus)
 def glossary_completion_status(
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     """Number of entries awaiting completion and the latest completion task.
 
@@ -232,7 +231,7 @@ def glossary_completion_status(
 def get_glossary_entry(
     entry_hashid: str,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(READ_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_READ_ROLES)),
 ):
     entry = crud.get_glossary_entry(session, decode_id(entry_hashid))
     if not entry:
@@ -244,7 +243,7 @@ def get_glossary_entry(
 def create_glossary_entry(
     body: GlossaryEntryCreate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     try:
         entry = crud.create_glossary_entry(session, body.model_dump())
@@ -258,7 +257,7 @@ def update_glossary_entry(
     entry_hashid: str,
     body: GlossaryEntryUpdate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     fields = body.model_dump(exclude_unset=True)
     cleared = sorted(name for name in _NON_NULLABLE_FIELDS if name in fields and fields[name] is None)
@@ -277,7 +276,7 @@ def update_glossary_entry(
 def delete_glossary_entry(
     entry_hashid: str,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(WRITE_ROLES)),
+    _: Dict[str, Any] = Depends(require_roles(GLOSSARY_WRITE_ROLES)),
 ):
     if not crud.delete_glossary_entry(session, decode_id(entry_hashid)):
         raise HTTPException(status_code=404, detail="Glossary entry not found")

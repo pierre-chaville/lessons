@@ -10,6 +10,7 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app import crud
 from app.core import database
@@ -249,6 +250,7 @@ async def test_nothing_is_saved_when_the_booklet_was_locked_during_the_call(sess
 
 def _client(session: Session, role: str) -> httpx.AsyncClient:
     app = FastAPI()
+    register_error_handlers(app)
     for module in (syntheses_router, booklets_router, tasks_router):
         app.include_router(module.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": "user_1", "role": role}

@@ -11,10 +11,10 @@ from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 import httpx
-from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app import crud
+from app.exceptions import ExternalServiceError, InvalidRequestError, NotConfiguredError, NotFoundError
 from app.models import Booklet, BookletItem, BookletItemType, Course, Lesson, Theme
 from app.utils.hebrew_text import hebrew_lookup_keys
 from app.schemas.common import HebrewMode, parse_hebrew_mode
@@ -146,13 +146,13 @@ def document_bytes_to_markdown(document_bytes: bytes, filename: str) -> str:
         try:
             return document_bytes.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
-            raise HTTPException(status_code=400, detail="Markdown document must be UTF-8 encoded") from exc
+            raise InvalidRequestError("Markdown document must be UTF-8 encoded") from exc
     if extension == ".docx":
         try:
             return docx_bytes_to_markdown(document_bytes)
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=400, detail="Failed to read DOCX document") from exc
-    raise HTTPException(status_code=400, detail="Unsupported document format. Allowed: .md, .docx")
+            raise InvalidRequestError("Failed to read DOCX document") from exc
+    raise InvalidRequestError("Unsupported document format. Allowed: .md, .docx")
 
 
 def extract_markdown_main_section(markdown: str) -> str:
@@ -259,7 +259,7 @@ def _parse_timecode_to_seconds(token: str) -> float:
 def transcript_markdown_to_segments(markdown: str) -> List[Dict[str, Any]]:
     content = extract_markdown_main_section(markdown)
     if not content:
-        raise HTTPException(status_code=400, detail="Transcript document is empty")
+        raise InvalidRequestError("Transcript document is empty")
 
     segments: List[Dict[str, Any]] = []
     fallback_cursor = 0.0
@@ -274,7 +274,7 @@ def transcript_markdown_to_segments(markdown: str) -> List[Dict[str, Any]]:
                 start = _parse_timecode_to_seconds(timed_match.group("start"))
                 end = _parse_timecode_to_seconds(timed_match.group("end"))
             except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise InvalidRequestError(str(exc)) from exc
             text = timed_match.group("text").strip()
             if text:
                 if end < start:
@@ -296,7 +296,7 @@ def transcript_markdown_to_segments(markdown: str) -> List[Dict[str, Any]]:
         fallback_cursor += 1.0
 
     if not segments:
-        raise HTTPException(status_code=400, detail="No transcript lines found in imported document")
+        raise InvalidRequestError("No transcript lines found in imported document")
     return segments
 
 
@@ -353,9 +353,8 @@ def _sanitize_lesson_fields(include_fields: Optional[Sequence[str]]) -> List[str
         if not value:
             continue
         if value not in LESSON_OPTIONAL_FIELDS:
-            raise HTTPException(
-                status_code=400,
-                detail={
+            raise InvalidRequestError(
+                {
                     "message": f"Unsupported include_fields value: {value}",
                     "allowed_values": sorted(LESSON_OPTIONAL_FIELDS),
                 },
@@ -374,9 +373,8 @@ def _sanitize_booklet_lesson_fields(include_fields: Optional[Sequence[str]]) -> 
         if not value:
             continue
         if value not in BOOKLET_LESSON_OPTIONAL_FIELDS:
-            raise HTTPException(
-                status_code=400,
-                detail={
+            raise InvalidRequestError(
+                {
                     "message": f"Unsupported lesson_fields value: {value}",
                     "allowed_values": sorted(BOOKLET_LESSON_OPTIONAL_FIELDS),
                 },
@@ -539,20 +537,20 @@ def build_lesson_markdown_export(
         hebrew_mode = parse_hebrew_mode(lesson.summary_hebrew_mode)
         content = (lesson.summary or "").strip()
         if not content:
-            raise HTTPException(status_code=404, detail="No summary available")
+            raise NotFoundError("No summary available")
         title = labels["summary_title"]
         suffix = "summary"
     elif export_type == "edited":
         hebrew_mode = parse_hebrew_mode(lesson.edited_transcript_hebrew_mode)
         content = edited_transcript_markdown(lesson.edited_transcript).strip()
         if not content:
-            raise HTTPException(status_code=404, detail="No edited transcript available")
+            raise NotFoundError("No edited transcript available")
         title = labels["edited_title"]
         suffix = "edited_version"
     elif export_type == "transcript":
         transcript = lesson.corrected_transcript if transcript_type == "corrected" else lesson.transcript
         if not transcript:
-            raise HTTPException(status_code=404, detail=f"No {transcript_type} transcript available")
+            raise NotFoundError(f"No {transcript_type} transcript available")
         content = _build_transcript_markdown(transcript, labels=labels)
         # The initial segments are displayed in the corrected transcript's mode too.
         hebrew_mode = parse_hebrew_mode(lesson.corrected_transcript_hebrew_mode)
@@ -568,7 +566,7 @@ def build_lesson_markdown_export(
         title = labels["sources_detailed_title"]
         suffix = "sources_detailed"
     else:
-        raise HTTPException(status_code=400, detail=f"Unsupported lesson export type: {export_type}")
+        raise InvalidRequestError(f"Unsupported lesson export type: {export_type}")
 
     if hebrew_display is not None and hebrew_mode != HebrewMode.TRANSLIT:
         content = render_hebrew_for_export(session, content, hebrew_display)
@@ -588,7 +586,7 @@ def build_lesson_markdown_export(
 def _get_booklet_or_404(session: Session, booklet_id: int) -> Booklet:
     booklet = session.get(Booklet, booklet_id)
     if booklet is None:
-        raise HTTPException(status_code=404, detail="Booklet not found")
+        raise NotFoundError("Booklet not found")
     return booklet
 
 
@@ -747,7 +745,7 @@ def build_booklet_markdown_export(
 def _cloudconvert_docx_to_pdf(docx_bytes: bytes, filename: str) -> bytes:
     api_key = os.getenv("CLOUDCONVERT_API_KEY", "").strip()
     if not api_key:
-        raise HTTPException(status_code=500, detail="CLOUDCONVERT_API_KEY is not configured")
+        raise NotConfiguredError("CLOUDCONVERT_API_KEY is not configured")
 
     encoded = base64.b64encode(docx_bytes).decode("ascii")
     headers = {"Authorization": f"Bearer {api_key}"}
@@ -780,7 +778,7 @@ def _cloudconvert_docx_to_pdf(docx_bytes: bytes, filename: str) -> bytes:
         create_payload = create_resp.json().get("data") or {}
         job_id = create_payload.get("id")
         if not job_id:
-            raise HTTPException(status_code=502, detail="CloudConvert did not return a job id")
+            raise ExternalServiceError("CloudConvert did not return a job id")
 
         # Wait for completion with small retries to avoid long-hanging request chains.
         wait_url = f"https://sync.api.cloudconvert.com/v2/jobs/{job_id}"
@@ -797,14 +795,14 @@ def _cloudconvert_docx_to_pdf(docx_bytes: bytes, filename: str) -> bytes:
                 break
             if status == "error":
                 message = final_payload.get("message") or "CloudConvert conversion failed"
-                raise HTTPException(status_code=502, detail=message)
+                raise ExternalServiceError(message)
             time.sleep(1.5)
 
         tasks_payload = final_payload.get("tasks") or []
         export_task = next((task for task in tasks_payload if task.get("name") == "export-pdf"), None)
         files = (export_task or {}).get("result", {}).get("files") or []
         if not files or not files[0].get("url"):
-            raise HTTPException(status_code=502, detail="CloudConvert did not return an exported PDF file")
+            raise ExternalServiceError("CloudConvert did not return an exported PDF file")
         pdf_url = files[0]["url"]
         pdf_resp = client.get(pdf_url)
         pdf_resp.raise_for_status()
@@ -822,7 +820,7 @@ def render_markdown_to_format(markdown: str, base_filename: str, export_format: 
         docx_bytes = markdown_to_docx_bytes(markdown)
         pdf_bytes = _cloudconvert_docx_to_pdf(docx_bytes, f"{base_filename}.docx")
         return pdf_bytes, f"{base_filename}.pdf", _PDF_MIME
-    raise HTTPException(status_code=400, detail=f"Unsupported export format: {export_format}")
+    raise InvalidRequestError(f"Unsupported export format: {export_format}")
 
 
 def generate_lesson_export(

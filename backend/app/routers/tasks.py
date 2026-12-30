@@ -9,7 +9,7 @@ from app.core.auth import require_roles, _extract_role
 from app.core.database import get_session
 from app.models.task import TASK_ORIGIN_LESSON
 from app.schemas.task import TaskCreate, TaskResponse
-from app.routers.glossary import WRITE_ROLES as GLOSSARY_WRITE_ROLES
+from app.core.permissions import GLOSSARY_WRITE_ROLES
 from app.services.audit import log_event
 from app.services.glossary_completion import GLOSSARY_TASK_TYPE
 from app.services.lesson_ideas import IDEAS_TASK_TYPE

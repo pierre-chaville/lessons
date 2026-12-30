@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app import crud
 from app.core import database
@@ -146,6 +147,7 @@ def test_enqueue_reuses_active_task_and_skips_when_nothing_to_do(session) -> Non
 
 def _client(session: Session, role: str) -> httpx.AsyncClient:
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(glossary_router.router)
     app.include_router(tasks_router.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": "user_1", "role": role}
