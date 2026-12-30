@@ -24,7 +24,6 @@ def engine(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr(store, "engine", engine)
-    monkeypatch.setattr(store, "create_db_and_tables", lambda: None)
     monkeypatch.setattr(store, "CONFIG_FILE", tmp_path / "config.yaml")
     return engine
 
@@ -56,19 +55,17 @@ def test_legacy_configuration_is_migrated_and_saved(engine) -> None:
 
 
 def test_defaults_are_returned_and_protected_when_the_database_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail() -> None:
-        raise RuntimeError("no database")
-
-    monkeypatch.setattr(store, "create_db_and_tables", fail)
+    # No table in this database.
+    monkeypatch.setattr(store, "engine", create_engine("sqlite://"))
     config = load_config()
     assert config == DEFAULT_CONFIG
     config["transcribe"]["language"] = "xx"
     assert DEFAULT_CONFIG["transcribe"]["language"] == "fr"
 
 
-def test_api_updates_the_schema_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_api_checks_the_schema_version_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.setattr(main, "run_startup_migrations", lambda: calls.append(1))
+    monkeypatch.setattr(main, "check_schema_version", lambda: calls.append(1))
     with TestClient(main.app):
         assert calls == [1]
 

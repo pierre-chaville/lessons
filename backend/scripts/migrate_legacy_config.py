@@ -18,7 +18,7 @@ from sqlmodel import Session
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app import config as config_service
-from app.core.database import create_db_and_tables, engine
+from app.core.database import engine
 from app.models import AppConfig
 
 
@@ -27,8 +27,6 @@ def _canonical(value: Any) -> str:
 
 
 def run_migration(apply: bool) -> int:
-    create_db_and_tables()
-
     with Session(engine) as session:
         record = session.get(AppConfig, config_service.CONFIG_RECORD_ID)
         if record is None:

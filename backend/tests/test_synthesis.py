@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 import httpx
 import pytest
-from sqlalchemy import event, inspect, text
+from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -448,16 +448,3 @@ def test_config_normalization() -> None:
     assert synthesis["target_words"] == 8000
     assert synthesis["grouping"] == {"prompt": " p ", "model_preset_id": 4, "max_tokens": 32000}
     assert synthesis["plan"] == defaults["plan"]
-
-
-def test_startup_migration_adds_the_booklet_type(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = create_engine("sqlite://", poolclass=StaticPool)
-    with engine.begin() as conn:
-        conn.execute(text("CREATE TABLE booklet (id INTEGER PRIMARY KEY, title VARCHAR NOT NULL)"))
-        conn.execute(text("INSERT INTO booklet (title) VALUES ('B')"))
-    monkeypatch.setattr(database, "engine", engine)
-    database._ensure_booklet_type()
-    database._ensure_booklet_type()  # idempotent
-    assert "booklet_type" in {column["name"] for column in inspect(engine).get_columns("booklet")}
-    with engine.connect() as conn:
-        assert conn.execute(text("SELECT booklet_type FROM booklet")).scalar() == "collection"
