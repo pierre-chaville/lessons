@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
+from pydantic import NaiveDatetime
 from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
@@ -45,11 +46,11 @@ class PreferenceVersion(SQLModel, table=True):
     version_source: PreferenceVersionSource = Field(
         sa_column=Column(String, nullable=False),
     )
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
-    last_edited_at: Optional[datetime] = Field(
+    last_edited_at: Optional[NaiveDatetime] = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=True),
     )
@@ -61,7 +62,7 @@ class PreferenceVersion(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
-    sealed_at: Optional[datetime] = Field(default=None)
+    sealed_at: Optional[NaiveDatetime] = Field(default=None)
     sealed_reason: Optional[str] = Field(default=None)
     created_by_id: Optional[str] = Field(default=None, index=True)
     change_summary: Optional[str] = Field(default=None)

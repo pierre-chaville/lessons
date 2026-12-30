@@ -1,0 +1,31 @@
+# Direct dependencies of the backend. requirements.txt is generated from this
+# file: see "Backend dependencies" in README.md.
+fastapi
+uvicorn[standard]
+# From 0.0.45, `datetime` fields are timezone-aware: the models use NaiveDatetime.
+sqlmodel>=0.0.45
+sqlalchemy>=2.1
+pydantic>=2
+alembic
+python-multipart
+pyyaml
+# Keep the three LangChain packages in step: a core newer than the provider
+# packages silently broke audio input (multimodal transcription).
+langchain-core
+langchain-openai
+langchain-anthropic
+deepgram-sdk
+python-bidi
+python-dotenv
+python-jose[cryptography]
+httpx
+boto3
+psycopg2-binary
+hashids
+python-docx
+numpy
+numba
+convertdate
+# Static ffmpeg binary for multimodal transcription (silence detection, audio
+# chunks), used when ffmpeg is not installed on the host (Render native runtime).
+imageio-ffmpeg

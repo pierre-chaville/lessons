@@ -44,6 +44,17 @@ jobs:
         run: |
           alembic upgrade head
           alembic check
+      - name: Start the API on PostgreSQL
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://postgres:ci@localhost:5432/postgres"
+        run: |
+          python -m uvicorn app.main:app --port 10000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors --max-time 5 \
+            --output /dev/null http://localhost:10000/openapi.json || { cat "$RUNNER_TEMP/api.log"; exit 1; }
+          cat "$RUNNER_TEMP/api.log"
+          # The API starts even when it cannot read the database: it only logs an error.
+          ! grep -qE "Could not read the schema version|The database schema is at version" "$RUNNER_TEMP/api.log"
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:

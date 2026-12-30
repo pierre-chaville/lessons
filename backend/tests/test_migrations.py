@@ -33,6 +33,22 @@ def _revision(name: str) -> ModuleType:
     return module
 
 
+@pytest.mark.parametrize(
+    ("value", "driver"),
+    [
+        ("postgresql://user:p%40ss@host:5432/lessons?sslmode=require", "postgresql+psycopg2"),
+        ("postgresql+psycopg2://user:p%40ss@host/lessons", "postgresql+psycopg2"),
+        ("sqlite://", "sqlite"),
+    ],
+)
+def test_postgresql_urls_use_the_installed_driver(value: str, driver: str) -> None:
+    url = database.database_url(value)
+    assert url.drivername == driver
+    if driver != "sqlite":
+        assert url.password == "p@ss"
+        assert create_engine(url).dialect.driver == "psycopg2"
+
+
 def test_migrations_have_one_head() -> None:
     assert len(ScriptDirectory(str(ALEMBIC_DIR)).get_heads()) == 1
 

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Optional
+from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field
 
 
@@ -19,4 +20,4 @@ class SefariaCache(SQLModel, table=True):
     standard_slug: str = Field(index=True, unique=True)  # Sefaria slug (e.g., Pirkei_Avot.4.2)
     text_english: Optional[str] = None   # English text from Sefaria
     text_hebrew: Optional[str] = None    # Hebrew text from Sefaria
-    fetched_at: datetime = Field(default_factory=datetime.utcnow)
+    fetched_at: NaiveDatetime = Field(default_factory=datetime.utcnow)

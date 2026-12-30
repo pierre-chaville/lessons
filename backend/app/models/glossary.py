@@ -9,6 +9,7 @@
 from datetime import datetime
 from typing import List, Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Boolean, Column, DateTime, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
@@ -45,11 +46,11 @@ class GlossaryEntry(SQLModel, table=True):
     translation: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
     sefaria_title: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
     sefaria_ref: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
-    updated_at: datetime = Field(
+    updated_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )

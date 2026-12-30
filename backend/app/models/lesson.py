@@ -1,5 +1,6 @@
 """SQLModel table model for lessons."""
 
+from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import JSON, String, text
 from typing import Optional, List, Dict, Any
@@ -19,7 +20,7 @@ class Lesson(SQLModel, table=True):
     __table_args__ = {"extend_existing": True}
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str  # Editable field stored directly on lesson (not versioned).
-    date: datetime = Field(default_factory=datetime.now)
+    date: NaiveDatetime = Field(default_factory=datetime.now)
     hebrew_year: Optional[str] = None
     course_id: Optional[int] = Field(default=None, foreign_key="course.id")
     filename: str  # Audio filename
@@ -52,7 +53,7 @@ class Lesson(SQLModel, table=True):
     status: str = Field(default="draft")  # Workflow status: draft, in_progress, review_requested, revision_requested, validated
     process_status: Optional[str] = None  # Current processing step: transcript, edition, sources_extraction, sources_checking, summary
     step_statuses: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    deleted_at: Optional[datetime] = None
+    deleted_at: Optional[NaiveDatetime] = None
     deleted_by: Optional[str] = None
 
     # Metadata for transcript, correction, summary and edited transcript

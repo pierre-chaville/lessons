@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Column, DateTime, String
 from sqlmodel import Field, SQLModel
 
@@ -24,11 +25,11 @@ class ModelPreset(SQLModel, table=True):
     # Whether the model accepts audio input in multimodal mode.
     supports_audio_input: bool = Field(default=False)
     thinking_mode: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
-    updated_at: datetime = Field(
+    updated_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
     )

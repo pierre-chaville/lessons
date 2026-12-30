@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import Column, DateTime, LargeBinary, String
 from sqlmodel import Field, SQLModel
 
@@ -29,11 +30,11 @@ class Speaker(SQLModel, table=True):
     voice_sample_format: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
     voice_sample_duration: Optional[float] = Field(default=None)
     voice_sample_size: Optional[int] = Field(default=None)
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
-    updated_at: datetime = Field(
+    updated_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
     )

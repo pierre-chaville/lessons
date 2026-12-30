@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, String, text
 from sqlmodel import Field, SQLModel
 
@@ -50,7 +51,7 @@ class LessonIdeaExtraction(SQLModel, table=True):
     extraction_metadata: Dict[str, Any] = Field(
         default_factory=dict, sa_column=Column(JSON, nullable=False)
     )
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class LessonIdea(SQLModel, table=True):

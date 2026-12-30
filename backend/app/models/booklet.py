@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Callable, Dict, Optional
 from uuid import UUID, uuid4
 
+from pydantic import NaiveDatetime
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
@@ -84,11 +85,11 @@ class Booklet(SQLModel, table=True):
             index=True,
         ),
     )
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
-    updated_at: datetime = Field(
+    updated_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
     )
@@ -142,7 +143,7 @@ class BookletItem(SQLModel, table=True):
         default=True,
         sa_column=Column(Boolean, nullable=False, default=True),
     )
-    added_at: datetime = Field(
+    added_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
@@ -173,12 +174,12 @@ class BookletGeneration(SQLModel, table=True):
     )
     format: GenerationFormat = Field(sa_column=Column(String, nullable=False))
 
-    requested_at: datetime = Field(
+    requested_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
-    started_at: Optional[datetime] = Field(default=None)
-    completed_at: Optional[datetime] = Field(default=None)
+    started_at: Optional[NaiveDatetime] = Field(default=None)
+    completed_at: Optional[NaiveDatetime] = Field(default=None)
     requested_by_id: Optional[str] = Field(
         default=None,
         sa_column=Column(String, nullable=True, index=True),

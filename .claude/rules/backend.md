@@ -43,6 +43,7 @@ What to follow when changing `backend/`. How the backend works (structure, tasks
 - Never assign the title, corrected transcript, edited transcript, brief or summary of an existing lesson directly: `update_content()` (`services/shared/versioning.py`) also writes the version history. The processing configuration has its own history, in `services/preference_versioning.py`.
 - Record important changes with `log_event()` (`services/shared/audit.py`). It does not commit: the caller does.
 - Deleted lessons stay in the table. Read lessons through `crud`, which excludes them, or filter them out in your query.
+- Dates are stored without a timezone (timestamps in UTC). Declare them as `NaiveDatetime` (Pydantic) in `models/`: with `datetime`, SQLModel expects timezone-aware values and columns.
 - Do not add `from __future__ import annotations` to a module of `models/`: it can break SQLModel relationships.
 
 ### Migrations
@@ -64,7 +65,7 @@ What to follow when changing `backend/`. How the backend works (structure, tasks
 - Call LLMs only through LangChain and `services/shared/llm_utils.py`: `get_prompt_llm` picks the model of a prompt, `invoke_structured_with_retry` returns a Pydantic object and retries. This is also what records tokens and cost.
 - Prompts, models and limits are configuration stored in the database, edited in Preferences. Read them with `load_config()`; the defaults are in `app/config/defaults.py`. Never hardcode a model in a service.
 - Changing the default configuration does not change what is already saved: handle former formats in `app/config/normalize.py`.
-- Keep the three LangChain packages in step in `requirements.txt`.
+- Dependencies are declared in `requirements.in`; `requirements.txt` is generated (command in `README.md`). Keep the three LangChain packages in step.
 - Environment variables: `os.getenv`, never `load_config()`. Importing `app` loads the `.env` files; do not load them elsewhere. Use `BACKEND_DIR` instead of paths relative to `__file__`.
 
 ## Style
