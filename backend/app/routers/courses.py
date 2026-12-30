@@ -8,6 +8,7 @@ from typing import Dict, Any, List
 from app import crud
 from app.core.auth import require_roles
 from app.core.database import get_session
+from app.core.permissions import COURSE_WRITE_ROLES
 from app.models import Lesson, Course
 from app.schemas.course import CourseCreate, CourseUpdate, CourseResponse, CourseTreeNode
 from app.utils.hashid import encode_id, decode_id
@@ -118,7 +119,7 @@ def reorder_course(
     course_hashid: str,
     body: ReorderRequest,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(COURSE_WRITE_ROLES)),
 ):
     """Move a course up or down among its siblings."""
     course_id = decode_id(course_hashid)
@@ -179,7 +180,7 @@ def get_course(course_hashid: str, session: Session = Depends(get_session)):
 def create_course(
     course_data: CourseCreate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(COURSE_WRITE_ROLES)),
 ):
     """Create a new course."""
     if course_data.parent_id is not None:
@@ -201,7 +202,7 @@ def update_course(
     course_hashid: str,
     course_data: CourseUpdate,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(COURSE_WRITE_ROLES)),
 ):
     """Update an existing course."""
     course_id = decode_id(course_hashid)
@@ -232,7 +233,7 @@ def update_course(
 def delete_course(
     course_hashid: str,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(COURSE_WRITE_ROLES)),
 ):
     """Delete a course. Children are re-parented to the deleted course's parent."""
     course_id = decode_id(course_hashid)

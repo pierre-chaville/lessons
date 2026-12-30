@@ -204,6 +204,8 @@ def require_role(*roles: str):
     return checker
 ```
 
+Role names and role lists are defined only in `app/core/permissions.py`: use `require_roles(LESSON_UPDATE_ROLES)`, never `"admin"` or a literal list in an endpoint or a service.
+
 Every endpoint must include the appropriate `require_role()` call matching the permission matrix in `AGENTS.md` › Access Control.
 
 Some permissions also depend on the user's relationship to the resource (e.g. editors can read and create tasks only on lessons they are assigned to; task lists are filtered in the query for editors). For those, add a resource-level check after loading the resource — `require_role()` alone is not enough.

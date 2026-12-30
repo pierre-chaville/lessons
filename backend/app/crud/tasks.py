@@ -70,40 +70,6 @@ def get_tasks_for_editor(session: Session, user_id: str) -> List[Task]:
     return list(session.exec(statement).all())
 
 
-def update_task(
-    session: Session,
-    task_id: int,
-    status: Optional[str] = None,
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
-    duration: Optional[float] = None,
-    result: Optional[dict] = None,
-    error: Optional[str] = None,
-) -> Optional[Task]:
-    """Update task details"""
-    task = session.get(Task, task_id)
-    if not task:
-        return None
-
-    if status is not None:
-        task.status = status
-    if start_date is not None:
-        task.start_date = start_date
-    if end_date is not None:
-        task.end_date = end_date
-    if duration is not None:
-        task.duration = duration
-    if result is not None:
-        task.result = result
-    if error is not None:
-        task.error = error
-
-    session.add(task)
-    session.commit()
-    session.refresh(task)
-    return task
-
-
 def delete_task(session: Session, task_id: int) -> bool:
     """Delete a task"""
     task = session.get(Task, task_id)

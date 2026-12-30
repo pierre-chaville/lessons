@@ -154,7 +154,7 @@ Everything below goes in one commit, because the code does not run in between.
 ### Phase 5: layer cleanup
 
 - [x] Move the Clerk client and its cached list of users from `routers/users.py` to `services/clerk_users.py`, and the user schemas to `schemas/user.py`. Services no longer import a router.
-- [x] Move the named role lists of the routers to `core/permissions.py`. Most endpoints still write their roles directly in `require_roles([...])`; converting them is a separate change.
+- [x] Move the named role lists of the routers to `core/permissions.py`. All the endpoints use them since the cleanup that followed phase 7.
 - [x] Replace `HTTPException` in the services and in `utils/hashid.py` with the exceptions of `app/exceptions.py`. `core/error_handlers.py` turns them into responses with the same status codes and messages.
 
 ### Phase 6: group `services/`
@@ -200,7 +200,7 @@ The 16 migrations of `alembic/` had never been run: there was no `env.py`, and t
 
 **Out of scope, to decide separately**
 
-- **Old scripts**: several in `scripts/` are finished one-off migrations, and some still target SQLite. Deleting them before phase 1 reduces the work.
+- **Old scripts**: done after phase 7. The finished one-off migrations were deleted; `scripts/` keeps the four scripts that work on lesson content.
 - **`test_lessons_import_api.py`** fails when run alone, already today; it passes only as part of the full suite.
 - **Async**: the project rules ask for async sessions, but the code uses synchronous ones. This is not a structure question.
 

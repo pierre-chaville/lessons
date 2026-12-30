@@ -14,7 +14,16 @@ from typing import List, Dict, Any, Optional, Literal
 
 from app import crud
 from app.core.auth import require_auth, require_roles, _extract_roles, _extract_role
-from app.core.permissions import LESSON_READ_ROLES
+from app.core.permissions import (
+    ALL_LESSONS_ROLES,
+    LESSON_ADMIN_ROLES,
+    LESSON_CREATE_ROLES,
+    LESSON_DELETE_ROLES,
+    LESSON_HISTORY_HIDDEN_ROLES,
+    LESSON_HISTORY_ROLES,
+    LESSON_READ_ROLES,
+    LESSON_UPDATE_ROLES,
+)
 from app.core.database import get_session
 from app.schemas.lesson import (
     LessonCreate, LessonUpdate, LessonListResponse, LessonResponse,
@@ -66,7 +75,7 @@ def _require_lesson_access(
     if not crud.get_lesson(session, lesson_id):
         raise HTTPException(status_code=404, detail="Lesson not found")
     role = _extract_role(claims)
-    if role in ("publisher", "admin"):
+    if role in ALL_LESSONS_ROLES:
         return
     user_id = claims.get("sub", "")
     editors = crud.get_lesson_editors(session, lesson_id)
@@ -79,7 +88,7 @@ def _require_lesson_access(
 
 def _deny_history_for_viewer(claims: Dict[str, Any]) -> None:
     role = _extract_role(claims)
-    if role in ("viewer", "reader"):
+    if role in LESSON_HISTORY_HIDDEN_ROLES:
         raise HTTPException(status_code=404, detail="Lesson not found")
 
 
@@ -240,7 +249,7 @@ def get_lessons(
 @router.get("/deleted", response_model=List[LessonListResponse])
 def get_deleted_lessons(
     session: Session = Depends(get_session),
-    _claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _claims: Dict[str, Any] = Depends(require_roles(LESSON_ADMIN_ROLES)),
 ):
     """Get soft-deleted lessons for admin recovery."""
     lessons = crud.get_lesson_list_lessons(session, only_deleted=True)
@@ -250,7 +259,7 @@ def get_deleted_lessons(
 @router.get("/bulk/csv/export")
 def export_lessons_csv(
     session: Session = Depends(get_session),
-    _claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    _claims: Dict[str, Any] = Depends(require_roles(LESSON_ADMIN_ROLES)),
 ):
     """Export lessons as CSV for admin bulk edits."""
     csv_payload = lesson_service.export_lessons_csv(session)
@@ -265,7 +274,7 @@ def export_lessons_csv(
 async def import_lessons_csv(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_ADMIN_ROLES)),
 ):
     """Import lessons from admin CSV and update only changed fields."""
     filename = str(file.filename or "").lower()
@@ -444,7 +453,7 @@ def get_current_lesson_ideas(
 def create_lesson(
     lesson_data: LessonCreate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_CREATE_ROLES)),
 ):
     """Create a new lesson and finalize its audio object in S3."""
     return lesson_service.create_lesson_with_audio(
@@ -503,7 +512,7 @@ def update_lesson(
     lesson_hashid: str,
     lesson_data: LessonUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Update an existing lesson. Editors must be assigned to the lesson."""
     lesson_id = decode_id(lesson_hashid)
@@ -519,7 +528,7 @@ def update_lesson_step_status(
     step: str,
     body: StepStatusUpdate,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _require_lesson_access(lesson_id, claims, session)
@@ -540,7 +549,7 @@ def update_lesson_step_status(
 def realign_lesson_edited_markdown(
     lesson_hashid: str,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Refresh edited markdown alignment from the current transcript."""
     lesson_id = decode_id(lesson_hashid)
@@ -556,7 +565,7 @@ def realign_lesson_edited_markdown(
 def realign_lesson_summary(
     lesson_hashid: str,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Refresh summary alignment from current summary + edited markdown."""
     lesson_id = decode_id(lesson_hashid)
@@ -571,7 +580,7 @@ def realign_lesson_summary(
 def delete_lesson(
     lesson_hashid: str,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_DELETE_ROLES)),
 ):
     """Delete a lesson."""
     lesson_id = decode_id(lesson_hashid)
@@ -596,7 +605,7 @@ def delete_lesson(
 def restore_deleted_lesson(
     lesson_hashid: str,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_ADMIN_ROLES)),
 ):
     """Restore a soft-deleted lesson."""
     lesson_id = decode_id(lesson_hashid)
@@ -622,7 +631,7 @@ def get_lesson_versions(
     limit: int = Query(50, le=100),
     before: Optional[int] = Query(None),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["viewer", "reader", "editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _deny_history_for_viewer(claims)
@@ -658,7 +667,7 @@ def get_lesson_version(
     lesson_hashid: str,
     version_id: UUID,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["viewer", "reader", "editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _deny_history_for_viewer(claims)
@@ -680,7 +689,7 @@ def get_lesson_versions_diff(
     version_a: UUID,
     version_b: UUID,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["viewer", "reader", "editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _deny_history_for_viewer(claims)
@@ -698,7 +707,7 @@ def restore_lesson_version(
     version_id: UUID,
     body: RestoreVersionRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _require_lesson_access(lesson_id, claims, session)
@@ -720,7 +729,7 @@ def checkpoint_lesson_version(
     lesson_hashid: str,
     body: CheckpointRequest,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _require_lesson_access(lesson_id, claims, session)
@@ -744,7 +753,7 @@ def get_lesson_timeline(
     limit: int = Query(100, le=200),
     before_id: Optional[int] = Query(None),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["viewer", "reader", "editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
     _deny_history_for_viewer(claims)
@@ -781,7 +790,7 @@ async def upload_lesson_document(
     lesson_hashid: str,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Upload a lesson PDF document to S3 and attach it to the lesson."""
     from app.core.storage import upload_document_fileobj, s3_enabled
@@ -826,7 +835,7 @@ def delete_lesson_document(
     lesson_hashid: str,
     document_index: int,
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Remove a lesson PDF document and delete its S3 object."""
     from app.core.storage import delete_object, s3_enabled
@@ -950,7 +959,7 @@ async def import_lesson_document(
     import_type: str,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    claims: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    claims: Dict[str, Any] = Depends(require_roles(LESSON_UPDATE_ROLES)),
 ):
     """Import lesson content (summary, edited, transcript) from md/docx."""
     lesson_id = decode_id(lesson_hashid)
