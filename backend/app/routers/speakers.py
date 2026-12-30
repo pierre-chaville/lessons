@@ -6,13 +6,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from sqlmodel import Session
 
 from app.core.auth import require_roles
+from app.core.permissions import SPEAKER_READ_ROLES, SPEAKER_WRITE_ROLES
 from app.core.database import get_session
 from app.schemas.speaker import SpeakerCreate, SpeakerReorderRequest, SpeakerResponse, SpeakerUpdate
 from app.services import speakers as speaker_service
 from app.services.speakers import SpeakerNotFoundError, VoiceSampleError
 
-SPEAKER_READ_ROLES = ["reader", "editor", "publisher", "admin"]
-SPEAKER_WRITE_ROLES = ["publisher", "admin"]
 
 # MIME type of each stored voice sample format.
 VOICE_SAMPLE_MEDIA_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav"}

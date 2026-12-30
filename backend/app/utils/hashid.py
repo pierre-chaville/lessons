@@ -2,7 +2,8 @@
 
 import os
 from hashids import Hashids
-from fastapi import HTTPException
+
+from app.exceptions import NotFoundError
 
 # Lazy singleton
 _hashids: Hashids | None = None
@@ -24,9 +25,9 @@ def encode_id(int_id: int) -> str:
 def decode_id(hashid: str) -> int:
     """Decode a hashid string back to a numeric ID.
 
-    Raises HTTPException(404) if the hashid is invalid.
+    Raises NotFoundError if the hashid is invalid.
     """
     result = _get_hashids().decode(hashid)
     if not result:
-        raise HTTPException(status_code=404, detail="Invalid identifier")
+        raise NotFoundError("Invalid identifier")
     return result[0]

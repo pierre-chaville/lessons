@@ -82,6 +82,7 @@ if "app.services" not in sys.modules:
     sys.modules["app.services.audit"] = services_audit
     sys.modules["app.services.versioning"] = services_versioning
 
+from app.core.error_handlers import register_error_handlers
 from app.routers import lessons as lessons_router
 
 
@@ -143,6 +144,7 @@ def _lesson_response_payload(
 def _build_client(session=None):
     db_session = session or _FakeSession()
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(lessons_router.router)
     app.dependency_overrides[lessons_router.require_auth] = lambda: {"sub": "user_1", "role": "admin"}
     app.dependency_overrides[lessons_router.get_session] = lambda: db_session

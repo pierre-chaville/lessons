@@ -1,7 +1,6 @@
 """Business logic for lesson management."""
 
 from sqlmodel import Session
-from fastapi import HTTPException
 from typing import Any, List, Optional, Literal
 from datetime import datetime
 from collections import defaultdict
@@ -11,6 +10,7 @@ import re
 from convertdate import hebrew
 
 from app import crud
+from app.exceptions import InvalidRequestError, NotConfiguredError, NotFoundError
 from app.models import Lesson
 from app.schemas.lesson import (
     LessonCreate,
@@ -51,7 +51,7 @@ from app.services.glossary_apply import (
     load_glossary_rules,
 )
 from app.services.versioning import seal_all_current_versions, update_content
-from app.routers.users import _get_cached_users
+from app.services.clerk_users import get_cached_users
 
 
 WORKFLOW_DONE_STATUSES = {"to_review", "completed", "validated"}
@@ -139,7 +139,7 @@ def _user_display_name(user) -> str | None:
 def _get_user_name_by_id() -> dict[str, str]:
     """Return a map of Clerk user id -> display name."""
     try:
-        users = _get_cached_users()
+        users = get_cached_users()
     except Exception:
         return {}
 
@@ -406,11 +406,11 @@ def import_lessons_csv(
     try:
         decoded = csv_bytes.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded") from exc
+        raise InvalidRequestError("CSV must be UTF-8 encoded") from exc
 
     reader = csv.DictReader(io.StringIO(decoded))
     if not reader.fieldnames or "id" not in reader.fieldnames:
-        raise HTTPException(status_code=400, detail="CSV must contain an 'id' column")
+        raise InvalidRequestError("CSV must contain an 'id' column")
 
     courses = crud.get_all_courses(session)
     course_by_id = {c.id: c for c in courses}
@@ -540,21 +540,21 @@ def create_lesson_with_audio(
     """Validate references, persist lesson, rename audio object in S3, return enriched response."""
     if lesson_data.course_id:
         if not crud.get_course(session, lesson_data.course_id):
-            raise HTTPException(status_code=404, detail="Course not found")
+            raise NotFoundError("Course not found")
 
     if lesson_data.theme_ids:
         themes = crud.get_themes_by_ids(session, lesson_data.theme_ids)
         if len(themes) != len(lesson_data.theme_ids):
-            raise HTTPException(status_code=404, detail="One or more themes not found")
+            raise NotFoundError("One or more themes not found")
 
     if lesson_data.speaker_ids:
         try:
             validate_speaker_ids(session, lesson_data.speaker_ids)
         except UnknownSpeakerError:
-            raise HTTPException(status_code=404, detail="One or more speakers not found")
+            raise NotFoundError("One or more speakers not found")
 
     if not s3_enabled():
-        raise HTTPException(status_code=500, detail="S3 is not configured")
+        raise NotConfiguredError("S3 is not configured")
 
     lesson = crud.create_lesson(
         session,
@@ -639,25 +639,24 @@ def update_lesson_data(
 ) -> LessonResponse:
     """Validate references, convert typed objects to dicts, persist update, return enriched response."""
     if lesson_data.step_statuses is not None:
-        raise HTTPException(
-            status_code=400,
-            detail="Use /lessons/{lesson_hashid}/steps/{step}/status to update workflow step statuses",
+        raise InvalidRequestError(
+            "Use /lessons/{lesson_hashid}/steps/{step}/status to update workflow step statuses",
         )
 
     if lesson_data.course_id:
         if not crud.get_course(session, lesson_data.course_id):
-            raise HTTPException(status_code=404, detail="Course not found")
+            raise NotFoundError("Course not found")
 
     if lesson_data.theme_ids is not None:
         themes = crud.get_themes_by_ids(session, lesson_data.theme_ids)
         if len(themes) != len(lesson_data.theme_ids):
-            raise HTTPException(status_code=404, detail="One or more themes not found")
+            raise NotFoundError("One or more themes not found")
 
     if lesson_data.speaker_ids is not None:
         try:
             validate_speaker_ids(session, lesson_data.speaker_ids)
         except UnknownSpeakerError:
-            raise HTTPException(status_code=404, detail="One or more speakers not found")
+            raise NotFoundError("One or more speakers not found")
 
     transcript_data = None
     if lesson_data.transcript is not None:
@@ -705,7 +704,7 @@ def update_lesson_data(
     )
 
     if not lesson:
-        raise HTTPException(status_code=404, detail="Lesson not found")
+        raise NotFoundError("Lesson not found")
 
     actor = {"sub": assigned_by, "role": "editor"}
     if lesson_data.title is not None:
@@ -802,11 +801,11 @@ def set_lesson_step_status(
 ) -> Lesson:
     lesson = crud.get_lesson(session, lesson_id)
     if not lesson:
-        raise HTTPException(status_code=404, detail="Lesson not found")
+        raise NotFoundError("Lesson not found")
     if step not in WORKFLOW_STEP_KEYS:
-        raise HTTPException(status_code=400, detail=f"Invalid workflow step: {step}")
+        raise InvalidRequestError(f"Invalid workflow step: {step}")
     if status not in WORKFLOW_STEP_STATUSES:
-        raise HTTPException(status_code=400, detail=f"Invalid step status: {status}")
+        raise InvalidRequestError(f"Invalid step status: {status}")
 
     # No-op updates are always allowed, even for statuses not user-mutable.
     statuses = normalize_step_statuses(lesson.step_statuses)
@@ -820,9 +819,8 @@ def set_lesson_step_status(
         else WORKER_MUTABLE_WORKFLOW_STEP_STATUSES
     )
     if status not in allowed_statuses:
-        raise HTTPException(
-            status_code=400,
-            detail=(
+        raise InvalidRequestError(
+            (
                 f"Status '{status}' cannot be set by {updated_by}. "
                 f"Allowed: {', '.join(sorted(allowed_statuses))}"
             ),
@@ -856,18 +854,18 @@ def realign_edited_markdown(
     """Recompute edited transcript alignment from current markdown + transcript."""
     lesson = crud.get_lesson(session, lesson_id)
     if not lesson:
-        raise HTTPException(status_code=404, detail="Lesson not found")
+        raise NotFoundError("Lesson not found")
     if not lesson.edited_transcript:
-        raise HTTPException(status_code=404, detail="No edited transcript available")
+        raise NotFoundError("No edited transcript available")
 
     payload = normalize_edited_transcript_payload(lesson.edited_transcript)
     markdown = str(payload.get("markdown", "")).strip()
     if not markdown:
-        raise HTTPException(status_code=400, detail="Edited transcript markdown is empty")
+        raise InvalidRequestError("Edited transcript markdown is empty")
 
     transcript = lesson.corrected_transcript or lesson.transcript
     if not transcript:
-        raise HTTPException(status_code=400, detail="No transcript available for alignment")
+        raise InvalidRequestError("No transcript available for alignment")
     glossary_rules = load_glossary_rules(session)
     alignment_config = load_config().get("alignment", {})
     try:
@@ -904,15 +902,15 @@ def realign_summary_alignment(
     """Recompute summary alignment against current edited markdown."""
     lesson = crud.get_lesson(session, lesson_id)
     if not lesson:
-        raise HTTPException(status_code=404, detail="Lesson not found")
+        raise NotFoundError("Lesson not found")
     if not lesson.summary:
-        raise HTTPException(status_code=404, detail="No summary available")
+        raise NotFoundError("No summary available")
     if not lesson.edited_transcript:
-        raise HTTPException(status_code=404, detail="No edited transcript available")
+        raise NotFoundError("No edited transcript available")
 
     edited_markdown = edited_transcript_markdown(lesson.edited_transcript).strip()
     if not edited_markdown:
-        raise HTTPException(status_code=400, detail="Edited transcript markdown is empty")
+        raise InvalidRequestError("Edited transcript markdown is empty")
     glossary_rules = load_glossary_rules(session)
     alignment_config = load_config().get("alignment", {})
     try:

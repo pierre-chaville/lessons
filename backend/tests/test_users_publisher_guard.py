@@ -6,6 +6,7 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
+from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app.routers import users as users_router
 
@@ -25,9 +26,10 @@ def _client(monkeypatch: pytest.MonkeyPatch, role: str, clerk: ClerkHandler) -> 
         "Client",
         lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
     )
-    monkeypatch.setattr(users_router, "_clerk_headers", lambda: {"Authorization": "Bearer test"})
+    monkeypatch.setattr(users_router, "clerk_headers", lambda: {"Authorization": "Bearer test"})
 
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(users_router.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": "caller", "role": role}
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")

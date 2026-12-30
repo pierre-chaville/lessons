@@ -31,6 +31,7 @@ backend/
 ├── tests/
 └── app/
     ├── main.py              # FastAPI app, middleware, router registration
+    ├── exceptions.py        # Domain errors raised by services
     ├── config/              # Processing configuration stored in the database
     │   ├── defaults.py      # Default prompts, models and limits
     │   ├── normalize.py     # Migration of former formats, normalization
@@ -40,6 +41,8 @@ backend/
     │   ├── settings.py      # BACKEND_DIR and .env loading
     │   ├── database.py      # Engine, get_session dependency, startup migrations
     │   ├── auth.py          # Clerk JWT verification, role checks
+    │   ├── permissions.py   # Role lists shared by the endpoints
+    │   ├── error_handlers.py # Domain errors to HTTP responses
     │   └── storage.py       # R2/S3 upload/download
     ├── models/              # SQLModel table models
     ├── schemas/             # Pydantic request/response schemas (non-table models)
@@ -89,8 +92,9 @@ backend/
 
 ### Error Handling
 
-- Raise `HTTPException` with appropriate status codes in routers only.
-- Services should raise domain-specific exceptions (custom exception classes in `app/exceptions.py`) — routers catch and translate to HTTP errors.
+- Raise `HTTPException` with appropriate status codes in routers and `core/auth.py` only.
+- Services raise the domain errors of `app/exceptions.py` (`NotFoundError`, `ConflictError`…). `core/error_handlers.py` translates them to HTTP responses: routers do not need to catch them.
+- A new error type needs its status in `STATUS_CODES`. A test that builds its own `FastAPI()` app must call `register_error_handlers(app)`.
 - Never return bare dicts from endpoints — always use typed response models.
 - Use `status_code=status.HTTP_201_CREATED` (not magic numbers) for non-200 responses.
 

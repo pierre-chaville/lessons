@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app import crud
 from app.core import database
@@ -27,6 +28,7 @@ def session() -> Iterator[Session]:
 
 def _client(session: Session, role: str = "admin") -> httpx.AsyncClient:
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(model_presets_router.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": "user_1", "role": role}
     app.dependency_overrides[database.get_session] = lambda: session

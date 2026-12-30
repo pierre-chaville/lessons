@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core.error_handlers import register_error_handlers
 from app.core import auth
 from app import crud
 from app.core import database
@@ -257,6 +258,7 @@ def test_config_normalization() -> None:
 
 def _client(session: Session, role: str, user_id: str = "user_1") -> httpx.AsyncClient:
     app = FastAPI()
+    register_error_handlers(app)
     for module in (lessons_router, tasks_router, booklets_router):
         app.include_router(module.router)
     app.dependency_overrides[auth.require_auth] = lambda: {"sub": user_id, "role": role}

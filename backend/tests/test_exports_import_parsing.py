@@ -1,6 +1,6 @@
-from fastapi import HTTPException
 import pytest
 
+from app.exceptions import InvalidRequestError
 from app.services.exports import (
     _build_transcript_markdown,
     extract_markdown_main_section,
@@ -125,7 +125,6 @@ def test_transcript_markdown_to_segments_fallback_without_timestamps():
 def test_transcript_markdown_to_segments_rejects_invalid_timestamp():
     markdown = "- [1:2:3:4 - 00:10] Broken format"
 
-    with pytest.raises(HTTPException) as exc_info:
+    with pytest.raises(InvalidRequestError) as exc_info:
         transcript_markdown_to_segments(markdown)
-    assert exc_info.value.status_code == 400
     assert "Unsupported timestamp format" in str(exc_info.value.detail)
