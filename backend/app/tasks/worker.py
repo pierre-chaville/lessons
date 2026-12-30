@@ -9,7 +9,7 @@ import time
 
 from sqlmodel import Session, select
 
-from app.core.database import engine, run_startup_migrations
+from app.core.database import check_schema_version, engine
 from app.models import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, Task
 from app.services.rag_embeddings import rebuild_stale_rag_embeddings
 from app.tasks.handlers import process_task, set_lesson_process_status, update_task_status
@@ -158,7 +158,7 @@ def task_worker_loop(worker_name: str, origin: str):
 
 def worker_loop():
     """Run the lesson-page queue and the booklet-page queue in parallel."""
-    run_startup_migrations()
+    check_schema_version()
     logger.info("Worker started, polling for lesson and booklet tasks...")
 
     try:

@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. Phases 1 to 6 are implemented; phase 7 remains. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-29.
+Status: approved. All phases are implemented. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-30.
 
 ## 1. Decision
 
@@ -26,7 +26,7 @@ backend/
 ├── pyproject.toml, requirements*.txt
 ├── run_dev.py               # API with reload
 ├── run_worker.py            # worker process
-├── alembic/                 # database migrations (phase 7)
+├── alembic/                 # database migrations
 ├── scripts/                 # one-off maintenance scripts
 ├── tests/
 └── app/
@@ -35,7 +35,7 @@ backend/
     ├── exceptions.py        # domain exceptions raised by services (phase 5)
     ├── core/                # infrastructure
     │   ├── settings.py      # .env loading (runs when `app` is imported), BACKEND_DIR
-    │   ├── database.py      # engine, get_session, startup migrations until phase 7
+    │   ├── database.py      # engine, get_session, schema version check
     │   ├── auth.py          # Clerk JWT, require_auth, require_roles
     │   └── storage.py       # Cloudflare R2
     ├── config/              # processing configuration stored in the database
@@ -176,13 +176,16 @@ Everything below goes in one commit, because the code does not run in between.
 
 ### Phase 7: Alembic instead of startup migrations
 
-Decided on 2026-12-29, to be planned in detail after the structure phases. The folder has 16 migrations but no `env.py` or `alembic.ini`, and `alembic` is not in the requirements: the schema is really updated at startup by `database.py`.
+The 16 migrations of `alembic/` had never been run: there was no `env.py`, and the startup code of `database.py` really updated the schema. The baseline was compared with a dump of the production schema from 2026-12-30.
 
-- [ ] Add `alembic`, `alembic.ini` and `env.py`, using the metadata of `app.models`.
-- [ ] Compare the production schema with the models, and create a baseline revision: the existing migrations do not create the original tables.
-- [ ] Move the data backfills of `database.py` into migrations, or drop those that have already run.
-- [ ] Run `alembic stamp` on existing databases, then `alembic upgrade head` in the Render release step, before the API and the worker start.
-- [ ] Remove the startup migrations, `run_startup_migrations()` (API and worker) and the `create_db_and_tables()` calls in `config/store.py` and the scripts. Four tests patch `database.engine` and need to follow.
+- [x] Add `alembic`, `alembic.ini` and `env.py`, using the metadata of `app.models`.
+- [x] Replace the former migrations with a baseline: the production schema. It creates an empty database, and accepts an existing one after checking its columns, so `alembic stamp` is not needed.
+- [x] Declare in the models what only the startup code knew: six indexes and the `ON DELETE CASCADE` of `content_version`. `alembic check` now finds no difference.
+- [x] Add the two `parent_id` indexes that production did not have.
+- [x] Drop the backfill of content versions, which every write already creates. The Hebrew year is now computed when a lesson is saved, and a last migration fills the blank ones.
+- [x] Remove the startup migrations. The API and the worker only check the schema version and log an error.
+- [x] Run the migrations and `alembic check` on PostgreSQL in CI.
+- [ ] Set the pre-deploy command `alembic upgrade head` on both Render services.
 
 ## 5. Risks and scope
 

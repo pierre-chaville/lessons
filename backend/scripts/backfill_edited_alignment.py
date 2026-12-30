@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.core.database import create_db_and_tables, engine
+from app.core.database import engine
 from app.models import Lesson
 from app.models.versioning import ContentType, VersionSource
 from app.services.shared.dp_align_core import align_dp_texts
@@ -171,7 +171,6 @@ def run_backfill(
     limit: int | None,
     force_realign: bool,
 ) -> int:
-    create_db_and_tables()
     changed_count = 0
     checked_count = 0
 

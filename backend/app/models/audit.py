@@ -31,6 +31,10 @@ class AuditLog(SQLModel, table=True):
             "entity_id",
             "occurred_at",
         ),
+        # Same columns as the ix_audit_log_* indexes below; declared because the databases have them.
+        Index("ix_audit_action", "action"),
+        Index("ix_audit_actor_id", "actor_id"),
+        Index("ix_audit_occurred_at", "occurred_at"),
     )
 
     id: Optional[int] = Field(

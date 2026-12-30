@@ -9,7 +9,7 @@ from docx import Document
 from fastapi import FastAPI
 import httpx
 import pytest
-from sqlalchemy import event, inspect, text
+from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -456,20 +456,3 @@ async def test_writing_is_locked(session, version, monkeypatch, status: str) -> 
         assert (await client.put(text_url, json={"content_revision": 0, "content": "x"})).status_code == 409
     assert session.exec(select(Task)).all() == []
     assert len(session.exec(select(BookletSynthesis)).all()) == 1
-
-
-def test_startup_migration_adds_the_text_columns(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = create_engine("sqlite://", poolclass=StaticPool)
-    with engine.begin() as conn:
-        conn.execute(text("CREATE TABLE synthesis_section (id INTEGER PRIMARY KEY, title VARCHAR NOT NULL)"))
-        conn.execute(text("INSERT INTO synthesis_section (title) VALUES ('S')"))
-    monkeypatch.setattr(database, "engine", engine)
-    database._ensure_synthesis_section_content()
-    database._ensure_synthesis_section_content()  # idempotent
-    model_columns = {column["name"] for column in inspect(engine).get_columns("synthesis_section")}
-    assert {"content", "content_revision", "is_edited", "content_report"} <= model_columns
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT content, content_revision, is_edited, content_report FROM synthesis_section")
-        ).one()
-    assert tuple(row) == ("", 0, 0, None)

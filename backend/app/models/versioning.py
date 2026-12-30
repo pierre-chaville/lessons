@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, UniqueConstraint, text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
 from sqlmodel import Field, SQLModel
@@ -45,13 +45,20 @@ class ContentVersion(SQLModel, table=True):
             "version_number",
             name="uq_content_version_number",
         ),
+        Index("ix_content_version_lesson_type", "lesson_id", "content_type"),
+        Index(
+            "ix_one_current_per_type",
+            "lesson_id",
+            "content_type",
+            unique=True,
+            postgresql_where=text("is_current = true"),
+            sqlite_where=text("is_current = true"),
+        ),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True, index=True)
     lesson_id: int = Field(
-        foreign_key="lesson.id",
-        index=True,
-        sa_column_kwargs={"nullable": False},
+        sa_column=Column(Integer, ForeignKey("lesson.id", ondelete="CASCADE"), nullable=False, index=True),
     )
     content_type: ContentType = Field(
         sa_column=Column(String, nullable=False, index=True),

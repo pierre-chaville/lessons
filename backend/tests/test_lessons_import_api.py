@@ -18,7 +18,6 @@ if "jose" not in sys.modules:
 if "app.core.database" not in sys.modules:
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = None
-    fake_database.create_db_and_tables = lambda: None
     fake_database.get_session = lambda: None
     sys.modules["app.core.database"] = fake_database
 

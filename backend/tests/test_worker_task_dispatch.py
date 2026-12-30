@@ -18,7 +18,7 @@ def _import_with_stubs(monkeypatch, module_name):
 
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = object()
-    fake_database.run_startup_migrations = lambda: None
+    fake_database.check_schema_version = lambda: True
     monkeypatch.setitem(sys.modules, "app.core.database", fake_database)
 
     fake_models = types.ModuleType("app.models")

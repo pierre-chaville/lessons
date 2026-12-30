@@ -457,7 +457,7 @@ def import_lessons_csv(
                     changed = True
 
             if "hebrew_date" in row:
-                next_hebrew_year = str(row.get("hebrew_date", "")).strip()
+                next_hebrew_year = _resolve_hebrew_year(row.get("hebrew_date"), lesson.date) or ""
                 if (lesson.hebrew_year or "") != next_hebrew_year:
                     lesson.hebrew_year = next_hebrew_year
                     changed = True
@@ -556,13 +556,14 @@ def create_lesson_with_audio(
     if not s3_enabled():
         raise NotConfiguredError("S3 is not configured")
 
+    lesson_date = lesson_data.date or datetime.now()
     lesson = crud.create_lesson(
         session,
         title=lesson_data.title,
         filename=lesson_data.filename,
         course_id=lesson_data.course_id,
-        date=lesson_data.date,
-        hebrew_year=_resolve_hebrew_year(lesson_data.hebrew_year, lesson_data.date),
+        date=lesson_date,
+        hebrew_year=_resolve_hebrew_year(lesson_data.hebrew_year, lesson_date),
         duration=lesson_data.duration,
         transcript=lesson_data.transcript,
         corrected_transcript=lesson_data.corrected_transcript,
@@ -707,6 +708,9 @@ def update_lesson_data(
         raise NotFoundError("Lesson not found")
 
     actor = {"sub": assigned_by, "role": "editor"}
+    if hebrew_year_update == "":
+        lesson.hebrew_year = _resolve_hebrew_year(None, lesson.date)
+        session.add(lesson)
     if lesson_data.title is not None:
         lesson.title = lesson_data.title
         session.add(lesson)

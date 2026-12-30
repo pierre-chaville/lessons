@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app.config.defaults import DEFAULT_CONFIG
 from app.config.normalize import normalize_config
-from app.core.database import create_db_and_tables, engine
+from app.core.database import engine
 from app.core.settings import BACKEND_DIR
 from app.models import AppConfig
 
@@ -64,7 +64,6 @@ def save_config_in_session(session: Session, config: Dict[str, Any]) -> Dict[str
 def load_config() -> Dict[str, Any]:
     """Load configuration from DB (seeded from config.yaml if empty)."""
     try:
-        create_db_and_tables()
         with Session(engine) as session:
             config = load_config_from_session(session)
             session.commit()

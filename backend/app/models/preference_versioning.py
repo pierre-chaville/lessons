@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, UniqueConstraint, text
+from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
 from sqlmodel import Field, SQLModel
@@ -30,6 +30,13 @@ class PreferenceVersion(SQLModel, table=True):
     __tablename__ = "preference_version"
     __table_args__ = (
         UniqueConstraint("version_number", name="uq_preference_version_number"),
+        Index(
+            "ix_one_current_preference_version",
+            "is_current",
+            unique=True,
+            postgresql_where=text("is_current = true"),
+            sqlite_where=text("is_current = true"),
+        ),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True, index=True)

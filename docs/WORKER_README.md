@@ -60,6 +60,8 @@ Use two services from the same codebase:
 - Web service (API): `uvicorn app.main:app --host 0.0.0.0 --port 10000`
 - Worker service: `python run_worker.py`
 
+Pre-deploy command of both services: `alembic upgrade head`.
+
 ## Creating Test Tasks
 
 ### Via API

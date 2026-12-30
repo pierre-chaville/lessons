@@ -26,7 +26,7 @@ FastAPI backend for a Torah lessons transcription platform. The app transcribes 
 backend/
 ├── run_dev.py               # API with reload (local)
 ├── run_worker.py            # Worker process entrypoint
-├── alembic/                 # Alembic migrations (not wired up yet, see STRUCTURE.md)
+├── alembic/                 # Alembic migrations (env.py, versions/)
 ├── scripts/                 # One-off maintenance scripts
 ├── tests/
 └── app/
@@ -39,7 +39,7 @@ backend/
     ├── crud/                # Database access, one module per entity; call it as `crud.get_lesson(...)`
     ├── core/
     │   ├── settings.py      # BACKEND_DIR and .env loading
-    │   ├── database.py      # Engine, get_session dependency, startup migrations
+    │   ├── database.py      # Engine, get_session dependency, schema version check
     │   ├── auth.py          # Clerk JWT verification, role checks
     │   ├── permissions.py   # Role lists shared by the endpoints
     │   ├── error_handlers.py # Domain errors to HTTP responses
@@ -68,8 +68,8 @@ backend/
 - When you add a function to a `crud/` module, also export it in `crud/__init__.py`.
 - Importing `app` loads the `.env` files (`app/core/settings.py`): read variables with `os.getenv`, and never load `.env` elsewhere. Use `BACKEND_DIR` instead of paths relative to `__file__`.
 - `load_config()` is only for the processing configuration, not for environment variables.
-- The API and the worker update the schema when they start (`run_startup_migrations()`).
-- The target structure and the remaining phases are in `backend/STRUCTURE.md`.
+- The API and the worker never change the schema: at startup, `check_schema_version()` only logs an error when migrations are missing.
+- The reasons for this structure are in `backend/STRUCTURE.md`.
 
 ## Code Style & Conventions
 
@@ -138,7 +138,10 @@ class Lesson(SQLModel, table=True):
 
 ### Migrations
 
-- Use Alembic with async support.
+- Every schema change needs an Alembic migration: `alembic revision --autogenerate --rev-id YYYYMMDD_NN -m "..."`, run from `backend/`. CI runs `alembic check`.
+- Declare every index and constraint in the models, otherwise autogenerate proposes to delete them. Exception: `lesson_chunk` has no model (see `alembic/env.py`).
+- Do not import models in a migration: it must not change when they do.
+- Migrations run while the former version still serves requests: add columns as nullable or with a `server_default`, and delete a column only once no deployed code uses it.
 - Always review auto-generated migrations before applying.
 - One migration per logical schema change.
 
@@ -359,4 +362,4 @@ async def request_transcription(
 - Run with `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
 - Set `--workers 1` unless the task runner is process-safe (use DB locking).
 - Health check endpoint: `GET /health` returning `{"status": "ok"}`.
-- Run Alembic migrations in the build/release phase, not at app startup.
+- Alembic migrations run in the pre-deploy command (`alembic upgrade head`), not at app startup.
