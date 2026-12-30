@@ -5,9 +5,6 @@ EDITOR = "editor"
 PUBLISHER = "publisher"
 ADMIN = "admin"
 
-# Not in AGENTS.md: still accepted at sign-in, with fewer rights than a reader.
-VIEWER = "viewer"
-
 # Editors act only on the lessons they are assigned to; these roles act on all of them.
 ALL_LESSONS_ROLES = [PUBLISHER, ADMIN]
 
@@ -20,8 +17,8 @@ LESSON_REOPEN_ROLES = [ADMIN]
 # Deleted lessons, and the export and import of all lessons as CSV.
 LESSON_ADMIN_ROLES = [ADMIN]
 # The endpoints then answer 404 to the hidden roles.
-LESSON_HISTORY_ROLES = [VIEWER, READER, EDITOR, PUBLISHER, ADMIN]
-LESSON_HISTORY_HIDDEN_ROLES = [VIEWER, READER]
+LESSON_HISTORY_ROLES = [READER, EDITOR, PUBLISHER, ADMIN]
+LESSON_HISTORY_HIDDEN_ROLES = [READER]
 
 COURSE_WRITE_ROLES = [PUBLISHER, ADMIN]
 

@@ -1,6 +1,6 @@
 # Backend structure: target and migration plan
 
-Status: approved. All phases are implemented. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-30.
+Status: approved. All phases are implemented. Written on 2026-12-28 against commit `70cefa1`, updated on 2026-12-30. This file keeps the decisions and the history of the move; the current state is described in [BACKEND.md](BACKEND.md).
 
 ## 1. Decision
 
@@ -185,7 +185,7 @@ The 16 migrations of `alembic/` had never been run: there was no `env.py`, and t
 - [x] Drop the backfill of content versions, which every write already creates. The Hebrew year is now computed when a lesson is saved, and a last migration fills the blank ones.
 - [x] Remove the startup migrations. The API and the worker only check the schema version and log an error.
 - [x] Run the migrations and `alembic check` on PostgreSQL in CI.
-- [ ] Set the pre-deploy command `alembic upgrade head` on both Render services.
+- [x] Set the pre-deploy command `alembic upgrade head` on both Render services.
 
 ## 5. Risks and scope
 

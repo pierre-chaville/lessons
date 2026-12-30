@@ -12,7 +12,7 @@ A web application for managing lessons with audio transcription and summaries.
 ### Prerequisites
 
 - Node.js (v18 or higher)
-- Python 3.8+
+- Python 3.12+
 
 ### Installation
 
@@ -103,7 +103,8 @@ npm run build
 ```
 lessons/
 ├── frontend/         # Vue 3 frontend source
-├── backend/          # FastAPI API + standalone worker (code in backend/app/, see backend/STRUCTURE.md)
+├── backend/          # FastAPI API + standalone worker (code in backend/app/, see docs/BACKEND.md)
+├── docs/             # Backend and worker documentation, user guides
 └── bench/            # Local tool that evaluates prompts and models (not deployed), see bench/README.md
 ```
 

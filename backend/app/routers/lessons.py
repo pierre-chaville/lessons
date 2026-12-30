@@ -86,7 +86,7 @@ def _require_lesson_access(
         )
 
 
-def _deny_history_for_viewer(claims: Dict[str, Any]) -> None:
+def _deny_history_for_reader(claims: Dict[str, Any]) -> None:
     role = _extract_role(claims)
     if role in LESSON_HISTORY_HIDDEN_ROLES:
         raise HTTPException(status_code=404, detail="Lesson not found")
@@ -634,7 +634,7 @@ def get_lesson_versions(
     claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
-    _deny_history_for_viewer(claims)
+    _deny_history_for_reader(claims)
     _require_lesson_access(lesson_id, claims, session)
     versions = list_versions(
         session=session,
@@ -670,7 +670,7 @@ def get_lesson_version(
     claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
-    _deny_history_for_viewer(claims)
+    _deny_history_for_reader(claims)
     _require_lesson_access(lesson_id, claims, session)
     version = get_version(session, version_id)
     if version.lesson_id != lesson_id:
@@ -692,7 +692,7 @@ def get_lesson_versions_diff(
     claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
-    _deny_history_for_viewer(claims)
+    _deny_history_for_reader(claims)
     _require_lesson_access(lesson_id, claims, session)
     a = get_version(session, version_a)
     b = get_version(session, version_b)
@@ -756,7 +756,7 @@ def get_lesson_timeline(
     claims: Dict[str, Any] = Depends(require_roles(LESSON_HISTORY_ROLES)),
 ):
     lesson_id = decode_id(lesson_hashid)
-    _deny_history_for_viewer(claims)
+    _deny_history_for_reader(claims)
     _require_lesson_access(lesson_id, claims, session)
     rows = get_lesson_audit_log(session, lesson_id=lesson_id, limit=limit, before_id=before_id)
     return [AuditLogResponse.model_validate(row) for row in rows]
