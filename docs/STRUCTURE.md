@@ -23,7 +23,7 @@ The proposal is adopted with these changes:
 ```
 backend/
 ├── .env
-├── pyproject.toml, requirements*.txt
+├── pyproject.toml, requirements.in, requirements*.txt
 ├── run_dev.py               # API with reload
 ├── run_worker.py            # worker process
 ├── alembic/                 # database migrations

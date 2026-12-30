@@ -3,6 +3,7 @@ import os
 
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, create_engine
 
@@ -14,8 +15,15 @@ DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATBASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set (or DATBASE_URL). Check your .env.")
 
+
+def database_url(value: str) -> URL:
+    """Name the driver of a plain `postgresql://` URL: SQLAlchemy 2.1 uses psycopg 3 by default, we install psycopg2."""
+    url = make_url(value)
+    return url.set(drivername="postgresql+psycopg2") if url.drivername == "postgresql" else url
+
+
 # Create engine
-engine = create_engine(DATABASE_URL, echo=False)
+engine = create_engine(database_url(DATABASE_URL), echo=False)
 
 
 def check_schema_version() -> bool:

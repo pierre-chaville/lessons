@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import BigInteger, Column, DateTime, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
@@ -45,7 +46,7 @@ class AuditLog(SQLModel, table=True):
             autoincrement=True,
         ),
     )
-    occurred_at: datetime = Field(
+    occurred_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )

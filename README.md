@@ -59,6 +59,17 @@ python run_worker.py
 
 The worker is intentionally decoupled from FastAPI so worker memory leaks/crashes do not impact API availability.
 
+### Backend dependencies
+
+Direct dependencies are listed in `backend/requirements.in`. `backend/requirements.txt` pins every package, indirect ones included: it is generated, do not edit it. To add or upgrade a library, edit `requirements.in` if needed, then run ([uv](https://docs.astral.sh/uv/) required):
+
+```bash
+cd backend
+uv pip compile requirements.in -o requirements.txt --universal --python-version 3.12 --exclude-newer "14 days" --upgrade
+```
+
+`--exclude-newer` ignores the versions published in the last 14 days, to avoid broken or compromised releases. Use `--upgrade-package <name>` instead of `--upgrade` to change only one library.
+
 ### Database migrations
 
 The schema is managed by Alembic. The API and the worker never change it: they log an error at startup when migrations are missing. After each `git pull`, run:

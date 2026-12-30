@@ -1,5 +1,6 @@
 """SQLModel table model for background tasks."""
 
+from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field, Column
 from sqlalchemy import JSON
 from typing import Optional, Dict, Any
@@ -19,8 +20,8 @@ class Task(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     task_type: str  # Type of task (e.g., "transcription", "correction", "summary")
     status: str = Field(default="pending")  # pending, running, completed, failed
-    start_date: Optional[datetime] = None  # When task started
-    end_date: Optional[datetime] = None  # When task completed/failed
+    start_date: Optional[NaiveDatetime] = None  # When task started
+    end_date: Optional[NaiveDatetime] = None  # When task completed/failed
     duration: Optional[float] = None  # Duration in seconds
     parameters: Optional[Dict[str, Any]] = Field(
         default=None, sa_column=Column(JSON)
@@ -30,6 +31,6 @@ class Task(SQLModel, table=True):
     )  # Task result
     error: Optional[str] = None  # Error message if failed
     created_by_id: Optional[str] = None  # User who launched the task
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow
     )  # When task was created

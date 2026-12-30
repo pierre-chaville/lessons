@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Column, DateTime, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
@@ -23,11 +24,11 @@ class UserPreference(SQLModel, table=True):
     hebrew_display: Optional[Dict[str, Any]] = Field(
         default=None, sa_column=Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     )
-    created_at: datetime = Field(
+    created_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
-    updated_at: datetime = Field(
+    updated_at: NaiveDatetime = Field(
         default_factory=datetime.utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
