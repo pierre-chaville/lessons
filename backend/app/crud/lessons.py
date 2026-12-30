@@ -248,6 +248,14 @@ def get_lesson_editors(session: Session, lesson_id: int) -> List[LessonEditor]:
     return list(session.exec(statement).all())
 
 
+def is_lesson_editor(session: Session, lesson_id: int, user_id: str) -> bool:
+    """Whether the user is assigned to the lesson as editor."""
+    statement = select(LessonEditor.id).where(
+        LessonEditor.lesson_id == lesson_id, LessonEditor.user_id == user_id
+    )
+    return session.exec(statement).first() is not None
+
+
 def get_lesson_editors_for_lessons(session: Session, lesson_ids: List[int]) -> List[LessonEditor]:
     """Get editor assignments for multiple lessons."""
     if not lesson_ids:

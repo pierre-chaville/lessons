@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app import config as config_module
 from app.core.auth import require_roles, _extract_role
 from app.core.database import get_session
+from app.core.permissions import CONFIGURATION_READ_ROLES
 from app.models.preference_versioning import PreferenceVersion, PreferenceVersionSource
 from app.schemas.config import ConfigUpdate, PreferenceVersionResponse, RestoreConfigVersionRequest
 from app.services.preference_versioning import (
@@ -54,7 +55,7 @@ def _build_preference_version_response(
 
 @router.get("")
 def get_configuration(
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """Get the current application configuration."""
     try:
@@ -93,7 +94,7 @@ def get_configuration_versions(
     limit: int = Query(50, le=100),
     before: int | None = Query(None),
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """List global preferences versions."""
     versions = list_preference_versions(session=session, limit=limit, before=before)
@@ -120,7 +121,7 @@ def get_configuration_versions(
 def get_configuration_version(
     version_id: UUID,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """Get one global preferences version."""
     try:
@@ -139,7 +140,7 @@ def get_configuration_version(
 def get_configuration_version_yaml(
     version_id: UUID,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """Get one global preferences version as YAML."""
     try:
@@ -154,7 +155,7 @@ def get_configuration_versions_diff(
     version_a: UUID,
     version_b: UUID,
     session: Session = Depends(get_session),
-    _: Dict[str, Any] = Depends(require_roles(["publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """Diff two global preferences versions as YAML."""
     try:
@@ -201,7 +202,7 @@ def restore_configuration_version(
 @router.get("/{key_path}")
 def get_configuration_value(
     key_path: str,
-    _: Dict[str, Any] = Depends(require_roles(["editor", "publisher", "admin"])),
+    _: Dict[str, Any] = Depends(require_roles(CONFIGURATION_READ_ROLES)),
 ):
     """Get a specific configuration value using dot notation (e.g., 'transcribe.model')."""
     try:

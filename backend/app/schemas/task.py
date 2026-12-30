@@ -10,6 +10,18 @@ class TaskCreate(BaseModel):
     parameters: Optional[Dict[str, Any]] = None
 
 
+class TaskPromptNamesResponse(BaseModel):
+    """Names of the prompts that can be chosen (``prompt_type``) when launching each step."""
+
+    transcribe: list[str] = []
+    correction: list[str] = []
+    edition: list[str] = []
+    extraction: list[str] = []
+    sources: list[str] = []
+    summary: list[str] = []
+    ideas: list[str] = []
+
+
 class TaskResponse(BaseModel):
     id: int
     task_type: str

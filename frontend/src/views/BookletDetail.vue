@@ -18,7 +18,7 @@ import {
 import { bookletsApi } from '@/api/booklets'
 import { lessonsApi } from '@/api/lessons'
 import { coursesApi } from '@/api/courses'
-import { configApi } from '@/api/config'
+import { tasksApi } from '@/api/tasks'
 import type {
   BookletDetail,
   BookletStatus,
@@ -26,8 +26,6 @@ import type {
   LessonListItem,
   CourseTreeNode,
   BookletItem,
-  NamedPrompt,
-  AppConfig,
 } from '@/api/types'
 import CourseTreeItem from '@/components/CourseTreeItem.vue'
 import BookletDocumentModal from '@/components/BookletDocumentModal.vue'
@@ -79,13 +77,13 @@ const selectedProcesses = ref({
   brief: false,
 })
 
-const availableTranscribePrompts = ref<NamedPrompt[]>([])
-const availableSummaryPrompts = ref<NamedPrompt[]>([])
-const availableIdeasPrompts = ref<NamedPrompt[]>([])
-const availableCorrectionPrompts = ref<NamedPrompt[]>([])
-const availableEditionPrompts = ref<NamedPrompt[]>([])
-const availableExtractionPrompts = ref<NamedPrompt[]>([])
-const availableSourcesPrompts = ref<NamedPrompt[]>([])
+const availableTranscribePrompts = ref<string[]>([])
+const availableSummaryPrompts = ref<string[]>([])
+const availableIdeasPrompts = ref<string[]>([])
+const availableCorrectionPrompts = ref<string[]>([])
+const availableEditionPrompts = ref<string[]>([])
+const availableExtractionPrompts = ref<string[]>([])
+const availableSourcesPrompts = ref<string[]>([])
 
 const selectedTranscribePrompt = ref('')
 const selectedSummaryPrompt = ref('')
@@ -590,17 +588,13 @@ const handleBookletExport = async (payload: {
 }
 
 const loadPrompts = (
-  section: { prompts?: NamedPrompt[]; prompt?: string } | undefined,
+  names: string[],
   availableRef: typeof availableSummaryPrompts,
   selectedRef: typeof selectedSummaryPrompt,
 ) => {
-  let prompts = section?.prompts ?? []
-  if (prompts.length === 0 && section?.prompt) {
-    prompts = [{ name: 'Default', text: section.prompt }]
-  }
-  availableRef.value = prompts
-  if (prompts.length > 0 && !selectedRef.value) {
-    selectedRef.value = prompts[0].name
+  availableRef.value = names
+  if (names.length > 0 && !selectedRef.value) {
+    selectedRef.value = names[0]
   }
 }
 
@@ -618,16 +612,16 @@ const openProcessModal = async () => {
   useFlexMode.value = true
   showProcessModal.value = true
   try {
-    const config = await configApi.get()
-    loadPrompts((config as AppConfig).transcribe, availableTranscribePrompts, selectedTranscribePrompt)
-    loadPrompts((config as AppConfig).summary, availableSummaryPrompts, selectedSummaryPrompt)
-    loadPrompts((config as AppConfig).ideas, availableIdeasPrompts, selectedIdeasPrompt)
-    loadPrompts((config as AppConfig).correction, availableCorrectionPrompts, selectedCorrectionPrompt)
-    loadPrompts((config as AppConfig).edition, availableEditionPrompts, selectedEditionPrompt)
-    loadPrompts((config as AppConfig).extraction, availableExtractionPrompts, selectedExtractionPrompt)
-    loadPrompts((config as AppConfig).sources, availableSourcesPrompts, selectedSourcesPrompt)
+    const promptNames = await tasksApi.promptNames()
+    loadPrompts(promptNames.transcribe, availableTranscribePrompts, selectedTranscribePrompt)
+    loadPrompts(promptNames.summary, availableSummaryPrompts, selectedSummaryPrompt)
+    loadPrompts(promptNames.ideas, availableIdeasPrompts, selectedIdeasPrompt)
+    loadPrompts(promptNames.correction, availableCorrectionPrompts, selectedCorrectionPrompt)
+    loadPrompts(promptNames.edition, availableEditionPrompts, selectedEditionPrompt)
+    loadPrompts(promptNames.extraction, availableExtractionPrompts, selectedExtractionPrompt)
+    loadPrompts(promptNames.sources, availableSourcesPrompts, selectedSourcesPrompt)
   } catch {
-    // Keep modal usable even if prompt config cannot be loaded.
+    // Keep modal usable even if the prompt names cannot be loaded.
   }
 }
 
@@ -1189,8 +1183,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedTranscribePrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableTranscribePrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableTranscribePrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1220,8 +1214,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedCorrectionPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableCorrectionPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableCorrectionPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1251,8 +1245,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedEditionPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableEditionPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableEditionPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1282,8 +1276,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedExtractionPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableExtractionPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableExtractionPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1313,8 +1307,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedSourcesPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableSourcesPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableSourcesPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1344,8 +1338,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedSummaryPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableSummaryPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableSummaryPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
@@ -1375,8 +1369,8 @@ watch(() => props.bookletId, () => {
                   v-model="selectedIdeasPrompt"
                   class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option v-for="prompt in availableIdeasPrompts" :key="prompt.name" :value="prompt.name">
-                    {{ prompt.name }}
+                  <option v-for="prompt in availableIdeasPrompts" :key="prompt" :value="prompt">
+                    {{ prompt }}
                   </option>
                 </select>
               </div>
