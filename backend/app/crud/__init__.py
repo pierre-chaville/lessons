@@ -61,13 +61,17 @@ from app.crud.sefaria_cache import (
     upsert_sefaria_cache,
 )
 from app.crud.tasks import (
+    claim_task,
     create_task,
     delete_task,
+    get_abandoned_tasks,
     get_active_task_of_type,
     get_all_tasks,
     get_latest_task_of_type,
     get_task,
     get_tasks_for_editor,
+    record_heartbeat,
+    requeue_running_tasks,
 )
 from app.crud.themes import (
     create_theme,
@@ -86,6 +90,7 @@ __all__ = [
     "GLOSSARY_EDITABLE_FIELDS",
     "GlossaryConflictError",
     "add_missing_glossary_entries",
+    "claim_task",
     "count_glossary_entries_to_complete",
     "create_course",
     "create_glossary_entry",
@@ -104,6 +109,7 @@ __all__ = [
     "delete_task",
     "delete_theme",
     "fill_glossary_entry",
+    "get_abandoned_tasks",
     "get_active_task_of_type",
     "get_all_courses",
     "get_all_glossary_entries",
@@ -134,6 +140,8 @@ __all__ = [
     "get_user_preference",
     "is_lesson_editor",
     "list_glossary_entries",
+    "record_heartbeat",
+    "requeue_running_tasks",
     "restore_lesson",
     "set_lesson_editors",
     "set_user_hebrew_display",

@@ -98,3 +98,4 @@ They are read from the environment, then from the `.env` files, which win.
 | `ALLOWED_ORIGINS` | Frontend addresses accepted by the API, separated by commas |
 | `IMPORT_API_KEY` | Import of legacy lessons |
 | `FFMPEG_BINARY` | Path of `ffmpeg`, optional |
+| `WORKER_SHUTDOWN_GRACE_SECONDS` | Time left to the current tasks when the worker stops, 20 by default |

@@ -22,6 +22,8 @@ class Task(SQLModel, table=True):
     status: str = Field(default="pending")  # pending, running, completed, failed
     start_date: Optional[NaiveDatetime] = None  # When task started
     end_date: Optional[NaiveDatetime] = None  # When task completed/failed
+    worker_id: Optional[str] = None  # Worker that runs the task
+    heartbeat_at: Optional[NaiveDatetime] = None  # Last time this worker confirmed that it runs the task
     duration: Optional[float] = None  # Duration in seconds
     parameters: Optional[Dict[str, Any]] = Field(
         default=None, sa_column=Column(JSON)
