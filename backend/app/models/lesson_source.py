@@ -1,9 +1,10 @@
 """SQLModel table model for lesson sources (citations)."""
 
-from datetime import datetime
 from typing import Optional
 from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field
+
+from app.utils.dates import utc_now
 
 
 class LessonSource(SQLModel, table=True):
@@ -37,4 +38,4 @@ class LessonSource(SQLModel, table=True):
     verification_explanation: Optional[str] = None
     matched_text: Optional[str] = None
 
-    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)

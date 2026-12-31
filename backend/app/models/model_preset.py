@@ -1,11 +1,12 @@
 """SQLModel table model for reusable model presets."""
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Column, DateTime, String
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 class ModelPreset(SQLModel, table=True):
@@ -26,10 +27,10 @@ class ModelPreset(SQLModel, table=True):
     supports_audio_input: bool = Field(default=False)
     thinking_mode: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     updated_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
-        sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
+        default_factory=utc_now,
+        sa_column=Column(DateTime, nullable=False, onupdate=utc_now),
     )

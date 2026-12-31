@@ -1,11 +1,11 @@
 """Database access for the Sefaria cache."""
 
-from datetime import datetime
 from typing import List, Optional
 
 from sqlmodel import Session, select
 
 from app.models import SefariaCache
+from app.utils.dates import utc_now
 
 
 def get_sefaria_cache_by_slugs(session: Session, slugs: List[str]) -> List[SefariaCache]:
@@ -79,7 +79,7 @@ def upsert_sefaria_cache(
             existing.text_english = text_english
         if text_hebrew is not None:
             existing.text_hebrew = text_hebrew
-        existing.fetched_at = datetime.utcnow()
+        existing.fetched_at = utc_now()
         session.add(existing)
         session.commit()
         session.refresh(existing)

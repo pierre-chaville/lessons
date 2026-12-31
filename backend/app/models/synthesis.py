@@ -1,11 +1,12 @@
 """SQLModel table models for the multi-document synthesis of a booklet."""
 
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, String, false, text
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 class BookletSynthesis(SQLModel, table=True):
@@ -48,8 +49,8 @@ class BookletSynthesis(SQLModel, table=True):
     # Incremented on every change, so that two users cannot overwrite each other's edits.
     revision: int = Field(default=1)
     created_by_id: Optional[str] = None
-    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
-    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)
 
 
 class SynthesisChapter(SQLModel, table=True):

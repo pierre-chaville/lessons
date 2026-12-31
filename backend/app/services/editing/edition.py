@@ -2,7 +2,6 @@
 
 import asyncio
 import re
-from datetime import datetime
 from typing import List, Optional
 from sqlmodel import Session
 import time
@@ -24,6 +23,7 @@ from app.services.glossary.apply import (
     merge_glossary_reports,
     load_glossary_rules,
 )
+from app.utils.dates import utc_now
 import logging
 
 logger = logging.getLogger(__name__)
@@ -445,7 +445,7 @@ async def edit_transcript_async(
             markdown=markdown,
             transcript=alignment_transcript,
             sources=[[] for _ in edited_paragraphs],
-            aligned_at_iso=datetime.utcnow().isoformat(),
+            aligned_at_iso=utc_now().isoformat(),
             min_alignment_score=edited_min_alignment_score,
         )
 

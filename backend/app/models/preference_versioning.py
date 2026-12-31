@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
 from uuid import UUID, uuid4
@@ -12,6 +11,8 @@ from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Unique
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 def _jsonb_column() -> Column:
@@ -47,11 +48,11 @@ class PreferenceVersion(SQLModel, table=True):
         sa_column=Column(String, nullable=False),
     )
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     last_edited_at: Optional[NaiveDatetime] = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=True),
     )
     edit_count: int = Field(

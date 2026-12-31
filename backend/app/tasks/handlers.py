@@ -2,7 +2,6 @@
 
 import gc
 import logging
-from datetime import datetime
 
 from sqlmodel import Session
 
@@ -28,6 +27,7 @@ from app.services.shared.llm_utils import get_token_usage_tracker, reset_token_u
 from app.services.synthesis.planning import SYNTHESIS_TASK_TYPES, WRITE_TASK_TYPE, run_synthesis_task
 from app.services.synthesis.writing import run_writing_task
 from app.tasks.costs import build_llm_result
+from app.utils.dates import utc_now
 from app.utils.memory_usage import format_memory_mb, get_rss_memory_mb
 
 logger = logging.getLogger(__name__)
@@ -80,10 +80,10 @@ def update_task_status(session: Session, task: Task, status: str, **kwargs):
     task.status = status
 
     if status == "running" and not task.start_date:
-        task.start_date = datetime.utcnow()
+        task.start_date = utc_now()
 
     if status in ["completed", "failed"] and not task.end_date:
-        task.end_date = datetime.utcnow()
+        task.end_date = utc_now()
         if task.start_date:
             duration = (task.end_date - task.start_date).total_seconds()
             task.duration = duration

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, Optional
 from uuid import UUID, uuid4
@@ -12,6 +11,8 @@ from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 def _jsonb_column(default_factory: Callable[[], Any] = dict) -> Column:
@@ -86,12 +87,12 @@ class Booklet(SQLModel, table=True):
         ),
     )
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     updated_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
-        sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
+        default_factory=utc_now,
+        sa_column=Column(DateTime, nullable=False, onupdate=utc_now),
     )
     created_by_id: Optional[str] = Field(
         default=None,
@@ -144,7 +145,7 @@ class BookletItem(SQLModel, table=True):
         sa_column=Column(Boolean, nullable=False, default=True),
     )
     added_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )
     added_by_id: Optional[str] = Field(
@@ -175,7 +176,7 @@ class BookletGeneration(SQLModel, table=True):
     format: GenerationFormat = Field(sa_column=Column(String, nullable=False))
 
     requested_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     started_at: Optional[NaiveDatetime] = Field(default=None)

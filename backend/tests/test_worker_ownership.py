@@ -3,7 +3,7 @@
 import threading
 import time
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy.engine import Engine
@@ -12,6 +12,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from app import crud
 from app.models import Lesson, Task
 from app.tasks import worker
+from app.utils.dates import utc_now
 
 
 @pytest.fixture
@@ -71,7 +72,7 @@ def test_a_task_taken_by_another_worker_is_not_processed(engine: Engine, monkeyp
 
 
 def test_a_heartbeat_only_confirms_the_running_tasks_of_its_worker(engine: Engine) -> None:
-    old = datetime.utcnow() - timedelta(hours=1)
+    old = utc_now() - timedelta(hours=1)
     mine = _add_task(engine, status="running", worker_id="worker-1", heartbeat_at=old)
     done = _add_task(engine, status="completed", worker_id="worker-1", heartbeat_at=old)
     other = _add_task(engine, status="running", worker_id="worker-2", heartbeat_at=old)
@@ -83,7 +84,7 @@ def test_a_heartbeat_only_confirms_the_running_tasks_of_its_worker(engine: Engin
 
 
 def test_only_the_tasks_of_dead_workers_are_failed(engine: Engine) -> None:
-    now, old = datetime.utcnow(), datetime.utcnow() - timedelta(seconds=worker.ABANDONED_TASK_SECONDS + 5)
+    now, old = utc_now(), utc_now() - timedelta(seconds=worker.ABANDONED_TASK_SECONDS + 5)
     alive = _add_task(engine, status="running", worker_id="other", start_date=old, heartbeat_at=now)
     dead = _add_task(engine, status="running", worker_id="crashed", start_date=old, heartbeat_at=old)
     # Started by the version before the heartbeats.
@@ -102,7 +103,7 @@ def test_only_the_tasks_of_dead_workers_are_failed(engine: Engine) -> None:
 
 
 def test_requeue_releases_the_lesson_and_ignores_finished_tasks(engine: Engine) -> None:
-    running = _add_task(engine, status="running", worker_id="worker-1", start_date=datetime.utcnow())
+    running = _add_task(engine, status="running", worker_id="worker-1", start_date=utc_now())
     done = _add_task(engine, status="completed", worker_id="worker-1")
     other = _add_task(engine, status="running", worker_id="worker-2")
     with Session(engine) as session:

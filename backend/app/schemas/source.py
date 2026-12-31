@@ -1,6 +1,6 @@
 """Pydantic schemas for Torah sources referenced in lessons."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 
 
@@ -47,5 +47,4 @@ class LessonSourceResponse(BaseModel):
     verification_explanation: Optional[str] = None
     matched_text: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

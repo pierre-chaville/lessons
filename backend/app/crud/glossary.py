@@ -1,6 +1,5 @@
 """Database access for the Hebrew-keyed glossary and the read-only legacy glossary."""
 
-from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from app.models import GlossaryEntry, LegacyGlossaryEntry
+from app.utils.dates import utc_now
 from app.utils.hebrew_text import hebrew_consonants, normalize_hebrew
 
 
@@ -131,7 +131,7 @@ def update_glossary_entry(
         return None
     _apply_glossary_fields(entry, fields)
     _ensure_unique_hebrew_norm(session, entry.hebrew_norm, exclude_id=entry.id)
-    entry.updated_at = datetime.utcnow()
+    entry.updated_at = utc_now()
     session.add(entry)
     session.commit()
     session.refresh(entry)
@@ -232,7 +232,7 @@ def fill_glossary_entry(
     if "hebrew" in fields:
         raise ValueError("fill_glossary_entry cannot change the Hebrew key")
     _apply_glossary_fields(entry, fields)
-    entry.updated_at = datetime.utcnow()
+    entry.updated_at = utc_now()
     session.add(entry)
     return entry
 

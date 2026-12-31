@@ -4,7 +4,8 @@ from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field, Column
 from sqlalchemy import JSON
 from typing import Optional, Dict, Any
-from datetime import datetime
+
+from app.utils.dates import utc_now
 
 # Launch origin selects which worker queue processes the task.
 # Lesson-page tasks stay on their own queue so booklet bulk launches cannot block them.
@@ -34,5 +35,5 @@ class Task(SQLModel, table=True):
     error: Optional[str] = None  # Error message if failed
     created_by_id: Optional[str] = None  # User who launched the task
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow
+        default_factory=utc_now
     )  # When task was created

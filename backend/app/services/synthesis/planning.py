@@ -15,7 +15,6 @@ to one repair call; what is still missing is shown to the user.
 
 import asyncio
 from collections.abc import Iterable, Sequence
-from datetime import datetime
 import json
 import logging
 import math
@@ -26,6 +25,7 @@ from sqlmodel import Session, col, select
 
 from app import crud
 from app.config import load_config
+from app.utils.dates import utc_now
 from app.utils.hashid import encode_id
 from app.models import (
     TASK_ORIGIN_BOOKLET,
@@ -571,7 +571,7 @@ async def plan_synthesis_async(
 
 def _touch(version: BookletSynthesis) -> None:
     version.revision += 1
-    version.updated_at = datetime.utcnow()
+    version.updated_at = utc_now()
 
 
 def place_sections(session: Session, sections: Sequence[SynthesisSection], chapter_id: int | None) -> None:

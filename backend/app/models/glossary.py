@@ -6,13 +6,14 @@
   until its entries are migrated to ``GlossaryEntry``.
 """
 
-from datetime import datetime
 from typing import List, Optional
 
 from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Boolean, Column, DateTime, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 def _json_list_column() -> Column:
@@ -47,11 +48,11 @@ class GlossaryEntry(SQLModel, table=True):
     sefaria_title: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
     sefaria_ref: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True))
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )
     updated_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )
 

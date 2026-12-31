@@ -8,7 +8,7 @@ import socket
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 from uuid import uuid4
 
 from sqlmodel import Session, select
@@ -18,6 +18,7 @@ from app.core.database import check_schema_version, engine
 from app.models import TASK_ORIGIN_BOOKLET, TASK_ORIGIN_LESSON, Task
 from app.services.rag_embeddings import rebuild_stale_rag_embeddings
 from app.tasks.handlers import process_task, set_lesson_process_status, update_task_status
+from app.utils.dates import utc_now
 from app.utils.memory_usage import format_memory_mb, get_rss_memory_mb
 
 # Configure logging
@@ -67,7 +68,7 @@ def get_pending_task(session: Session, origin: str | None = None) -> Task | None
 
 def fail_abandoned_tasks(session: Session) -> None:
     """Fail the running tasks whose worker crashed. Not queued again: the task may be the cause of the crash."""
-    silent_since = datetime.utcnow() - timedelta(seconds=ABANDONED_TASK_SECONDS)
+    silent_since = utc_now() - timedelta(seconds=ABANDONED_TASK_SECONDS)
     for task in crud.get_abandoned_tasks(session, silent_since):
         logger.warning("Task %s has no active worker; marking it as failed", task.id)
         update_task_status(

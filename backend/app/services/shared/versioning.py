@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import datetime, timedelta
+from datetime import timedelta
 from difflib import unified_diff
 import json
 import logging
@@ -26,6 +26,7 @@ from app.schemas.lesson import Segment
 from app.services.shared.edited_transcript import normalize_edited_transcript_payload
 from app.services.shared.audit import log_event
 from app.services.rag_embeddings import update_lesson_current_rag_hash_for_content
+from app.utils.dates import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ def seal_current_version(
     if current is None or current.is_sealed:
         return None
 
-    now = datetime.utcnow()
+    now = utc_now()
     session_duration_seconds = 0
     if current.last_edited_at:
         session_duration_seconds = int((current.last_edited_at - current.created_at).total_seconds())
@@ -258,7 +259,7 @@ def update_content(
     """
     normalized = _normalize_content(content_type, new_content)
     actor_id = _actor_id(actor)
-    now = datetime.utcnow()
+    now = utc_now()
 
     tx_ctx = nullcontext() if session.in_transaction() else session.begin()
     with tx_ctx:

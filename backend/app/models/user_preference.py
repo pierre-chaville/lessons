@@ -1,12 +1,13 @@
 """SQLModel table model for per-user display preferences."""
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from pydantic import NaiveDatetime
 from sqlalchemy import JSON, Column, DateTime, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 class UserPreference(SQLModel, table=True):
@@ -25,10 +26,10 @@ class UserPreference(SQLModel, table=True):
         default=None, sa_column=Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     )
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )
     updated_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )

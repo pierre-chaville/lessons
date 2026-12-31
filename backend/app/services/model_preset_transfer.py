@@ -6,13 +6,13 @@ an existing preset is overwritten with the file's values, a missing one is
 created with that exact id. Presets absent from the file are left untouched.
 """
 
-from datetime import datetime
 
 from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.model_preset import ModelPreset
 from app.schemas.model_preset import ModelPresetImportResult, ModelPresetTransfer
+from app.utils.dates import utc_now
 
 _TRANSFER_FIELDS = (
     "name",
@@ -55,7 +55,7 @@ def import_model_presets(
     """Upsert presets by id, in a single commit."""
     existing = {preset.id: preset for preset in session.exec(select(ModelPreset)).all()}
     counts = {"created": 0, "updated": 0, "unchanged": 0}
-    now = datetime.utcnow()
+    now = utc_now()
 
     try:
         for item in presets:

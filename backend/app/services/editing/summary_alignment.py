@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from app.services.shared.dp_align_core import align_dp_texts
 from app.services.shared.edited_transcript import compute_markdown_hash, markdown_to_paragraphs
+from app.utils.dates import utc_now
 
 MIN_SUMMARY_ALIGNMENT_SCORE = 0.2
 
@@ -78,7 +78,7 @@ def build_summary_alignment_metadata(
         "summary_alignment": alignment,
         "summary_hash": compute_markdown_hash(summary_markdown) if summary_markdown else None,
         "edited_markdown_hash": compute_markdown_hash(edited_markdown) if edited_markdown else None,
-        "summary_aligned_at": datetime.utcnow().isoformat(),
+        "summary_aligned_at": utc_now().isoformat(),
         "summary_paragraph_count": len(summary_paragraphs),
         "edited_paragraph_count": len(edited_paragraphs),
     }

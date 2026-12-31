@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from pydantic import NaiveDatetime
@@ -10,6 +9,8 @@ from sqlalchemy import BigInteger, Column, DateTime, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 def _jsonb_column() -> Column:
@@ -47,7 +48,7 @@ class AuditLog(SQLModel, table=True):
         ),
     )
     occurred_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     actor_id: Optional[str] = Field(default=None, index=True)

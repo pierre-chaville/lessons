@@ -1,11 +1,12 @@
 """SQLModel table model for lesson speakers."""
 
-from datetime import datetime
 from typing import Optional
 
 from pydantic import NaiveDatetime
 from sqlalchemy import Column, DateTime, LargeBinary, String
 from sqlmodel import Field, SQLModel
+
+from app.utils.dates import utc_now
 
 
 class Speaker(SQLModel, table=True):
@@ -31,10 +32,10 @@ class Speaker(SQLModel, table=True):
     voice_sample_duration: Optional[float] = Field(default=None)
     voice_sample_size: Optional[int] = Field(default=None)
     created_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utc_now,
         sa_column=Column(DateTime, nullable=False),
     )
     updated_at: NaiveDatetime = Field(
-        default_factory=datetime.utcnow,
-        sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow),
+        default_factory=utc_now,
+        sa_column=Column(DateTime, nullable=False, onupdate=utc_now),
     )

@@ -2,7 +2,7 @@
 
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional, Dict, Any, Literal
 from uuid import UUID
 from datetime import datetime
@@ -189,8 +189,7 @@ class VersionResponse(BaseModel):
     hebrew_mode: HebrewMode = DEFAULT_HEBREW_MODE
     content: Optional[Any] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AuditLogResponse(BaseModel):
@@ -203,8 +202,7 @@ class AuditLogResponse(BaseModel):
     action: str
     payload: Dict[str, Any]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LessonEditorResponse(BaseModel):
@@ -214,8 +212,7 @@ class LessonEditorResponse(BaseModel):
     assigned_at: datetime
     assigned_by: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LessonListResponse(BaseModel):
@@ -242,8 +239,7 @@ class LessonListResponse(BaseModel):
     course: Optional[CourseResponse] = None
     editors: List[LessonEditorResponse] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LessonResponse(BaseModel):
@@ -287,8 +283,7 @@ class LessonResponse(BaseModel):
     pdf_files: List[str] = Field(default_factory=list)
     legacy_url: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LessonDocumentUrlResponse(BaseModel):

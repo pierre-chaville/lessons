@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
 
 from sqlmodel import SQLModel, Session, create_engine
 
@@ -9,6 +8,7 @@ from app.models.versioning import ContentType, VersionSource
 from app.services import rag_embeddings
 from app.services.rag_embeddings import compute_rag_hash, recompute_current_rag_hashes
 from app.services.shared.versioning import update_content
+from app.utils.dates import utc_now
 
 
 def _session() -> Session:
@@ -21,7 +21,7 @@ def _lesson(session: Session, title: str, summary: str) -> Lesson:
     lesson = Lesson(
         title=title,
         filename=f"{title}.mp3",
-        date=datetime.utcnow(),
+        date=utc_now(),
         transcript=[],
         edited_transcript=None,
         summary=summary,

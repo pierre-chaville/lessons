@@ -1,11 +1,11 @@
 """Database access for user preferences (always the signed-in user's own row)."""
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from sqlmodel import Session
 
 from app.models import UserPreference
+from app.utils.dates import utc_now
 
 
 def get_user_preference(session: Session, user_id: str) -> Optional[UserPreference]:
@@ -20,7 +20,7 @@ def set_user_hebrew_display(
     if preference is None:
         preference = UserPreference(user_id=user_id)
     preference.hebrew_display = hebrew_display
-    preference.updated_at = datetime.utcnow()
+    preference.updated_at = utc_now()
     session.add(preference)
     session.commit()
     session.refresh(preference)

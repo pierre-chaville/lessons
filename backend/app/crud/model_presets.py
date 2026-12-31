@@ -1,11 +1,11 @@
 """Database access for LLM model presets."""
 
-from datetime import datetime
 from typing import List, Optional
 
 from sqlmodel import Session, select
 
 from app.models import ModelPreset
+from app.utils.dates import utc_now
 
 
 def create_model_preset(
@@ -85,7 +85,7 @@ def update_model_preset(
         preset.thinking_mode = thinking_mode
     if supports_audio_input is not None:
         preset.supports_audio_input = supports_audio_input
-    preset.updated_at = datetime.utcnow()
+    preset.updated_at = utc_now()
 
     session.add(preset)
     session.commit()
