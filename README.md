@@ -12,7 +12,7 @@ A web application for managing lessons with audio transcription and summaries.
 ### Prerequisites
 
 - Node.js (v18 or higher)
-- Python 3.12+
+- Python 3.14 (the version in `.python-version`, also used by CI and Render)
 
 ### Installation
 
@@ -65,7 +65,7 @@ Direct dependencies are listed in `backend/requirements.in`. `backend/requiremen
 
 ```bash
 cd backend
-uv pip compile requirements.in -o requirements.txt --universal --python-version 3.12 --exclude-newer "14 days" --upgrade
+uv pip compile requirements.in -o requirements.txt --universal --python-version 3.14 --exclude-newer "14 days" --upgrade
 ```
 
 `--exclude-newer` ignores the versions published in the last 14 days, to avoid broken or compromised releases. Use `--upgrade-package <name>` instead of `--upgrade` to change only one library.
@@ -98,6 +98,8 @@ Create two services from the same repository:
 - Worker service: `python run_worker.py`
 
 Set the **pre-deploy command** of both services to `alembic upgrade head`, so that neither starts before the schema is up to date. If both run it at the same time, the second waits for the first and then has nothing to do.
+
+Render reads the Python version from `.python-version`. Do not set the `PYTHON_VERSION` variable on the services: it would take priority over the file.
 
 Both services should use the same environment variables and connect to the same database.
 
