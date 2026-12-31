@@ -158,8 +158,6 @@ pyjwt==2.15.1
     # via -r requirements.in
 pymeeus==0.5.12
     # via convertdate
-python-bidi==0.6.12
-    # via -r requirements.in
 python-dateutil==4.0.0
     # via botocore
 python-docx==1.2.0

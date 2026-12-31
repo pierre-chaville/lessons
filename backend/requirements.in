@@ -15,7 +15,6 @@ langchain-core
 langchain-openai
 langchain-anthropic
 deepgram-sdk
-python-bidi
 python-dotenv
 pyjwt[crypto]
 httpx
