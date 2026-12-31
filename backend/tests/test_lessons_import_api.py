@@ -9,12 +9,6 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
-# Lightweight stub so importing auth/routers does not require jose in minimal test envs.
-if "jose" not in sys.modules:
-    fake_jose = types.ModuleType("jose")
-    fake_jose.jwt = types.SimpleNamespace()
-    sys.modules["jose"] = fake_jose
-
 if "app.core.database" not in sys.modules:
     fake_database = types.ModuleType("app.core.database")
     fake_database.engine = None

@@ -64,7 +64,7 @@ backend/
 
 ## Authentication
 
-The whole app depends on `require_auth`, which verifies the Clerk token and refuses users without a known role. Each endpoint then adds `require_roles(...)`. Two cases have their own check instead of a Clerk token: the Clerk webhooks (signature) and `POST /lessons/import/legacy` (API key).
+The whole app depends on `require_auth`, which verifies the Clerk token and refuses users without a known role. Only RS256 tokens signed by a key of `CLERK_JWKS_URL` are accepted, with a clock difference of up to 5 seconds. Each endpoint then adds `require_roles(...)`. Two cases have their own check instead of a Clerk token: the Clerk webhooks (signature) and `POST /lessons/import/legacy` (API key).
 
 ## Processing configuration
 
