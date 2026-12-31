@@ -70,7 +70,7 @@ What to follow when changing `backend/`. How the backend works (structure, tasks
 
 ## Style
 
-- Python 3.12: `X | None`, `list[str]`. Type every parameter and return value.
+- Python 3.14: `X | None`, `list[str]`. Type every parameter and return value.
 - Code, comments and docstrings in English. Prompts and lesson content may be in French or Hebrew.
 
 ## Tests
