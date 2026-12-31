@@ -3,10 +3,10 @@
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import String, cast
+from sqlalchemy import String, cast, func, update
 from sqlmodel import Session, select
 
-from app.models import LessonEditor, Task
+from app.models import Lesson, LessonEditor, Task
 
 
 def get_active_task_of_type(session: Session, task_type: str) -> Optional[Task]:
@@ -68,6 +68,65 @@ def get_tasks_for_editor(session: Session, user_id: str) -> List[Task]:
     task_lesson_id = cast(Task.parameters["lesson_id"].as_string(), String)
     statement = select(Task).where(task_lesson_id.in_(assigned_lesson_ids)).order_by(Task.created_at.desc())
     return list(session.exec(statement).all())
+
+
+def claim_task(session: Session, task: Task, worker_id: str) -> bool:
+    """Give a pending task to a worker. False if another worker took it first."""
+    now = datetime.utcnow()
+    result = session.exec(
+        update(Task)
+        .where(Task.id == task.id, Task.status == "pending")
+        .values(status="running", worker_id=worker_id, start_date=now, heartbeat_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    session.commit()
+    if result.rowcount != 1:
+        return False
+    session.refresh(task)
+    return True
+
+
+def record_heartbeat(session: Session, worker_id: str) -> None:
+    """Confirm that the worker still runs its tasks."""
+    session.exec(
+        update(Task)
+        .where(Task.worker_id == worker_id, Task.status == "running")
+        .values(heartbeat_at=datetime.utcnow())
+        .execution_options(synchronize_session=False)
+    )
+    session.commit()
+
+
+def get_abandoned_tasks(session: Session, silent_since: datetime) -> list[Task]:
+    """Running tasks whose worker has given no sign of life since the given date."""
+    last_sign = func.coalesce(Task.heartbeat_at, Task.start_date, Task.created_at)
+    statement = select(Task).where(Task.status == "running", last_sign < silent_since).order_by(Task.created_at)
+    return list(session.exec(statement).all())
+
+
+def requeue_running_tasks(session: Session, worker_id: str) -> list[Task]:
+    """Put the unfinished tasks of a worker back in the queue, and return them. Their lessons are released."""
+    tasks = session.exec(select(Task).where(Task.worker_id == worker_id, Task.status == "running")).all()
+    requeued = []
+    for task in tasks:
+        # The status is checked again: the task may have finished in the meantime.
+        result = session.exec(
+            update(Task)
+            .where(Task.id == task.id, Task.worker_id == worker_id, Task.status == "running")
+            .values(status="pending", worker_id=None, start_date=None, heartbeat_at=None)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            continue
+        requeued.append(task)
+        lesson_id = (task.parameters or {}).get("lesson_id")
+        lesson = session.get(Lesson, lesson_id) if lesson_id else None
+        if lesson:
+            lesson.process_status = None
+            session.add(lesson)
+    # One transaction: the next worker must not take a task before its lesson is released.
+    session.commit()
+    return requeued
 
 
 def delete_task(session: Session, task_id: int) -> bool:

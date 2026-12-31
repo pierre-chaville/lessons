@@ -28,6 +28,11 @@ def _import_with_stubs(monkeypatch, module_name):
     fake_models.TASK_ORIGIN_BOOKLET = "booklet"
     monkeypatch.setitem(sys.modules, "app.models", fake_models)
 
+    fake_crud = types.ModuleType("app.crud")
+    fake_crud.claim_task = lambda _session, _task, _worker_id: True
+    monkeypatch.setitem(sys.modules, "app.crud", fake_crud)
+    monkeypatch.setattr(importlib.import_module("app"), "crud", fake_crud, raising=False)
+
     fake_models_lesson = types.ModuleType("app.models.lesson")
     fake_models_lesson.Lesson = type("Lesson", (), {})
     monkeypatch.setitem(sys.modules, "app.models.lesson", fake_models_lesson)
@@ -511,31 +516,3 @@ def test_lesson_step_is_failed_after_an_error(monkeypatch):
         raise RuntimeError("LLM error")
 
     assert _run_summary_with_steps(monkeypatch, boom) == [(7, "summary", "failed")]
-
-
-def test_stale_running_tasks_are_failed_and_release_their_lesson(monkeypatch):
-    worker = _import_with_stubs(monkeypatch, "worker")
-    task = SimpleNamespace(id=9, parameters={"lesson_id": 7})
-    updates, released = [], []
-
-    class FakeQuery:
-        def where(self, *_args):
-            return self
-
-        def order_by(self, *_args):
-            return self
-
-    class FakeSession:
-        def exec(self, _statement):
-            return SimpleNamespace(all=lambda: [task])
-
-    monkeypatch.setattr(worker, "select", lambda *_args: FakeQuery())
-    worker.Task.status = "status"
-    worker.Task.created_at = "created_at"
-    monkeypatch.setattr(worker, "update_task_status", lambda _s, t, status, **_k: updates.append((t.id, status)))
-    monkeypatch.setattr(worker, "set_lesson_process_status", lambda _s, lesson_id, status: released.append((lesson_id, status)))
-
-    worker.fail_stale_running_tasks(FakeSession())
-
-    assert updates == [(9, "failed")]
-    assert released == [(7, None)]

@@ -39,7 +39,14 @@ This isolation prevents worker memory leaks or crashes from taking down the API 
 
 The task types are listed in `process_task` (`app/tasks/handlers.py`): transcription, correction, edition, summary, brief, extraction and verification of the sources, ideas, glossary completion, and the synthesis steps of a booklet.
 
-At startup, the tasks left as "running" by a former worker are marked as failed. For this reason, run only one worker per database: a second one would fail the tasks of the first, and could process the same task twice.
+### Several workers
+
+During a deploy, Render runs the former and the new worker together for a minute or more. A worker therefore:
+- **claims** a task before it processes it (`worker_id`): only one worker gets it;
+- **confirms** its running tasks every 15 seconds (`heartbeat_at`);
+- **marks as failed** the running tasks that have not been confirmed for 2 minutes, because their worker crashed. They are not launched again automatically: the task may be the cause of the crash.
+
+A worker on your computer that uses the production database also takes production tasks.
 
 ## Running the Worker
 
@@ -85,6 +92,8 @@ pending ──▶ running ──▶ completed
                   └────▶ failed
 ```
 
+A running task goes back to **pending** when its worker is shut down before the end.
+
 1. **pending**: Task created, waiting to be processed
 2. **running**: Worker is currently processing the task
 3. **completed**: Task finished successfully
@@ -100,7 +109,10 @@ The worker outputs logs to stdout/stderr:
 
 The worker handles shutdown signals (SIGINT, SIGTERM) gracefully:
 - Stops taking new tasks
-- Exits without waiting for the current task, which is marked as failed at the next start
+- Waits up to 20 seconds for the current tasks to finish (`WORKER_SHUTDOWN_GRACE_SECONDS`)
+- Puts the unfinished ones back in the queue: the next worker starts them again from the beginning
+
+Render kills the worker 30 seconds after the signal by default. To let long tasks finish, increase the shutdown delay of the service (300 seconds at most), and set `WORKER_SHUTDOWN_GRACE_SECONDS` about 10 seconds below it.
 
 ## File Structure
 
@@ -132,7 +144,7 @@ Tasks can be monitored in real-time through:
 
 ### Tasks stuck in "running"
 - Worker might have crashed mid-processing
-- Restart the worker: it marks these tasks as failed, and they can be launched again
+- An active worker marks these tasks as failed after 2 minutes, and they can be launched again. If they stay "running", check that a worker is running
 
 ### No tasks being processed
 - Check worker is running (look for logs)
