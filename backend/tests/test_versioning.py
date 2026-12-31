@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 import json
 
 from sqlmodel import Session, SQLModel, create_engine, select
@@ -19,6 +19,7 @@ from app.services.shared.versioning import (
     seal_current_version,
     update_content,
 )
+from app.utils.dates import utc_now
 
 
 def _session() -> Session:
@@ -31,7 +32,7 @@ def _lesson(session: Session) -> Lesson:
     lesson = Lesson(
         title="Initial",
         filename="file.mp3",
-        date=datetime.utcnow(),
+        date=utc_now(),
         transcript=[],
         status="draft",
     )
@@ -127,7 +128,7 @@ def test_window_expiration_creates_new_version() -> None:
         lesson = _lesson(session)
         first = update_content(session, lesson.id, ContentType.SUMMARY, "a", {"sub": "u1", "role": "editor"})
         session.commit()
-        first.last_edited_at = datetime.utcnow() - timedelta(minutes=30)
+        first.last_edited_at = utc_now() - timedelta(minutes=30)
         session.add(first)
         session.commit()
         second = update_content(
@@ -197,7 +198,7 @@ def test_pipeline_update_handles_legacy_string_edited_transcript() -> None:
             content=legacy_payload,
             version_number=1,
             version_source=VersionSource.PIPELINE.value,
-            created_at=datetime.utcnow(),
+            created_at=utc_now(),
             last_edited_at=None,
             edit_count=1,
             is_sealed=False,
@@ -221,7 +222,7 @@ def test_pipeline_update_handles_legacy_string_edited_transcript() -> None:
                 ],
                 "transcript_hash": "abc",
                 "markdown_hash": "def",
-                "aligned_at": datetime.utcnow().isoformat(),
+                "aligned_at": utc_now().isoformat(),
             },
             actor=None,
             source=VersionSource.PIPELINE,
@@ -273,7 +274,7 @@ def test_compute_diff_summary_ignores_blank_line_only_changes() -> None:
         content="# Title\nParagraph one.\nParagraph two.",
         version_number=1,
         version_source=VersionSource.HUMAN.value,
-        created_at=datetime.utcnow(),
+        created_at=utc_now(),
         last_edited_at=None,
         edit_count=1,
         is_sealed=False,
@@ -288,7 +289,7 @@ def test_compute_diff_summary_ignores_blank_line_only_changes() -> None:
         content="# Title\n\nParagraph one.\n\nParagraph two.",
         version_number=2,
         version_source=VersionSource.HUMAN.value,
-        created_at=datetime.utcnow(),
+        created_at=utc_now(),
         last_edited_at=None,
         edit_count=1,
         is_sealed=False,

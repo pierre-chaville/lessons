@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from typing import List, Literal, Optional
 
 
@@ -32,8 +32,7 @@ class ThemeResponse(BaseModel):
     parent_id: Optional[int] = None
     sort_order: int = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ThemeTreeNode(BaseModel):
@@ -48,8 +47,7 @@ class ThemeTreeNode(BaseModel):
     lesson_count: int = 0
     children: List[ThemeTreeNode] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ── JSON export / import ──────────────────────────────────────────────────────

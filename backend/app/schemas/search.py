@@ -1,6 +1,6 @@
 """Pydantic schemas for search API responses."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional, Literal
 from datetime import datetime
 
@@ -30,8 +30,7 @@ class SearchLessonResult(BaseModel):
     match_count: int
     best_score: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RagSearchRequest(BaseModel):

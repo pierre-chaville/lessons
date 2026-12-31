@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import hashlib
 import json
 import re
@@ -10,6 +9,7 @@ from typing import Any
 
 from app.services.shared.dp_align_core import align_dp_texts
 from app.schemas.lesson import EditedAlignment, EditedTranscript, Segment
+from app.utils.dates import utc_now
 
 MIN_PARAGRAPH_ALIGNMENT_SCORE = 0.2
 
@@ -104,7 +104,7 @@ def normalize_edited_transcript_payload(value: Any) -> dict[str, Any]:
             sources=sources,
             alignment=alignment_rows,
             markdown_hash=compute_markdown_hash(markdown) if markdown else None,
-            aligned_at=datetime.utcnow() if alignment_rows else None,
+            aligned_at=utc_now() if alignment_rows else None,
         )
         return payload.model_dump(mode="json")
 
@@ -247,6 +247,6 @@ def build_edited_transcript_payload(
         "alignment": alignment,
         "transcript_hash": compute_transcript_hash(transcript) if transcript else None,
         "markdown_hash": compute_markdown_hash(markdown) if markdown else None,
-        "aligned_at": aligned_at_iso or datetime.utcnow().isoformat(),
+        "aligned_at": aligned_at_iso or utc_now().isoformat(),
     }
 

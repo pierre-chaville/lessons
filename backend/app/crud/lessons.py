@@ -7,6 +7,7 @@ from sqlalchemy.orm import load_only, selectinload
 from sqlmodel import Session, select
 
 from app.models import Course, Lesson, LessonEditor
+from app.utils.dates import utc_now
 
 
 def _active_lesson_statement(statement):
@@ -204,7 +205,7 @@ def delete_lesson(
     lesson = get_lesson(session, lesson_id)
     if not lesson:
         return False
-    lesson.deleted_at = datetime.utcnow()
+    lesson.deleted_at = utc_now()
     lesson.deleted_by = deleted_by
     session.add(lesson)
     session.commit()

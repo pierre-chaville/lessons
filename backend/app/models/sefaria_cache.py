@@ -1,9 +1,10 @@
 """SQLModel table model for Sefaria text cache."""
 
-from datetime import datetime
 from typing import Optional
 from pydantic import NaiveDatetime
 from sqlmodel import SQLModel, Field
+
+from app.utils.dates import utc_now
 
 
 class SefariaCache(SQLModel, table=True):
@@ -20,4 +21,4 @@ class SefariaCache(SQLModel, table=True):
     standard_slug: str = Field(index=True, unique=True)  # Sefaria slug (e.g., Pirkei_Avot.4.2)
     text_english: Optional[str] = None   # English text from Sefaria
     text_hebrew: Optional[str] = None    # Hebrew text from Sefaria
-    fetched_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    fetched_at: NaiveDatetime = Field(default_factory=utc_now)

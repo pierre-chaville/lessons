@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
@@ -13,6 +12,7 @@ from app import crud
 from app.models.lesson import Lesson
 from app.models.theme import Theme
 from app.routers.themes import _build_tree, _get_lesson_counts
+from app.utils.dates import utc_now
 
 
 def _session() -> Session:
@@ -25,7 +25,7 @@ def _lesson(session: Session, theme_ids: list[int], **kwargs) -> Lesson:
     lesson = Lesson(
         title=kwargs.pop("title", "Lesson"),
         filename=kwargs.pop("filename", "file.mp3"),
-        date=kwargs.pop("date", datetime.utcnow()),
+        date=kwargs.pop("date", utc_now()),
         transcript=[],
         status="draft",
         **kwargs,
@@ -42,9 +42,9 @@ def test_theme_tree_counts_include_children_and_skip_deleted_lessons() -> None:
         root = crud.create_theme(session, "Root")
         child = crud.create_theme(session, "Child", parent_id=root.id)
         _lesson(session, [root.id])
-        _lesson(session, [root.id], deleted_at=datetime.utcnow(), deleted_by="admin")
+        _lesson(session, [root.id], deleted_at=utc_now(), deleted_by="admin")
         _lesson(session, [child.id])
-        _lesson(session, [child.id], deleted_at=datetime.utcnow(), deleted_by="admin")
+        _lesson(session, [child.id], deleted_at=utc_now(), deleted_by="admin")
 
         themes = list(session.exec(select(Theme)).all())
         lesson_counts = _get_lesson_counts(session)

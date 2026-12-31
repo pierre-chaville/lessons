@@ -136,7 +136,7 @@ def upload_voice_sample(
     except SpeakerNotFoundError:
         raise _not_found()
     except VoiceSampleError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
     return speaker_service.to_response(speaker)
 
 

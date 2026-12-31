@@ -216,9 +216,7 @@ def _parse_legacy_transcript(raw: str) -> List[Dict[str, Any]]:
                 status_code=400,
                 detail=f"transcript[{index}] must include numeric start/end and text",
             ) from exc
-        segments.append(
-            segment.model_dump() if hasattr(segment, "model_dump") else segment.dict()
-        )
+        segments.append(segment.model_dump())
     return segments
 
 
@@ -897,7 +895,7 @@ def get_lesson_document_url(
 def export_lesson(
     lesson_hashid: str,
     export_type: str,
-    format: str = Query("pdf", regex="^(md|docx|pdf)$"),  # noqa: A002
+    format: str = Query("pdf", pattern="^(md|docx|pdf)$"),  # noqa: A002
     include_fields: Optional[List[str]] = Query(None),
     transcript_type: Literal["corrected", "initial"] = Query("corrected"),
     lang: Optional[str] = Query(None),

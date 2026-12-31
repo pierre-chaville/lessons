@@ -7,7 +7,6 @@ written, so that launching the step again only writes the missing ones.
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
 import logging
 from typing import Any
 
@@ -49,6 +48,7 @@ from app.services.synthesis.citations import (
     make_reference,
     normalize_citations,
 )
+from app.utils.dates import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +170,7 @@ def _save_section(
     report = _content_report(content, unknown)
     _set_content(section, content, report, is_edited=False)
     version.generation_metadata = {**version.generation_metadata, "write": metadata}
-    version.updated_at = datetime.utcnow()
+    version.updated_at = utc_now()
     session.add(section)
     session.add(version)
     session.commit()
@@ -352,7 +352,7 @@ def update_section_text(
     content, unknown = normalize_citations(data.content, allowed)
     content = content.strip()
     _set_content(section, content, _content_report(content, unknown), is_edited=bool(content))
-    version.updated_at = datetime.utcnow()
+    version.updated_at = utc_now()
     session.add(section)
     session.add(version)
     log_event(

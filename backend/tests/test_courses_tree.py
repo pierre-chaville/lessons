@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
@@ -12,6 +11,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.models.course import Course
 from app.models.lesson import Lesson
 from app.routers.courses import _build_tree, _get_lesson_counts
+from app.utils.dates import utc_now
 
 
 def _session() -> Session:
@@ -33,7 +33,7 @@ def _lesson(session: Session, course_id: int, **kwargs) -> Lesson:
         "title": "Lesson",
         "filename": "file.mp3",
         "course_id": course_id,
-        "date": datetime.utcnow(),
+        "date": utc_now(),
         "transcript": [],
         "status": "draft",
     }
@@ -50,9 +50,9 @@ def test_course_tree_counts_only_active_lessons() -> None:
         root = _course(session, "Root")
         child = _course(session, "Child", parent_id=root.id)
         _lesson(session, root.id)
-        _lesson(session, root.id, deleted_at=datetime.utcnow(), deleted_by="admin")
+        _lesson(session, root.id, deleted_at=utc_now(), deleted_by="admin")
         _lesson(session, child.id)
-        _lesson(session, child.id, deleted_at=datetime.utcnow(), deleted_by="admin")
+        _lesson(session, child.id, deleted_at=utc_now(), deleted_by="admin")
 
         lesson_counts = _get_lesson_counts(session)
         tree = _build_tree([root, child], lesson_counts)

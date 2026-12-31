@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import datetime, timedelta
+from datetime import timedelta
 from difflib import unified_diff
 from typing import Any, Optional
 from uuid import UUID
@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 from app import config as config_module
 from app.models.preference_versioning import PreferenceVersion, PreferenceVersionSource
 from app.services.shared.audit import log_event
+from app.utils.dates import utc_now
 
 
 def _actor_id(actor: Any) -> Optional[str]:
@@ -61,7 +62,7 @@ def ensure_current_version(
     last_version = session.exec(
         select(PreferenceVersion).order_by(PreferenceVersion.version_number.desc())
     ).first()
-    now = datetime.utcnow()
+    now = utc_now()
     version = PreferenceVersion(
         content=normalized,
         version_number=(last_version.version_number + 1) if last_version else 1,
@@ -91,7 +92,7 @@ def seal_current_version(
     if current is None or current.is_sealed:
         return None
 
-    now = datetime.utcnow()
+    now = utc_now()
     session_duration_seconds = 0
     if current.last_edited_at:
         session_duration_seconds = int((current.last_edited_at - current.created_at).total_seconds())
@@ -129,7 +130,7 @@ def _write_preferences_version(
 ) -> PreferenceVersion:
     normalized = config_module.normalize_config(new_config)
     actor_id = _actor_id(actor)
-    now = datetime.utcnow()
+    now = utc_now()
 
     tx_ctx = nullcontext() if session.in_transaction() else session.begin()
     with tx_ctx:

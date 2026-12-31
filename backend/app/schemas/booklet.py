@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.booklet import (
     BookletItemType,
@@ -148,8 +148,7 @@ class BookletItemResponse(BaseModel):
     lesson_title: Optional[str] = None
     lesson_status: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BookletResponse(BaseModel):
@@ -170,8 +169,7 @@ class BookletResponse(BaseModel):
     updated_at: datetime
     created_by_id: Optional[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BookletDetailResponse(BookletResponse):
@@ -196,8 +194,7 @@ class BookletGenerationResponse(BaseModel):
     parameters: Dict[str, Any]
     error: Optional[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BookletListResponse(BaseModel):

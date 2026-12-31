@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 
 from sqlalchemy import inspect
 from sqlmodel import Session, SQLModel, create_engine
@@ -11,6 +10,7 @@ from app import crud
 from app.models.lesson import Lesson
 from app.models.lesson_source import LessonSource
 from app.services.lessons import build_lesson_list_item
+from app.utils.dates import utc_now
 
 
 def _session() -> Session:
@@ -23,7 +23,7 @@ def _lesson(session: Session, **kwargs) -> Lesson:
     values = {
         "title": "Lesson",
         "filename": "file.mp3",
-        "date": datetime.utcnow(),
+        "date": utc_now(),
         "transcript": [],
         "status": "draft",
     }
@@ -133,7 +133,7 @@ def test_list_loader_does_not_fetch_heavy_content_columns() -> None:
 def test_list_loader_filters_soft_deleted_lessons_by_default() -> None:
     with _session() as session:
         active = _lesson(session, title="Active")
-        deleted = _lesson(session, title="Deleted", deleted_at=datetime.utcnow(), deleted_by="admin")
+        deleted = _lesson(session, title="Deleted", deleted_at=utc_now(), deleted_by="admin")
         active_id = active.id
         deleted_id = deleted.id
         session.expunge_all()

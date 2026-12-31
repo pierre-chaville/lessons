@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 from sqlmodel import Session, select
 
 from app.models.audit import AuditLog
+from app.utils.dates import utc_now
 
 
 @dataclass
@@ -55,7 +56,7 @@ def log_event(
 ) -> AuditLog:
     """Write one audit event with actor role snapshot."""
     row = AuditLog(
-        occurred_at=datetime.utcnow(),
+        occurred_at=utc_now(),
         actor_id=_actor_id(actor),
         actor_role=_actor_role(actor),
         entity_type=entity_type,

@@ -7,6 +7,7 @@ from sqlalchemy import String, cast, func, update
 from sqlmodel import Session, select
 
 from app.models import Lesson, LessonEditor, Task
+from app.utils.dates import utc_now
 
 
 def get_active_task_of_type(session: Session, task_type: str) -> Optional[Task]:
@@ -42,7 +43,7 @@ def create_task(
         status=status,
         parameters=parameters,
         created_by_id=created_by_id,
-        created_at=datetime.utcnow(),
+        created_at=utc_now(),
     )
     session.add(task)
     session.commit()
@@ -72,7 +73,7 @@ def get_tasks_for_editor(session: Session, user_id: str) -> List[Task]:
 
 def claim_task(session: Session, task: Task, worker_id: str) -> bool:
     """Give a pending task to a worker. False if another worker took it first."""
-    now = datetime.utcnow()
+    now = utc_now()
     result = session.exec(
         update(Task)
         .where(Task.id == task.id, Task.status == "pending")
@@ -91,7 +92,7 @@ def record_heartbeat(session: Session, worker_id: str) -> None:
     session.exec(
         update(Task)
         .where(Task.worker_id == worker_id, Task.status == "running")
-        .values(heartbeat_at=datetime.utcnow())
+        .values(heartbeat_at=utc_now())
         .execution_options(synchronize_session=False)
     )
     session.commit()

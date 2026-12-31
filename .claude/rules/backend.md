@@ -43,7 +43,7 @@ What to follow when changing `backend/`. How the backend works (structure, tasks
 - Never assign the title, corrected transcript, edited transcript, brief or summary of an existing lesson directly: `update_content()` (`services/shared/versioning.py`) also writes the version history. The processing configuration has its own history, in `services/preference_versioning.py`.
 - Record important changes with `log_event()` (`services/shared/audit.py`). It does not commit: the caller does.
 - Deleted lessons stay in the table. Read lessons through `crud`, which excludes them, or filter them out in your query.
-- Dates are stored without a timezone (timestamps in UTC). Declare them as `NaiveDatetime` (Pydantic) in `models/`: with `datetime`, SQLModel expects timezone-aware values and columns.
+- Dates are stored without a timezone (timestamps in UTC). Get the current time with `utc_now()` (`app/utils/dates.py`). Declare them as `NaiveDatetime` (Pydantic) in `models/`: with `datetime`, SQLModel expects timezone-aware values and columns.
 - Do not add `from __future__ import annotations` to a module of `models/`: it can break SQLModel relationships.
 
 ### Migrations

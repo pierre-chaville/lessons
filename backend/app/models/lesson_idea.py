@@ -1,6 +1,5 @@
 """SQLModel table models for the ideas extracted from a lesson."""
 
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from pydantic import NaiveDatetime
@@ -8,6 +7,7 @@ from sqlalchemy import JSON, Boolean, Column, ForeignKey, Index, Integer, String
 from sqlmodel import Field, SQLModel
 
 from app.schemas.common import DEFAULT_HEBREW_MODE
+from app.utils.dates import utc_now
 
 
 class LessonIdeaExtraction(SQLModel, table=True):
@@ -51,7 +51,7 @@ class LessonIdeaExtraction(SQLModel, table=True):
     extraction_metadata: Dict[str, Any] = Field(
         default_factory=dict, sa_column=Column(JSON, nullable=False)
     )
-    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
 
 
 class LessonIdea(SQLModel, table=True):

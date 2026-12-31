@@ -11,7 +11,6 @@ import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import func
@@ -27,6 +26,7 @@ from app.services.transcription.multimodal_transcribe import (
     MultimodalTranscriptionError,
     ffmpeg_executable,
 )
+from app.utils.dates import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +152,7 @@ def update_speaker(session: Session, speaker_id: int, name: str | None) -> Speak
     speaker = get_speaker(session, speaker_id)
     if name is not None:
         speaker.name = name
-    speaker.updated_at = datetime.utcnow()
+    speaker.updated_at = utc_now()
     session.add(speaker)
     session.commit()
     session.refresh(speaker)
@@ -196,7 +196,7 @@ def set_voice_sample(session: Session, speaker_id: int, raw: bytes) -> Speaker:
     speaker.voice_sample_format = sample.format
     speaker.voice_sample_duration = round(sample.duration, 2)
     speaker.voice_sample_size = len(sample.data)
-    speaker.updated_at = datetime.utcnow()
+    speaker.updated_at = utc_now()
     session.add(speaker)
     session.commit()
     session.refresh(speaker)
@@ -215,7 +215,7 @@ def clear_voice_sample(session: Session, speaker_id: int) -> Speaker:
     speaker.voice_sample_format = None
     speaker.voice_sample_duration = None
     speaker.voice_sample_size = None
-    speaker.updated_at = datetime.utcnow()
+    speaker.updated_at = utc_now()
     session.add(speaker)
     session.commit()
     session.refresh(speaker)
